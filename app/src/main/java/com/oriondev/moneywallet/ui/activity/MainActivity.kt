@@ -43,6 +43,9 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -183,19 +186,24 @@ class MainActivity : BaseActivity(),
         addEntry(menu, GROUP_SECTIONS, ID_SECTION_PEOPLE, R.drawable.ic_people_black_24dp, R.string.menu_people)
         menu.setGroupCheckable(GROUP_SECTIONS, true, false)
         addEntry(menu, GROUP_SETTINGS, ID_SECTION_SETTING, R.drawable.ic_settings_24dp, R.string.menu_setting).isCheckable = true
+        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
         val composeHeader = ComposeView(this).apply {
             id = R.id.navigation_drawer_header
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             SystemBars.pad(this, true, false, false)
             setOnClickListener { showWalletList(!mWalletListShown) }
             setContent {
-                NavigationDrawerHeader(
-                    walletName = mHeaderWalletName,
-                    walletMoney = mHeaderWalletMoney,
-                    isExpanded = mHeaderExpanded,
-                    theme = mHeaderTheme,
-                    onHeaderClick = { showWalletList(!mWalletListShown) }
-                )
+                MaterialTheme(
+                    motionScheme = MotionScheme.expressive()
+                ) {
+                    NavigationDrawerHeader(
+                        walletName = mHeaderWalletName,
+                        walletMoney = mHeaderWalletMoney,
+                        isExpanded = mHeaderExpanded,
+                        theme = mHeaderTheme,
+                        onHeaderClick = { showWalletList(!mWalletListShown) }
+                    )
+                }
             }
         }
         mHeaderView = composeHeader

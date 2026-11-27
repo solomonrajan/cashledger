@@ -20,6 +20,7 @@
 
 package com.oriondev.moneywallet.ui.view.drawer
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +29,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +57,10 @@ private val GoogleSansFontFamily = FontFamily(Font(R.font.google_sans))
 /**
  * Material 3 Jetpack Compose Navigation Drawer Header.
  * Displays the current active wallet name, balance, and an expand chevron to toggle the wallet list.
+ * Integrates Material Design 3 MotionScheme for fluid physics-based spatial (chevron rotation)
+ * and effects (color transitions) spring animations.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NavigationDrawerHeader(
     walletName: String,
@@ -61,11 +68,37 @@ fun NavigationDrawerHeader(
     isExpanded: Boolean,
     theme: ITheme,
     onHeaderClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    motionScheme: MotionScheme = MaterialTheme.motionScheme
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = motionScheme.fastSpatialSpec(),
         label = "ChevronRotation"
+    )
+
+    val headerTextColor by animateColorAsState(
+        targetValue = Color(theme.drawerHeaderTextColor),
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "HeaderTextColor"
+    )
+
+    val subtitleColor by animateColorAsState(
+        targetValue = Color(theme.drawerSubtitleColor),
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "SubtitleColor"
+    )
+
+    val iconColor by animateColorAsState(
+        targetValue = Color(theme.drawerIconColor),
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "IconColor"
+    )
+
+    val dividerColor by animateColorAsState(
+        targetValue = Color(theme.drawerDividerColor),
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "DividerColor"
     )
 
     Column(
@@ -92,7 +125,7 @@ fun NavigationDrawerHeader(
                     fontSize = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = Color(theme.drawerHeaderTextColor)
+                    color = headerTextColor
                 )
                 Text(
                     text = walletMoney,
@@ -101,7 +134,7 @@ fun NavigationDrawerHeader(
                     fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = Color(theme.drawerSubtitleColor),
+                    color = subtitleColor,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -109,7 +142,7 @@ fun NavigationDrawerHeader(
             Icon(
                 painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
                 contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
-                tint = Color(theme.drawerIconColor),
+                tint = iconColor,
                 modifier = Modifier
                     .size(24.dp)
                     .rotate(rotation)
@@ -119,7 +152,7 @@ fun NavigationDrawerHeader(
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 28.dp),
             thickness = 1.dp,
-            color = Color(theme.drawerDividerColor)
+            color = dividerColor
         )
     }
 }
