@@ -64,7 +64,7 @@ jobs:
             "13-robolectric-9030017-i7"
             "15-robolectric-13954326-i7"
           )
-          BASE_URL="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented"
+          BASE_URL="https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented"
 
           for ver in "${VERSIONS[@]}"; do
             dir="$ROBO_DIR/$ver"
