@@ -172,6 +172,22 @@ fun buildM3ColorScheme(context: Context, theme: ITheme): ColorScheme {
     }
 }
 
+/**
+ * Background canvas behind Material 3 segmented list cards.
+ * Uses a tinted tonal container in light mode so `surfaceContainerLowest` cards stand out,
+ * and `surface` in dark mode so `surfaceContainer` cards stand out.
+ */
+fun segmentedListCanvasColor(colorScheme: ColorScheme, isDark: Boolean): Color {
+    return if (isDark) colorScheme.surface else colorScheme.surfaceContainer
+}
+
+/**
+ * Default container color for an unselected Material 3 segmented list item.
+ */
+fun segmentedListItemColor(colorScheme: ColorScheme, isDark: Boolean): Color {
+    return if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CashLedgerTheme(

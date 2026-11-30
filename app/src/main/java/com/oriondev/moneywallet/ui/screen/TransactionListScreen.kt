@@ -28,6 +28,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,6 +58,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,6 +95,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -125,6 +128,8 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.adapter.recycler.TransactionCursorAdapter
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.IconLoader
@@ -222,7 +227,7 @@ sealed interface TransactionDialogState {
     data class ErrorMessage(@StringRes val titleRes: Int, val message: String) : TransactionDialogState
 }
 
-private val MoreVertIcon: ImageVector by lazy {
+internal val MoreVertIcon: ImageVector by lazy {
     ImageVector.Builder(
         name = "MoreVert",
         defaultWidth = 24.dp,
@@ -297,11 +302,13 @@ fun TransactionListScreen(
             }
         }
 
+        val canvasColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
+
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = canvasColor,
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 AnimatedContent(
@@ -327,7 +334,9 @@ fun TransactionListScreen(
                         )
                         TopBarMode.DETAIL -> DetailTopAppBar(
                             showBackButton = true,
-                            detail = uiState.detailState,
+                            titleRes = R.string.title_fragment_item_transaction,
+                            canDuplicate = uiState.detailState?.type == NewEditTransactionActivity.TYPE_STANDARD,
+                            containerColor = canvasColor,
                             onBackClick = onCloseDetail,
                             onEditClick = { onEditTransaction(uiState.activeTransactionId) },
                             onDuplicateClick = { onDuplicateTransaction(uiState.activeTransactionId) },
@@ -336,6 +345,7 @@ fun TransactionListScreen(
                         TopBarMode.LIST -> ListTopAppBar(
                             title = uiState.title,
                             filterLabel = uiState.filterLabel,
+                            containerColor = canvasColor,
                             scrollBehavior = scrollBehavior,
                             onBackClick = onBackClick
                         )
@@ -382,7 +392,8 @@ fun TransactionListScreen(
                             Column(modifier = Modifier.fillMaxSize()) {
                                 DetailTopAppBar(
                                     showBackButton = false,
-                                    detail = uiState.detailState,
+                                    titleRes = R.string.title_fragment_item_transaction,
+                                    canDuplicate = uiState.detailState?.type == NewEditTransactionActivity.TYPE_STANDARD,
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                     onBackClick = onCloseDetail,
                                     onEditClick = { onEditTransaction(uiState.activeTransactionId) },
@@ -486,6 +497,7 @@ private enum class TopBarMode {
 private fun ListTopAppBar(
     title: String,
     filterLabel: String?,
+    containerColor: Color,
     scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior,
     onBackClick: () -> Unit
 ) {
@@ -520,15 +532,15 @@ private fun ListTopAppBar(
         },
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = containerColor,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionTopAppBar(
+internal fun SelectionTopAppBar(
     selectedCount: Int,
     onClearSelection: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -609,9 +621,10 @@ private fun SelectionTopAppBar(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailTopAppBar(
+internal fun DetailTopAppBar(
     showBackButton: Boolean,
-    detail: TransactionDetailUi?,
+    @StringRes titleRes: Int,
+    canDuplicate: Boolean,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     onBackClick: () -> Unit,
     onEditClick: () -> Unit,
@@ -619,12 +632,11 @@ private fun DetailTopAppBar(
     onDeleteClick: () -> Unit
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
-    val canDuplicate = detail != null && detail.type == NewEditTransactionActivity.TYPE_STANDARD
 
     TopAppBar(
         title = {
             Text(
-                text = stringResource(id = R.string.title_fragment_item_transaction),
+                text = stringResource(id = titleRes),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge,
@@ -686,7 +698,7 @@ private fun DetailTopAppBar(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TransactionListPane(
+internal fun TransactionListPane(
     uiState: TransactionListUiState,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
@@ -695,7 +707,9 @@ private fun TransactionListPane(
     onRefresh: () -> Unit,
     onTogglePeriod: (String) -> Unit,
     onTransactionClick: (TransactionRowItem) -> Unit,
-    onTransactionLongClick: (TransactionRowItem) -> Unit
+    onTransactionLongClick: (TransactionRowItem) -> Unit,
+    bottomContentPadding: Dp = 24.dp,
+    onHeaderReportClick: ((Date, Date) -> Unit)? = null
 ) {
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -763,9 +777,9 @@ private fun TransactionListPane(
                             start = 16.dp,
                             end = 16.dp,
                             top = 8.dp,
-                            bottom = 24.dp
+                            bottom = bottomContentPadding
                         ),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         uiState.groups.forEach { group ->
                             val isCollapsed = uiState.collapsedPeriods.contains(group.header.key)
@@ -778,19 +792,27 @@ private fun TransactionListPane(
                                     isCollapsed = isCollapsed,
                                     moneyFormatter = moneyFormatter,
                                     theme = theme,
-                                    onClick = { onTogglePeriod(group.header.key) }
+                                    onToggleCollapse = { onTogglePeriod(group.header.key) },
+                                    onHeaderClick = if (onHeaderReportClick != null) {
+                                        { onHeaderReportClick(group.header.startDate, group.header.endDate) }
+                                    } else {
+                                        null
+                                    }
                                 )
                             }
                             if (!isCollapsed) {
-                                items(
+                                val groupSize = group.transactions.size
+                                itemsIndexed(
                                     items = group.transactions,
-                                    key = { item -> "tx_${item.id}" },
-                                    contentType = { "transaction_row" }
-                                ) { row ->
+                                    key = { _, item -> "tx_${item.id}" },
+                                    contentType = { _, _ -> "transaction_row" }
+                                ) { index, row ->
                                     val isSelected = uiState.selectedIds.contains(row.id)
                                     val isActive = highlightActiveRow && uiState.activeTransactionId == row.id
                                     TransactionRowCard(
                                         item = row,
+                                        index = index,
+                                        count = groupSize,
                                         isSelected = isSelected,
                                         isActive = isActive,
                                         moneyFormatter = moneyFormatter,
@@ -804,7 +826,7 @@ private fun TransactionListPane(
                                 key = "spacer_${group.header.key}",
                                 contentType = "group_spacer"
                             ) {
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
                     }
@@ -816,12 +838,41 @@ private fun TransactionListPane(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PeriodHeaderCard(
+internal fun rememberSegmentedItemShape(
+    index: Int,
+    count: Int,
+    isSelected: Boolean
+): Shape {
+    val motionScheme = MaterialTheme.motionScheme
+    val outerRadius = 20.dp
+    val innerRadius = if (isSelected) 20.dp else 4.dp
+    val topRadius by animateDpAsState(
+        targetValue = if (index == 0 || count <= 1 || isSelected) outerRadius else innerRadius,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "SegmentedTopRadius"
+    )
+    val bottomRadius by animateDpAsState(
+        targetValue = if (index == count - 1 || count <= 1 || isSelected) outerRadius else innerRadius,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "SegmentedBottomRadius"
+    )
+    return RoundedCornerShape(
+        topStart = topRadius,
+        topEnd = topRadius,
+        bottomStart = bottomRadius,
+        bottomEnd = bottomRadius
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PeriodHeaderCard(
     header: TransactionPeriodHeaderItem,
     isCollapsed: Boolean,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
-    onClick: () -> Unit
+    onToggleCollapse: () -> Unit,
+    onHeaderClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val motionScheme = MaterialTheme.motionScheme
@@ -836,22 +887,22 @@ private fun PeriodHeaderCard(
     val netText = remember(header.netMoney, moneyFormatter) {
         moneyFormatter.getNotTintedString(header.netMoney)
     }
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
-    val incomeText = remember(header.incomeMoney, header.netMoney, moneyFormatter, theme, surfaceColor) {
+    val headerBackgroundColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
+    val incomeText = remember(header.incomeMoney, header.netMoney, moneyFormatter, theme, headerBackgroundColor) {
         val income = TransactionCursorAdapter.orZero(header.incomeMoney, header.netMoney)
         moneyToAnnotatedString(
             spanned = moneyFormatter.getTintedString(income, MoneyFormatter.TintMode.INCOME),
             fallbackColor = Color(theme.textColorPrimary),
-            surfaceColor = surfaceColor,
+            surfaceColor = headerBackgroundColor,
             isIncome = true
         )
     }
-    val expenseText = remember(header.expenseMoney, header.netMoney, moneyFormatter, theme, surfaceColor) {
+    val expenseText = remember(header.expenseMoney, header.netMoney, moneyFormatter, theme, headerBackgroundColor) {
         val expense = TransactionCursorAdapter.orZero(header.expenseMoney, header.netMoney)
         moneyToAnnotatedString(
             spanned = moneyFormatter.getTintedString(expense, MoneyFormatter.TintMode.EXPENSE),
             fallbackColor = Color(theme.textColorPrimary),
-            surfaceColor = surfaceColor,
+            surfaceColor = headerBackgroundColor,
             isIncome = false
         )
     }
@@ -859,13 +910,14 @@ private fun PeriodHeaderCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = surfaceColor
+            .padding(bottom = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onHeaderClick ?: onToggleCollapse),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
@@ -878,16 +930,24 @@ private fun PeriodHeaderCard(
                         .weight(1f)
                         .padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(
                         modifier = Modifier
-                            .size(18.dp)
-                            .rotate(chevronRotation)
-                    )
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleCollapse),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .rotate(chevronRotation)
+                        )
+                    }
                     Text(
                         text = dateRangeText,
                         style = MaterialTheme.typography.titleSmall,
@@ -959,6 +1019,8 @@ private fun PeriodHeaderCard(
 @Composable
 private fun TransactionRowCard(
     item: TransactionRowItem,
+    index: Int,
+    count: Int,
     isSelected: Boolean,
     isActive: Boolean,
     moneyFormatter: MoneyFormatter,
@@ -967,10 +1029,12 @@ private fun TransactionRowCard(
     onLongClick: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
+    val itemShape = rememberSegmentedItemShape(index = index, count = count, isSelected = isSelected)
+    val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
     val targetBackground = when {
         isSelected -> MaterialTheme.colorScheme.secondaryContainer
         isActive -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> defaultItemColor
     }
     val backgroundColor by animateColorAsState(
         targetValue = targetBackground,
@@ -1020,6 +1084,8 @@ private fun TransactionRowCard(
     val dateText = remember(item.date) {
         item.date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
     }
+    val hasDescription = item.description.isNotBlank()
+    val supportingText = if (hasDescription) item.description else dateText
     val splitDescription = if (item.splitCategories > 0) {
         pluralStringResource(
             id = R.plurals.description_split_categories,
@@ -1033,20 +1099,20 @@ private fun TransactionRowCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(itemShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = if (item.isSelectable) onLongClick else null
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = itemShape,
         color = backgroundColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AnimatedContent(
                 targetState = isSelected,
@@ -1081,68 +1147,57 @@ private fun TransactionRowCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = item.categoryName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (item.splitCategories > 0) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_call_split_24dp),
-                                contentDescription = splitDescription,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
                     Text(
-                        text = amountText,
-                        fontFamily = GoogleSansCodeFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        maxLines = 1
+                        text = item.categoryName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (item.splitCategories > 0) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_call_split_24dp),
+                            contentDescription = splitDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (supportingText.isNotEmpty()) {
                     Text(
-                        text = item.description,
+                        text = supportingText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (dateText.isNotEmpty()) {
-                        Text(
-                            text = dateText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = amountText,
+                    fontFamily = GoogleSansCodeFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+                if (hasDescription && dateText.isNotEmpty()) {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -1229,7 +1284,7 @@ fun CategoryAvatar(
 }
 
 @Composable
-private fun EmptyDetailPlaceholder() {
+internal fun EmptyDetailPlaceholder() {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1267,7 +1322,7 @@ private fun EmptyDetailPlaceholder() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TransactionDetailContent(
+internal fun TransactionDetailContent(
     detail: TransactionDetailUi?,
     isLoading: Boolean,
     moneyFormatter: MoneyFormatter,
@@ -1285,7 +1340,6 @@ private fun TransactionDetailContent(
     }
 
     val context = LocalContext.current
-    val motionScheme = MaterialTheme.motionScheme
     val isIncome = detail.direction == Contract.Direction.INCOME
     val heroContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val amountString = remember(detail.currency, detail.money, moneyFormatter) {
@@ -1315,12 +1369,6 @@ private fun TransactionDetailContent(
     val dateTimeText = remember(detail.date) {
         detail.date?.let { DateFormatter.getFormattedDateTime(it) }
     }
-    var attachmentsExpanded by rememberSaveable(detail.id) { mutableStateOf(true) }
-    val attachmentChevronRotation by animateFloatAsState(
-        targetValue = if (attachmentsExpanded) 180f else 0f,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "AttachmentChevronRotation"
-    )
 
     Column(
         modifier = Modifier
@@ -1387,72 +1435,76 @@ private fun TransactionDetailContent(
             }
         }
 
-        Surface(
+        val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                val rows = buildList {
-                    if (!detail.description.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_format_align_left_black_24dp, R.string.hint_description, detail.description))
-                    }
-                    if (!detail.categoryName.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_table_large_24dp, R.string.hint_category, detail.categoryName))
-                    }
-                    if (!splitText.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_call_split_24dp, R.string.hint_split, splitText))
-                    }
-                    if (!dateTimeText.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_today_black_24dp, R.string.hint_date, dateTimeText))
-                    }
-                    if (!detail.walletName.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_folder_black_24dp, R.string.hint_wallet, detail.walletName))
-                    }
-                    if (!detail.eventName.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_assistant_photo_24dp, R.string.hint_event, detail.eventName))
-                    }
-                    if (!detail.peopleNames.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_people_black_24dp, R.string.hint_people, detail.peopleNames))
-                    }
-                    if (!detail.placeName.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_place_24dp, R.string.hint_place, detail.placeName))
-                    }
-                    if (!detail.note.isNullOrBlank()) {
-                        add(DetailField(R.drawable.ic_content_paste_black_24dp, R.string.hint_note, detail.note))
-                    }
+            val rows = buildList {
+                if (!detail.description.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_format_align_left_black_24dp, R.string.hint_description, detail.description))
                 }
+                if (!detail.categoryName.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_table_large_24dp, R.string.hint_category, detail.categoryName))
+                }
+                if (!splitText.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_call_split_24dp, R.string.hint_split, splitText))
+                }
+                if (!dateTimeText.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_today_black_24dp, R.string.hint_date, dateTimeText))
+                }
+                if (!detail.walletName.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_folder_black_24dp, R.string.hint_wallet, detail.walletName))
+                }
+                if (!detail.eventName.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_assistant_photo_24dp, R.string.hint_event, detail.eventName))
+                }
+                if (!detail.peopleNames.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_people_black_24dp, R.string.hint_people, detail.peopleNames))
+                }
+                if (!detail.placeName.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_place_24dp, R.string.hint_place, detail.placeName))
+                }
+                if (!detail.note.isNullOrBlank()) {
+                    add(DetailField(R.drawable.ic_content_paste_black_24dp, R.string.hint_note, detail.note))
+                }
+            }
 
-                rows.forEachIndexed { index, field ->
+            rows.forEachIndexed { index, field ->
+                val shape = rememberSegmentedItemShape(index = index, count = rows.size, isSelected = false)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    color = cardColor
+                ) {
                     DetailFieldRow(
                         iconRes = field.iconRes,
                         label = stringResource(id = field.labelRes),
                         value = field.value
                     )
-                    if (index < rows.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 52.dp, end = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                    }
                 }
             }
         }
 
-        Surface(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = rememberSegmentedItemShape(index = 0, count = 2, isSelected = false),
+                color = cardColor
+            ) {
                 ReadOnlyCheckboxRow(
                     label = stringResource(id = R.string.hint_confirmed),
                     checked = detail.confirmed
                 )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = rememberSegmentedItemShape(index = 1, count = 2, isSelected = false),
+                color = cardColor
+            ) {
                 ReadOnlyCheckboxRow(
                     label = stringResource(id = R.string.hint_show_in_total),
                     checked = detail.countInTotal
@@ -1461,89 +1513,112 @@ private fun TransactionDetailContent(
         }
 
         if (detail.attachments.isNotEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+            AttachmentsCard(
+                itemId = detail.id,
+                attachments = detail.attachments,
+                containerColor = cardColor,
+                onAttachmentClick = onAttachmentClick
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AttachmentsCard(
+    itemId: Long,
+    attachments: List<Attachment>,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onAttachmentClick: (Attachment) -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    var attachmentsExpanded by rememberSaveable(itemId) { mutableStateOf(true) }
+    val attachmentChevronRotation by animateFloatAsState(
+        targetValue = if (attachmentsExpanded) 180f else 0f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "AttachmentChevronRotation"
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { attachmentsExpanded = !attachmentsExpanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_attach_file_black_24dp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(id = R.string.hint_attachments),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(attachmentChevronRotation)
+                )
+            }
+
+            AnimatedVisibility(visible = attachmentsExpanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { attachmentsExpanded = !attachmentsExpanded }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    attachments.forEach { attachment ->
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        val isReady = attachment.status == Attachment.Status.READY
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = isReady) { onAttachmentClick(attachment) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_attach_file_black_24dp),
+                                painter = painterResource(id = Attachment.getIconResByType(attachment.type)),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
                             )
-                            Text(
-                                text = stringResource(id = R.string.hint_attachments),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .rotate(attachmentChevronRotation)
-                        )
-                    }
-
-                    AnimatedVisibility(visible = attachmentsExpanded) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            detail.attachments.forEach { attachment ->
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = attachment.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                val isReady = attachment.status == Attachment.Status.READY
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(enabled = isReady) { onAttachmentClick(attachment) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = Attachment.getIconResByType(attachment.type)),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = attachment.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (isReady) {
-                                                Utils.readableFileSize(attachment.size)
-                                            } else {
-                                                stringResource(id = R.string.hint_operation_in_progress)
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = if (isReady) {
+                                        Utils.readableFileSize(attachment.size)
+                                    } else {
+                                        stringResource(id = R.string.hint_operation_in_progress)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -1553,14 +1628,14 @@ private fun TransactionDetailContent(
     }
 }
 
-private data class DetailField(
+internal data class DetailField(
     @DrawableRes val iconRes: Int,
     @StringRes val labelRes: Int,
     val value: String
 )
 
 @Composable
-private fun DetailFieldRow(
+internal fun DetailFieldRow(
     @DrawableRes iconRes: Int,
     label: String,
     value: String
@@ -1599,7 +1674,7 @@ private fun DetailFieldRow(
 }
 
 @Composable
-private fun ReadOnlyCheckboxRow(
+internal fun ReadOnlyCheckboxRow(
     label: String,
     checked: Boolean
 ) {
@@ -1623,7 +1698,7 @@ private fun ReadOnlyCheckboxRow(
 }
 
 @Composable
-private fun TransactionDialogs(
+internal fun TransactionDialogs(
     dialogState: TransactionDialogState,
     wallets: List<Wallet>,
     onDismiss: () -> Unit,

@@ -25,8 +25,6 @@ import android.content.BroadcastReceiver
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
-import android.database.ContentObserver
-import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -41,14 +39,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.loader.app.LoaderManager
-import androidx.loader.content.AsyncTaskLoader
 import androidx.loader.content.Loader
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Attachment
 import com.oriondev.moneywallet.model.Category
-import com.oriondev.moneywallet.model.CurrencyUnit
 import com.oriondev.moneywallet.model.Group
-import com.oriondev.moneywallet.model.Money
 import com.oriondev.moneywallet.model.Wallet
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
@@ -58,23 +53,21 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.storage.wrapper.TransactionHeaderCursor
 import com.oriondev.moneywallet.ui.activity.base.BaseActivity
 import com.oriondev.moneywallet.ui.fragment.base.TransactionSelectionMode
+import com.oriondev.moneywallet.ui.screen.ObservingAsyncLoader
+import com.oriondev.moneywallet.ui.screen.TransactionComposeData
 import com.oriondev.moneywallet.ui.screen.TransactionDetailUi
 import com.oriondev.moneywallet.ui.screen.TransactionDialogState
 import com.oriondev.moneywallet.ui.screen.TransactionListScreen
 import com.oriondev.moneywallet.ui.screen.TransactionListUiState
 import com.oriondev.moneywallet.ui.screen.TransactionPeriodGroup
-import com.oriondev.moneywallet.ui.screen.TransactionPeriodHeaderItem
 import com.oriondev.moneywallet.ui.screen.TransactionRowItem
-import com.oriondev.moneywallet.ui.screen.TransactionSplitLineUi
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
-import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
-import com.oriondev.moneywallet.utils.IconLoader
-import com.oriondev.moneywallet.utils.Utils
 import java.util.Date
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -259,11 +252,11 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
     }
 
     override fun getColorBehindStatusBar(theme: ITheme): Int {
-        return buildM3ColorScheme(this, theme).surface.toArgb()
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
-        return buildM3ColorScheme(this, theme).surface.toArgb()
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
     override fun onCurrentWalletChanged(walletId: Long) {
@@ -657,56 +650,6 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
         }
     }
 
-    private abstract class ObservingAsyncLoader<T>(context: Context) : AsyncTaskLoader<T>(context) {
-
-        private var mCachedResult: T? = null
-        private var mObserverRegistered = false
-        private val mObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                onContentChanged()
-            }
-        }
-
-        override fun onStartLoading() {
-            val cached = mCachedResult
-            if (cached != null) {
-                deliverResult(cached)
-            }
-            if (!mObserverRegistered) {
-                context.contentResolver.registerContentObserver(
-                    DataContentProvider.CONTENT_ALL,
-                    true,
-                    mObserver
-                )
-                mObserverRegistered = true
-            }
-            if (takeContentChanged() || mCachedResult == null) {
-                forceLoad()
-            }
-        }
-
-        override fun deliverResult(data: T?) {
-            mCachedResult = data
-            if (isStarted) {
-                super.deliverResult(data)
-            }
-        }
-
-        override fun onStopLoading() {
-            cancelLoad()
-        }
-
-        override fun onReset() {
-            super.onReset()
-            onStopLoading()
-            mCachedResult = null
-            if (mObserverRegistered) {
-                context.contentResolver.unregisterContentObserver(mObserver)
-                mObserverRegistered = false
-            }
-        }
-    }
-
     private class TransactionListLoader(
         context: Context,
         private val filter: FilterConfig
@@ -715,7 +658,7 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
         override fun loadInBackground(): TransactionListLoadResult {
             val resolver = context.contentResolver
             val currentWallet = PreferenceManager.getCurrentWallet()
-            val walletTitle = resolveWalletTitle(currentWallet)
+            val walletTitle = TransactionComposeData.resolveWalletTitle(context, currentWallet)
             val uri = buildItemTransactionsUri(filter)
 
             val selection: String
@@ -734,7 +677,7 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
             val sortOrder = "${Contract.Transaction.DATE} DESC"
             val groupType = PreferenceManager.getCurrentGroupType()
 
-            val groups = ArrayList<TransactionPeriodGroup>()
+            var groups: List<TransactionPeriodGroup> = emptyList()
             resolver.query(uri, null, fullSelection, selectionArgs, sortOrder)?.use { rawCursor ->
                 if (rawCursor.count > 0) {
                     val headerCursor = TransactionHeaderCursor(
@@ -744,7 +687,7 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
                         filter.endDate
                     )
                     headerCursor.use { cursor ->
-                        readGroupedTransactions(cursor, groups)
+                        groups = TransactionComposeData.readGroupedTransactions(cursor)
                     }
                 }
             }
@@ -760,95 +703,6 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
                 groups = groups,
                 emptyMessageRes = emptyRes
             )
-        }
-
-        private fun resolveWalletTitle(walletId: Long): String {
-            return when (walletId) {
-                PreferenceManager.TOTAL_WALLET_ID -> context.getString(R.string.total_wallet_name)
-                PreferenceManager.NO_CURRENT_WALLET -> context.getString(R.string.menu_transaction)
-                else -> {
-                    val walletUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, walletId)
-                    context.contentResolver.query(
-                        walletUri,
-                        arrayOf(Contract.Wallet.NAME),
-                        null,
-                        null,
-                        null
-                    )?.use { cursor ->
-                        Utils.readWalletName(cursor)
-                    } ?: context.getString(R.string.menu_transaction)
-                }
-            }
-        }
-
-        private fun readGroupedTransactions(
-            cursor: TransactionHeaderCursor,
-            outGroups: MutableList<TransactionPeriodGroup>
-        ) {
-            val idxType = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_ITEM_TYPE)
-            val idxStart = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_START_DATE)
-            val idxEnd = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_END_DATE)
-            val idxMoney = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_MONEY)
-            val idxIncome = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_INCOME)
-            val idxExpense = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_EXPENSE)
-            val idxGroupType = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_GROUP_TYPE)
-
-            val idxTxId = cursor.getColumnIndexOrThrow(Contract.Transaction.ID)
-            val idxTxType = cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE)
-            val idxTxDirection = cursor.getColumnIndexOrThrow(Contract.Transaction.DIRECTION)
-            val idxCatName = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_NAME)
-            val idxCatIcon = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_ICON)
-            val idxTxDesc = cursor.getColumnIndexOrThrow(Contract.Transaction.DESCRIPTION)
-            val idxTxDate = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
-            val idxTxMoney = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
-            val idxCurrency = cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_CURRENCY)
-            val idxSplit = cursor.getColumnIndex(Contract.Transaction.SPLIT_CATEGORIES)
-
-            var currentHeader: TransactionPeriodHeaderItem? = null
-            var currentItems = ArrayList<TransactionRowItem>()
-
-            for (pos in 0 until cursor.count) {
-                cursor.moveToPosition(pos)
-                if (cursor.getInt(idxType) == TransactionHeaderCursor.TYPE_HEADER) {
-                    val prevHeader = currentHeader
-                    if (prevHeader != null) {
-                        outGroups.add(TransactionPeriodGroup(prevHeader, currentItems))
-                    }
-                    val startString = cursor.getString(idxStart) ?: ""
-                    val endString = cursor.getString(idxEnd) ?: ""
-                    val groupType = cursor.getInt(idxGroupType)
-                    currentHeader = TransactionPeriodHeaderItem(
-                        key = "$groupType:$startString",
-                        startDate = if (startString.isNotEmpty()) DateUtils.getDateFromSQLDateTimeString(startString) else Date(),
-                        endDate = if (endString.isNotEmpty()) DateUtils.getDateFromSQLDateTimeString(endString) else Date(),
-                        netMoney = Money.parse(cursor.getString(idxMoney)),
-                        incomeMoney = Money.parse(cursor.getString(idxIncome)),
-                        expenseMoney = Money.parse(cursor.getString(idxExpense))
-                    )
-                    currentItems = ArrayList()
-                } else {
-                    val dateStr = cursor.getString(idxTxDate)
-                    val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
-                    val currencyIso = cursor.getString(idxCurrency)
-                    val row = TransactionRowItem(
-                        id = cursor.getLong(idxTxId),
-                        type = cursor.getInt(idxTxType),
-                        direction = cursor.getInt(idxTxDirection),
-                        categoryName = cursor.getString(idxCatName) ?: "",
-                        categoryIcon = IconLoader.parse(cursor.getString(idxCatIcon)),
-                        description = cursor.getString(idxTxDesc) ?: "",
-                        date = date,
-                        currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null,
-                        money = cursor.getLong(idxTxMoney),
-                        splitCategories = if (idxSplit != -1) cursor.getInt(idxSplit) else 0
-                    )
-                    currentItems.add(row)
-                }
-            }
-            val lastHeader = currentHeader
-            if (lastHeader != null) {
-                outGroups.add(TransactionPeriodGroup(lastHeader, currentItems))
-            }
         }
 
         @StringRes
@@ -896,187 +750,14 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
     ) : ObservingAsyncLoader<TransactionDetailUi?>(context) {
 
         override fun loadInBackground(): TransactionDetailUi? {
-            if (transactionId <= 0L) {
-                return null
-            }
-            val resolver = context.contentResolver
-            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, transactionId)
-
-            var type = NewEditTransactionActivity.TYPE_STANDARD
-            var direction = Contract.Direction.EXPENSE
-            var currency: CurrencyUnit? = null
-            var money = 0L
-            var description: String? = null
-            var categoryName: String? = null
-            var categoryIcon: com.oriondev.moneywallet.model.Icon? = null
-            var date: Date? = null
-            var walletName: String? = null
-            var eventName: String? = null
-            var placeName: String? = null
-            var note: String? = null
-            var confirmed = false
-            var countInTotal = false
-            var splitCounted = false
-            var found = false
-
-            resolver.query(uri, arrayOf("*"), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    found = true
-                    val iso = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_CURRENCY))
-                    currency = if (iso != null) CurrencyManager.getCurrency(iso) else null
-                    type = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE))
-                    direction = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.DIRECTION))
-                    money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY))
-                    description = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DESCRIPTION))
-                    categoryName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_NAME))
-                    val iconIndex = cursor.getColumnIndex(Contract.Transaction.CATEGORY_ICON)
-                    categoryIcon = if (iconIndex != -1) IconLoader.parse(cursor.getString(iconIndex)) else null
-                    val splitIndex = cursor.getColumnIndex(Contract.Transaction.SPLIT_CATEGORIES)
-                    splitCounted = splitIndex != -1 && cursor.getInt(splitIndex) > 0
-                    val dateStr = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DATE))
-                    date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
-                    walletName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_NAME))
-                    eventName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_NAME))
-                    placeName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_NAME))
-                    note = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.NOTE))
-                    confirmed = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.CONFIRMED)) == 1
-                    countInTotal = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.COUNT_IN_TOTAL)) == 1
-                }
-            }
-
-            if (!found) {
-                return null
-            }
-
-            val peopleBuilder = StringBuilder()
-            resolver.query(Uri.withAppendedPath(uri, "people"), arrayOf("*"), null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndexOrThrow(Contract.Person.NAME)
-                var index = 0
-                while (cursor.moveToPosition(index)) {
-                    if (index > 0) {
-                        peopleBuilder.append(", ")
-                    }
-                    peopleBuilder.append(cursor.getString(nameIndex))
-                    index++
-                }
-            }
-            val peopleNames = if (peopleBuilder.isNotEmpty()) peopleBuilder.toString() else null
-
-            val attachments = ArrayList<Attachment>()
-            val attachmentProjection = arrayOf(
-                Contract.Attachment.ID,
-                Contract.Attachment.FILE,
-                Contract.Attachment.NAME,
-                Contract.Attachment.TYPE,
-                Contract.Attachment.SIZE
-            )
-            resolver.query(Uri.withAppendedPath(uri, "attachments"), attachmentProjection, null, null, null)?.use { cursor ->
-                val idIdx = cursor.getColumnIndexOrThrow(Contract.Attachment.ID)
-                val fileIdx = cursor.getColumnIndexOrThrow(Contract.Attachment.FILE)
-                val nameIdx = cursor.getColumnIndexOrThrow(Contract.Attachment.NAME)
-                val typeIdx = cursor.getColumnIndexOrThrow(Contract.Attachment.TYPE)
-                val sizeIdx = cursor.getColumnIndexOrThrow(Contract.Attachment.SIZE)
-                while (cursor.moveToNext()) {
-                    attachments.add(
-                        Attachment(
-                            cursor.getLong(idIdx),
-                            cursor.getString(fileIdx),
-                            cursor.getString(nameIdx),
-                            cursor.getString(typeIdx),
-                            cursor.getLong(sizeIdx)
-                        )
-                    )
-                }
-            }
-
-            val splitLines = ArrayList<TransactionSplitLineUi>()
-            val splitProjection = arrayOf(
-                Contract.TransactionSplit.CATEGORY_NAME,
-                Contract.TransactionSplit.MONEY,
-                Contract.TransactionSplit.NOTE
-            )
-            resolver.query(Uri.withAppendedPath(uri, "splits"), splitProjection, null, null, null)?.use { cursor ->
-                val catIdx = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_NAME)
-                val moneyIdx = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.MONEY)
-                val noteIdx = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.NOTE)
-                while (cursor.moveToNext()) {
-                    splitLines.add(
-                        TransactionSplitLineUi(
-                            category = cursor.getString(catIdx),
-                            money = cursor.getLong(moneyIdx),
-                            note = cursor.getString(noteIdx)
-                        )
-                    )
-                }
-            }
-
-            return TransactionDetailUi(
-                id = transactionId,
-                type = type,
-                direction = direction,
-                currency = currency,
-                money = money,
-                description = description,
-                categoryName = categoryName,
-                categoryIcon = categoryIcon,
-                date = date,
-                walletName = walletName,
-                eventName = eventName,
-                peopleNames = peopleNames,
-                placeName = placeName,
-                note = note,
-                confirmed = confirmed,
-                countInTotal = countInTotal,
-                splitLines = splitLines,
-                splitCounted = splitCounted,
-                attachments = attachments
-            )
+            return TransactionComposeData.loadTransactionDetail(context.contentResolver, transactionId)
         }
     }
 
     private class ActiveWalletsLoader(context: Context) : ObservingAsyncLoader<List<Wallet>>(context) {
 
         override fun loadInBackground(): List<Wallet> {
-            val wallets = ArrayList<Wallet>()
-            val projection = arrayOf(
-                Contract.Wallet.ID,
-                Contract.Wallet.NAME,
-                Contract.Wallet.ICON,
-                Contract.Wallet.CURRENCY,
-                Contract.Wallet.COUNT_IN_TOTAL,
-                Contract.Wallet.START_MONEY,
-                Contract.Wallet.TOTAL_MONEY
-            )
-            val selection = "${Contract.Wallet.ARCHIVED} = 0"
-            val sortOrder = "${Contract.Wallet.INDEX} ASC, ${Contract.Wallet.NAME} ASC"
-            context.contentResolver.query(
-                DataContentProvider.CONTENT_WALLETS,
-                projection,
-                selection,
-                null,
-                sortOrder
-            )?.use { cursor ->
-                val idIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.ID)
-                val nameIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.NAME)
-                val iconIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.ICON)
-                val currencyIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY)
-                val startMoneyIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)
-                val totalMoneyIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.TOTAL_MONEY)
-                while (cursor.moveToNext()) {
-                    val iso = cursor.getString(currencyIdx)
-                    wallets.add(
-                        Wallet(
-                            cursor.getLong(idIdx),
-                            cursor.getString(nameIdx),
-                            IconLoader.parse(cursor.getString(iconIdx)),
-                            if (iso != null) CurrencyManager.getCurrency(iso) else null,
-                            cursor.getLong(startMoneyIdx),
-                            cursor.getLong(totalMoneyIdx)
-                        )
-                    )
-                }
-            }
-            return wallets
+            return TransactionComposeData.loadActiveWallets(context.contentResolver)
         }
     }
 
