@@ -47,13 +47,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,7 +83,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -102,6 +108,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -309,7 +316,7 @@ fun TransactionListScreen(
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = canvasColor,
-            contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             topBar = {
                 AnimatedContent(
                     targetState = when {
@@ -353,12 +360,19 @@ fun TransactionListScreen(
                 }
             }
         ) { innerPadding ->
+            val layoutDirection = LocalLayoutDirection.current
+            val topAndSidePadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                top = innerPadding.calculateTopPadding(),
+                end = innerPadding.calculateEndPadding(layoutDirection)
+            )
+            val bottomInsetPadding = innerPadding.calculateBottomPadding()
             if (isExpandedTwoPane) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(topAndSidePadding)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Box(
@@ -375,7 +389,9 @@ fun TransactionListScreen(
                             onRefresh = onRefresh,
                             onTogglePeriod = onTogglePeriod,
                             onTransactionClick = onTransactionClick,
-                            onTransactionLongClick = onTransactionLongClick
+                            onTransactionLongClick = onTransactionLongClick,
+                            bottomContentPadding = 24.dp + bottomInsetPadding,
+                            emptyBottomPadding = bottomInsetPadding
                         )
                     }
 
@@ -383,7 +399,7 @@ fun TransactionListScreen(
                         modifier = Modifier
                             .weight(0.54f)
                             .fillMaxHeight()
-                            .padding(bottom = 8.dp),
+                            .padding(bottom = 16.dp + bottomInsetPadding),
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         tonalElevation = 1.dp
@@ -420,7 +436,7 @@ fun TransactionListScreen(
                     targetState = showCompactDetail,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(topAndSidePadding),
                     transitionSpec = {
                         if (targetState) {
                             (slideInHorizontally(motionScheme.defaultSpatialSpec()) { it / 4 } +
@@ -452,7 +468,8 @@ fun TransactionListScreen(
                                     isLoading = uiState.isDetailLoading,
                                     moneyFormatter = moneyFormatter,
                                     theme = theme,
-                                    onAttachmentClick = onAttachmentClick
+                                    onAttachmentClick = onAttachmentClick,
+                                    bottomContentPadding = 16.dp + bottomInsetPadding
                                 )
                             }
                         }
@@ -466,7 +483,9 @@ fun TransactionListScreen(
                             onRefresh = onRefresh,
                             onTogglePeriod = onTogglePeriod,
                             onTransactionClick = onTransactionClick,
-                            onTransactionLongClick = onTransactionLongClick
+                            onTransactionLongClick = onTransactionLongClick,
+                            bottomContentPadding = 24.dp + bottomInsetPadding,
+                            emptyBottomPadding = bottomInsetPadding
                         )
                     }
                 }
@@ -530,6 +549,8 @@ private fun ListTopAppBar(
                 )
             }
         },
+        windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = containerColor,
@@ -610,6 +631,8 @@ internal fun SelectionTopAppBar(
                 }
             }
         },
+        windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             titleContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -653,7 +676,12 @@ internal fun DetailTopAppBar(
                 }
             }
         },
-        windowInsets = if (showBackButton) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
+        windowInsets = if (showBackButton) {
+            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+        } else {
+            WindowInsets(0, 0, 0, 0)
+        },
         actions = {
             IconButton(onClick = onEditClick) {
                 Icon(
@@ -709,6 +737,7 @@ internal fun TransactionListPane(
     onTransactionClick: (TransactionRowItem) -> Unit,
     onTransactionLongClick: (TransactionRowItem) -> Unit,
     bottomContentPadding: Dp = 24.dp,
+    emptyBottomPadding: Dp = 0.dp,
     onHeaderReportClick: ((Date, Date) -> Unit)? = null
 ) {
     PullToRefreshBox(
@@ -719,7 +748,9 @@ internal fun TransactionListPane(
         when {
             uiState.isInitialLoading && uiState.groups.isEmpty() -> {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = emptyBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
@@ -730,7 +761,7 @@ internal fun TransactionListPane(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(32.dp),
+                        .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 32.dp + emptyBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -916,45 +947,43 @@ internal fun PeriodHeaderCard(
         shape = RoundedCornerShape(12.dp),
         color = Color.Transparent
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp),
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onToggleCollapse)
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onToggleCollapse),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .rotate(chevronRotation)
-                        )
-                    }
                     Text(
                         text = dateRangeText,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(chevronRotation)
                     )
                 }
                 Text(
@@ -964,19 +993,18 @@ internal fun PeriodHeaderCard(
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp)
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = stringResource(id = R.string.hint_incomes),
@@ -1327,7 +1355,8 @@ internal fun TransactionDetailContent(
     isLoading: Boolean,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
-    onAttachmentClick: (Attachment) -> Unit
+    onAttachmentClick: (Attachment) -> Unit,
+    bottomContentPadding: Dp = 16.dp
 ) {
     if (isLoading || detail == null) {
         Box(
@@ -1374,7 +1403,12 @@ internal fun TransactionDetailContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = bottomContentPadding
+            ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(

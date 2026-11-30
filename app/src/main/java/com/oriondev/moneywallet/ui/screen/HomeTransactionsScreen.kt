@@ -40,12 +40,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -66,7 +74,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -90,6 +97,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -248,7 +256,7 @@ fun HomeTransactionsScreen(
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = canvasColor,
-            contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             topBar = {
                 AnimatedContent(
                     targetState = when {
@@ -313,12 +321,19 @@ fun HomeTransactionsScreen(
                 }
             }
         ) { innerPadding ->
+            val layoutDirection = LocalLayoutDirection.current
+            val topAndSidePadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                top = innerPadding.calculateTopPadding(),
+                end = innerPadding.calculateEndPadding(layoutDirection)
+            )
+            val bottomInsetPadding = innerPadding.calculateBottomPadding()
             if (isExpandedTwoPane) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(topAndSidePadding)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Column(
@@ -340,6 +355,7 @@ fun HomeTransactionsScreen(
                             theme = theme,
                             highlightActiveRow = true,
                             maxContentWidth = Dp.Unspecified,
+                            bottomInsetPadding = bottomInsetPadding,
                             onRefreshTransactions = onRefreshTransactions,
                             onRefreshTransfers = onRefreshTransfers,
                             onTogglePeriod = onTogglePeriod,
@@ -354,7 +370,7 @@ fun HomeTransactionsScreen(
                         modifier = Modifier
                             .weight(0.54f)
                             .fillMaxHeight()
-                            .padding(bottom = 8.dp),
+                            .padding(bottom = 16.dp + bottomInsetPadding),
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         tonalElevation = 1.dp
@@ -395,7 +411,7 @@ fun HomeTransactionsScreen(
                     targetState = showCompactDetail,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(topAndSidePadding),
                     transitionSpec = {
                         if (targetState) {
                             (slideInHorizontally(motionScheme.defaultSpatialSpec()) { it / 4 } +
@@ -429,7 +445,8 @@ fun HomeTransactionsScreen(
                                     isLoading = uiState.isDetailLoading,
                                     moneyFormatter = moneyFormatter,
                                     theme = theme,
-                                    onAttachmentClick = onAttachmentClick
+                                    onAttachmentClick = onAttachmentClick,
+                                    bottomContentPadding = 16.dp + bottomInsetPadding
                                 )
                             }
                         }
@@ -449,6 +466,7 @@ fun HomeTransactionsScreen(
                                 theme = theme,
                                 highlightActiveRow = false,
                                 maxContentWidth = maxContentWidth,
+                                bottomInsetPadding = bottomInsetPadding,
                                 onRefreshTransactions = onRefreshTransactions,
                                 onRefreshTransfers = onRefreshTransfers,
                                 onTogglePeriod = onTogglePeriod,
@@ -519,6 +537,8 @@ private fun HomeTopAppBar(
                 )
             }
         },
+        windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = containerColor,
@@ -572,6 +592,7 @@ private fun HomePagerContent(
     theme: ITheme,
     highlightActiveRow: Boolean,
     maxContentWidth: Dp,
+    bottomInsetPadding: Dp,
     onRefreshTransactions: () -> Unit,
     onRefreshTransfers: () -> Unit,
     onTogglePeriod: (String) -> Unit,
@@ -611,7 +632,8 @@ private fun HomePagerContent(
                 onTogglePeriod = onTogglePeriod,
                 onTransactionClick = onTransactionClick,
                 onTransactionLongClick = onTransactionLongClick,
-                bottomContentPadding = 88.dp,
+                bottomContentPadding = 88.dp + bottomInsetPadding,
+                emptyBottomPadding = bottomInsetPadding,
                 onHeaderReportClick = onPeriodReportClick
             )
         } else {
@@ -627,7 +649,9 @@ private fun HomePagerContent(
                 moneyFormatter = moneyFormatter,
                 theme = theme,
                 onRefresh = onRefreshTransfers,
-                onTransferClick = onTransferClick
+                onTransferClick = onTransferClick,
+                bottomContentPadding = 88.dp + bottomInsetPadding,
+                emptyBottomPadding = bottomInsetPadding
             )
         }
     }
@@ -679,7 +703,8 @@ private fun HomeDetailPaneBody(
     isLoading: Boolean,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
-    onAttachmentClick: (Attachment) -> Unit
+    onAttachmentClick: (Attachment) -> Unit,
+    bottomContentPadding: Dp = 16.dp
 ) {
     when (detailTarget) {
         HomeDetailTarget.None -> EmptyDetailPlaceholder()
@@ -688,14 +713,16 @@ private fun HomeDetailPaneBody(
             isLoading = isLoading,
             moneyFormatter = moneyFormatter,
             theme = theme,
-            onAttachmentClick = onAttachmentClick
+            onAttachmentClick = onAttachmentClick,
+            bottomContentPadding = bottomContentPadding
         )
         is HomeDetailTarget.Transfer -> TransferDetailContent(
             detail = transferDetail,
             isLoading = isLoading,
             moneyFormatter = moneyFormatter,
             theme = theme,
-            onAttachmentClick = onAttachmentClick
+            onAttachmentClick = onAttachmentClick,
+            bottomContentPadding = bottomContentPadding
         )
     }
 }
@@ -713,7 +740,9 @@ private fun TransferListPane(
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
     onRefresh: () -> Unit,
-    onTransferClick: (TransferRowItem) -> Unit
+    onTransferClick: (TransferRowItem) -> Unit,
+    bottomContentPadding: Dp = 88.dp,
+    emptyBottomPadding: Dp = 0.dp
 ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -723,7 +752,9 @@ private fun TransferListPane(
         when {
             isInitialLoading && groups.isEmpty() -> {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = emptyBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
@@ -734,7 +765,7 @@ private fun TransferListPane(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(32.dp),
+                        .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 32.dp + emptyBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -781,7 +812,7 @@ private fun TransferListPane(
                             start = 16.dp,
                             end = 16.dp,
                             top = 8.dp,
-                            bottom = 88.dp
+                            bottom = bottomContentPadding
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -954,7 +985,8 @@ private fun TransferDetailContent(
     isLoading: Boolean,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
-    onAttachmentClick: (Attachment) -> Unit
+    onAttachmentClick: (Attachment) -> Unit,
+    bottomContentPadding: Dp = 16.dp
 ) {
     if (isLoading || detail == null) {
         Box(
@@ -987,7 +1019,12 @@ private fun TransferDetailContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = bottomContentPadding
+            ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(

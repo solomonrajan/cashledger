@@ -3,11 +3,14 @@ package com.oriondev.moneywallet.ui.activity.base
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.annotation.CallSuper
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -36,10 +39,14 @@ abstract class ThemedActivity : AppCompatActivity(), ThemeEngine.ThemeObserver {
     private var appBarScrolledPastStatusBar: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         // Both bars go transparent and the window stops reserving space for them, on every release
         // and not only where Android 15 enforces it, so one arrangement covers the whole range.
-        // Each surface then asks for the insets it needs through SystemBars.
+        // Each surface then asks for the insets it needs through SystemBars or Compose WindowInsets.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
         WindowCompat.enableEdgeToEdge(window)
         ThemeEngine.registerObserver(this)
     }

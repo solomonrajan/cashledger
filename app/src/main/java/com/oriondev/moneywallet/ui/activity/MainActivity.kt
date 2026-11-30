@@ -211,6 +211,12 @@ class MainActivity : BaseActivity(),
         }
         mHeaderView = composeHeader
         navigationView.addHeaderView(composeHeader)
+        for (i in 0 until navigationView.childCount) {
+            val child = navigationView.getChildAt(i)
+            if (child is RecyclerView) {
+                SystemBars.pad(child, top = false, sides = false, bottom = true)
+            }
+        }
     }
 
     /**
@@ -681,6 +687,9 @@ class MainActivity : BaseActivity(),
     }
 
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
+            return theme.drawerBackgroundColor
+        }
         if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
