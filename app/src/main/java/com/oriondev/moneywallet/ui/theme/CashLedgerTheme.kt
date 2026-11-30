@@ -31,6 +31,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -195,8 +196,17 @@ fun CashLedgerTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val colorScheme = remember(
+        context,
+        theme.mode,
+        theme.colorPrimary,
+        theme.colorAccent,
+        theme.isDark
+    ) {
+        buildM3ColorScheme(context, theme)
+    }
     MaterialTheme(
-        colorScheme = buildM3ColorScheme(context, theme),
+        colorScheme = colorScheme,
         typography = CashLedgerTypography,
         motionScheme = MotionScheme.expressive(),
         content = content

@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -223,6 +224,81 @@ class TransactionMultiPanelViewPagerFragment :
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
+                val onTabChangedCb = remember(this) { { page: Int -> handleTabChanged(page) } }
+                val onOpenDrawerCb = remember(this) { { (activity as? DrawerController)?.openDrawer() ?: Unit } }
+                val onSearchClickCb = remember(this) { { startActivity(Intent(activity, SearchActivity::class.java)) } }
+                val onCalendarClickCb = remember(this) { { startActivity(Intent(activity, CalendarActivity::class.java)) } }
+                val onOpenWalletSelectorCb = remember(this) { { mDialogState = HomeDialogState.WalletSelector } }
+                val onSelectCurrentWalletCb = remember(this) {
+                    { walletId: Long, walletName: String? ->
+                        mDialogState = HomeDialogState.None
+                        selectCurrentWallet(walletId, walletName)
+                    }
+                }
+                val onFabClickCb = remember(this) { { page: Int -> handleFabClick(page) } }
+                val onRefreshTransactionsCb = remember(this) { { refreshTransactions() } }
+                val onRefreshTransfersCb = remember(this) { { refreshTransfers() } }
+                val onTogglePeriodCb = remember(this) { { key: String -> togglePeriod(key) } }
+                val onPeriodReportClickCb = remember(this) { { startDate: Date, endDate: Date -> openPeriodReport(startDate, endDate) } }
+                val onTransactionClickCb = remember(this) { { item: TransactionRowItem -> handleTransactionClick(item) } }
+                val onTransactionLongClickCb = remember(this) { { item: TransactionRowItem -> handleTransactionLongClick(item) } }
+                val onTransferClickCb = remember(this) { { item: TransferRowItem -> openDetail(HomeDetailTarget.Transfer(item.id)) } }
+                val onClearSelectionCb = remember(this) { { clearSelection() } }
+                val onSelectAllCb = remember(this) { { selectAll() } }
+                val onRequestDeleteSelectedCb = remember(this) {
+                    {
+                        if (mSelectedTransactionIds.isNotEmpty()) {
+                            mDialogState = HomeDialogState.TransactionDialog(
+                                TransactionDialogState.ConfirmDeleteSelected(mSelectedTransactionIds.size)
+                            )
+                        }
+                    }
+                }
+                val onConfirmDeleteSelectedCb = remember(this) { { deleteSelectedTransactions() } }
+                val onRequestMoveSelectedCb = remember(this) {
+                    {
+                        mDialogState = HomeDialogState.TransactionDialog(TransactionDialogState.WalletPicker)
+                    }
+                }
+                val onWalletPickedCb = remember(this) { { wallet: Wallet -> handleWalletPicked(wallet) } }
+                val onConfirmMoveCb = remember(this) { { confirm: TransactionDialogState.ConfirmMove -> executeConfirmedMove(confirm) } }
+                val onNewWalletClickCb = remember(this) {
+                    {
+                        mDialogState = HomeDialogState.None
+                        startActivity(Intent(activity, NewEditWalletActivity::class.java))
+                    }
+                }
+                val onRequestChangeCategorySelectedCb = remember(this) { { launchCategoryPicker() } }
+                val onRequestDeleteSingleTransactionCb = remember(this) {
+                    { id: Long ->
+                        if (mDeletingTransactionId != id) {
+                            mDialogState = HomeDialogState.TransactionDialog(
+                                TransactionDialogState.ConfirmDeleteSingle(id)
+                            )
+                        }
+                    }
+                }
+                val onConfirmDeleteSingleTransactionCb = remember(this) { { id: Long -> deleteSingleTransaction(id) } }
+                val onEditTransactionCb = remember(this) { { id: Long -> openEditTransaction(id) } }
+                val onDuplicateTransactionCb = remember(this) { { id: Long -> openDuplicateTransaction(id) } }
+                val onRequestDeleteTransferCb = remember(this) {
+                    { id: Long ->
+                        if (mDeletingTransferId != id) {
+                            mDialogState = HomeDialogState.ConfirmDeleteTransfer(id)
+                        }
+                    }
+                }
+                val onConfirmDeleteTransferCb = remember(this) { { id: Long -> deleteSingleTransfer(id) } }
+                val onEditTransferCb = remember(this) { { id: Long -> openEditTransfer(id) } }
+                val onCloseDetailCb = remember(this) { { closeDetail() } }
+                val onAttachmentClickCb = remember(this) {
+                    { attachment: Attachment ->
+                        activity?.let { act -> Attachment.openAttachment(act, attachment) }
+                        Unit
+                    }
+                }
+                val onDismissDialogCb = remember(this) { { mDialogState = HomeDialogState.None } }
+
                 CashLedgerTheme(theme = mTheme) {
                     val uiState = HomeTransactionsUiState(
                         currentWalletId = mCurrentWalletId,
@@ -249,65 +325,39 @@ class TransactionMultiPanelViewPagerFragment :
                         dialogState = mDialogState,
                         theme = mTheme,
                         initialTab = mCurrentTab,
-                        onTabChanged = { page -> handleTabChanged(page) },
-                        onOpenDrawer = { (activity as? DrawerController)?.openDrawer() },
-                        onSearchClick = { startActivity(Intent(activity, SearchActivity::class.java)) },
-                        onCalendarClick = { startActivity(Intent(activity, CalendarActivity::class.java)) },
-                        onOpenWalletSelector = { mDialogState = HomeDialogState.WalletSelector },
-                        onSelectCurrentWallet = { walletId, walletName ->
-                            mDialogState = HomeDialogState.None
-                            selectCurrentWallet(walletId, walletName)
-                        },
-                        onFabClick = { page -> handleFabClick(page) },
-                        onRefreshTransactions = { refreshTransactions() },
-                        onRefreshTransfers = { refreshTransfers() },
-                        onTogglePeriod = { key -> togglePeriod(key) },
-                        onPeriodReportClick = { startDate, endDate -> openPeriodReport(startDate, endDate) },
-                        onTransactionClick = { item -> handleTransactionClick(item) },
-                        onTransactionLongClick = { item -> handleTransactionLongClick(item) },
-                        onTransferClick = { item -> openDetail(HomeDetailTarget.Transfer(item.id)) },
-                        onClearSelection = { clearSelection() },
-                        onSelectAll = { selectAll() },
-                        onRequestDeleteSelected = {
-                            if (mSelectedTransactionIds.isNotEmpty()) {
-                                mDialogState = HomeDialogState.TransactionDialog(
-                                    TransactionDialogState.ConfirmDeleteSelected(mSelectedTransactionIds.size)
-                                )
-                            }
-                        },
-                        onConfirmDeleteSelected = { deleteSelectedTransactions() },
-                        onRequestMoveSelected = {
-                            mDialogState = HomeDialogState.TransactionDialog(TransactionDialogState.WalletPicker)
-                        },
-                        onWalletPicked = { wallet -> handleWalletPicked(wallet) },
-                        onConfirmMove = { confirm -> executeConfirmedMove(confirm) },
-                        onNewWalletClick = {
-                            mDialogState = HomeDialogState.None
-                            startActivity(Intent(activity, NewEditWalletActivity::class.java))
-                        },
-                        onRequestChangeCategorySelected = { launchCategoryPicker() },
-                        onRequestDeleteSingleTransaction = { id ->
-                            if (mDeletingTransactionId != id) {
-                                mDialogState = HomeDialogState.TransactionDialog(
-                                    TransactionDialogState.ConfirmDeleteSingle(id)
-                                )
-                            }
-                        },
-                        onConfirmDeleteSingleTransaction = { id -> deleteSingleTransaction(id) },
-                        onEditTransaction = { id -> openEditTransaction(id) },
-                        onDuplicateTransaction = { id -> openDuplicateTransaction(id) },
-                        onRequestDeleteTransfer = { id ->
-                            if (mDeletingTransferId != id) {
-                                mDialogState = HomeDialogState.ConfirmDeleteTransfer(id)
-                            }
-                        },
-                        onConfirmDeleteTransfer = { id -> deleteSingleTransfer(id) },
-                        onEditTransfer = { id -> openEditTransfer(id) },
-                        onCloseDetail = { closeDetail() },
-                        onAttachmentClick = { attachment ->
-                            activity?.let { act -> Attachment.openAttachment(act, attachment) }
-                        },
-                        onDismissDialog = { mDialogState = HomeDialogState.None }
+                        onTabChanged = onTabChangedCb,
+                        onOpenDrawer = onOpenDrawerCb,
+                        onSearchClick = onSearchClickCb,
+                        onCalendarClick = onCalendarClickCb,
+                        onOpenWalletSelector = onOpenWalletSelectorCb,
+                        onSelectCurrentWallet = onSelectCurrentWalletCb,
+                        onFabClick = onFabClickCb,
+                        onRefreshTransactions = onRefreshTransactionsCb,
+                        onRefreshTransfers = onRefreshTransfersCb,
+                        onTogglePeriod = onTogglePeriodCb,
+                        onPeriodReportClick = onPeriodReportClickCb,
+                        onTransactionClick = onTransactionClickCb,
+                        onTransactionLongClick = onTransactionLongClickCb,
+                        onTransferClick = onTransferClickCb,
+                        onClearSelection = onClearSelectionCb,
+                        onSelectAll = onSelectAllCb,
+                        onRequestDeleteSelected = onRequestDeleteSelectedCb,
+                        onConfirmDeleteSelected = onConfirmDeleteSelectedCb,
+                        onRequestMoveSelected = onRequestMoveSelectedCb,
+                        onWalletPicked = onWalletPickedCb,
+                        onConfirmMove = onConfirmMoveCb,
+                        onNewWalletClick = onNewWalletClickCb,
+                        onRequestChangeCategorySelected = onRequestChangeCategorySelectedCb,
+                        onRequestDeleteSingleTransaction = onRequestDeleteSingleTransactionCb,
+                        onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransactionCb,
+                        onEditTransaction = onEditTransactionCb,
+                        onDuplicateTransaction = onDuplicateTransactionCb,
+                        onRequestDeleteTransfer = onRequestDeleteTransferCb,
+                        onConfirmDeleteTransfer = onConfirmDeleteTransferCb,
+                        onEditTransfer = onEditTransferCb,
+                        onCloseDetail = onCloseDetailCb,
+                        onAttachmentClick = onAttachmentClickCb,
+                        onDismissDialog = onDismissDialogCb
                     )
                 }
             }

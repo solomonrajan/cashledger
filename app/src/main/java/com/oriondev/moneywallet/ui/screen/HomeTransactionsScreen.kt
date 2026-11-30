@@ -32,6 +32,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,14 +90,23 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -104,7 +114,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -512,7 +524,11 @@ fun HomeTransactionsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class
+)
 @Composable
 private fun HomeTopAppBar(
     title: String,
@@ -527,9 +543,12 @@ private fun HomeTopAppBar(
     onOpenWalletSelector: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    val isScrolled = scrollBehavior.state.overlappedFraction > 0.01f
+    val isScrolled by remember(scrollBehavior) {
+        derivedStateOf { scrollBehavior.state.overlappedFraction > 0.01f }
+    }
+    val scrolledColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val animatedBarContainerColor by animateColorAsState(
-        targetValue = if (isScrolled) MaterialTheme.colorScheme.surfaceContainerHigh else containerColor,
+        targetValue = if (isScrolled) scrolledColor else containerColor,
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "HomeSearchAppBarBackground"
     )
@@ -538,15 +557,11 @@ private fun HomeTopAppBar(
     } else {
         MaterialTheme.colorScheme.surfaceContainerLowest
     }
-    val searchPlaceholder = if (title.isNotBlank()) {
-        "${stringResource(id = R.string.action_search)} · $title"
-    } else {
-        stringResource(id = R.string.hint_search_something)
-    }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = animatedBarContainerColor
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind { drawRect(animatedBarContainerColor) }
     ) {
         Row(
             modifier = Modifier
@@ -571,15 +586,14 @@ private fun HomeTopAppBar(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onSearchClick),
+                    .height(52.dp),
                 shape = CircleShape,
                 color = searchPillColor
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
+                        .clickable(onClick = onSearchClick)
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -589,16 +603,38 @@ private fun HomeTopAppBar(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
-                    Text(
-                        text = searchPlaceholder,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp, end = 4.dp)
-                    )
+                    if (title.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${stringResource(id = R.string.action_search)} · ",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            MarqueeFadingWalletTitle(
+                                walletTitle = title,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.hint_search_something),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp, end = 4.dp)
+                        )
+                    }
                     IconButton(onClick = onCalendarClick) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_calendar_black_24dp),
@@ -643,6 +679,74 @@ private fun HomeTopAppBar(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MarqueeFadingWalletTitle(
+    walletTitle: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val textStyle = MaterialTheme.typography.bodyLarge
+    val textMeasurer = rememberTextMeasurer()
+    val measuredWidthPx = remember(walletTitle, textStyle) {
+        textMeasurer.measure(AnnotatedString(walletTitle), style = textStyle, maxLines = 1).size.width
+    }
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val isOverflowing = measuredWidthPx > constraints.maxWidth
+        val textModifier = if (isOverflowing) {
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val leftFadeWidth = 8.dp.toPx().coerceAtMost(size.width * 0.15f)
+                    val rightFadeWidth = 18.dp.toPx().coerceAtMost(size.width * 0.35f)
+                    if (leftFadeWidth > 0f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.Black),
+                                startX = 0f,
+                                endX = leftFadeWidth
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(leftFadeWidth, size.height),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                    if (rightFadeWidth > 0f) {
+                        val rightStart = size.width - rightFadeWidth
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Black, Color.Transparent),
+                                startX = rightStart,
+                                endX = size.width
+                            ),
+                            topLeft = Offset(rightStart, 0f),
+                            size = Size(rightFadeWidth, size.height),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                }
+                .basicMarquee(iterations = Int.MAX_VALUE)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+
+        Text(
+            text = walletTitle,
+            style = textStyle,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            modifier = textModifier
+        )
     }
 }
 
@@ -702,6 +806,7 @@ private fun HomePagerContent(
 ) {
     HorizontalPager(
         state = pagerState,
+        beyondViewportPageCount = 1,
         modifier = Modifier.fillMaxSize()
     ) { page ->
         if (page == 0) {
@@ -896,6 +1001,8 @@ private fun TransferListPane(
                 }
             }
             else -> {
+                val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+                val activeItemColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
@@ -935,9 +1042,11 @@ private fun TransferListPane(
                                     item = item,
                                     index = index,
                                     count = groupSize,
+                                    highlightActiveRow = highlightActiveRow,
                                     isActive = highlightActiveRow && activeTransferId == item.id,
+                                    defaultItemColor = defaultItemColor,
+                                    activeItemColor = activeItemColor,
                                     moneyFormatter = moneyFormatter,
-                                    theme = theme,
                                     onClick = { onTransferClick(item) }
                                 )
                             }
@@ -983,23 +1092,24 @@ private fun TransferRowCard(
     item: TransferRowItem,
     index: Int,
     count: Int,
+    highlightActiveRow: Boolean,
     isActive: Boolean,
+    defaultItemColor: Color,
+    activeItemColor: Color,
     moneyFormatter: MoneyFormatter,
-    theme: ITheme,
     onClick: () -> Unit
 ) {
-    val motionScheme = MaterialTheme.motionScheme
-    val itemShape = rememberSegmentedItemShape(index = index, count = count, isSelected = false)
-    val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isActive) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            defaultItemColor
-        },
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "TransferRowBackground"
-    )
+    val itemShape = staticSegmentedItemShape(index = index, count = count)
+    val backgroundColor = if (highlightActiveRow) {
+        val animated by animateColorAsState(
+            targetValue = if (isActive) activeItemColor else defaultItemColor,
+            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+            label = "TransferRowBackground"
+        )
+        animated
+    } else {
+        defaultItemColor
+    }
     val amountText = remember(item.currency, item.moneyFrom, moneyFormatter) {
         moneyFormatter.getNotTintedString(item.currency, item.moneyFrom)
     }
@@ -1013,16 +1123,14 @@ private fun TransferRowCard(
     val supportingText = if (hasDescription) item.description else dateText
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(itemShape)
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
         shape = itemShape,
         color = backgroundColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -1233,7 +1341,7 @@ private fun TransferDetailContent(
             }
 
             rows.forEachIndexed { index, field ->
-                val shape = rememberSegmentedItemShape(index = index, count = rows.size, isSelected = false)
+                val shape = staticSegmentedItemShape(index = index, count = rows.size)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = shape,
@@ -1254,7 +1362,7 @@ private fun TransferDetailContent(
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = rememberSegmentedItemShape(index = 0, count = 2, isSelected = false),
+                shape = staticSegmentedItemShape(index = 0, count = 2),
                 color = cardColor
             ) {
                 ReadOnlyCheckboxRow(
@@ -1264,7 +1372,7 @@ private fun TransferDetailContent(
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = rememberSegmentedItemShape(index = 1, count = 2, isSelected = false),
+                shape = staticSegmentedItemShape(index = 1, count = 2),
                 color = cardColor
             ) {
                 ReadOnlyCheckboxRow(
@@ -1422,7 +1530,8 @@ private fun HomeWalletSelectorSheet(
                         val shape = rememberSegmentedItemShape(
                             index = index,
                             count = totalItemCount,
-                            isSelected = isSelected
+                            isSelected = isSelected,
+                            animateShape = false
                         )
                         val rowColor = if (isSelected) {
                             MaterialTheme.colorScheme.secondaryContainer
@@ -1433,16 +1542,14 @@ private fun HomeWalletSelectorSheet(
                             moneyFormatter.getNotTintedString(wallet.currency, wallet.startMoney + wallet.totalMoney)
                         }
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(shape)
-                                .clickable { onSelectWallet(wallet.id, wallet.name) },
+                            modifier = Modifier.fillMaxWidth(),
                             shape = shape,
                             color = rowColor
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clickable { onSelectWallet(wallet.id, wallet.name) }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -1487,7 +1594,8 @@ private fun HomeWalletSelectorSheet(
                             val shape = rememberSegmentedItemShape(
                                 index = totalItemCount - 1,
                                 count = totalItemCount,
-                                isSelected = isSelected
+                                isSelected = isSelected,
+                                animateShape = false
                             )
                             val rowColor = if (isSelected) {
                                 MaterialTheme.colorScheme.secondaryContainer
@@ -1495,16 +1603,14 @@ private fun HomeWalletSelectorSheet(
                                 cardColor
                             }
                             Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(shape)
-                                    .clickable { onSelectWallet(PreferenceManager.TOTAL_WALLET_ID, totalName) },
+                                modifier = Modifier.fillMaxWidth(),
                                 shape = shape,
                                 color = rowColor
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clickable { onSelectWallet(PreferenceManager.TOTAL_WALLET_ID, totalName) }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)

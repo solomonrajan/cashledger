@@ -143,6 +143,7 @@ import com.oriondev.moneywallet.utils.IconLoader
 import com.oriondev.moneywallet.utils.MoneyFormatter
 import com.oriondev.moneywallet.utils.Utils
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 
 @Immutable
 data class TransactionPeriodHeaderItem(
@@ -793,6 +794,36 @@ internal fun TransactionListPane(
                 }
             }
             else -> {
+                val colorScheme = MaterialTheme.colorScheme
+                val isDark = theme.isDark
+                val showPlusMinus = remember(moneyFormatter) { moneyFormatter.isShowSymbolEnabled }
+                val palette = remember(colorScheme, isDark) {
+                    val canvasColor = segmentedListCanvasColor(colorScheme, isDark)
+                    val defaultItemColor = segmentedListItemColor(colorScheme, isDark)
+                    val selectedItemColor = colorScheme.secondaryContainer
+                    val activeItemColor = colorScheme.surfaceContainerHigh
+                    val rawIncome = theme.getVisibleColor(
+                        PreferenceManager.getCurrentIncomeColor(),
+                        PreferenceManager.getDefaultColorIncome()
+                    )
+                    val rawExpense = theme.getVisibleColor(
+                        PreferenceManager.getCurrentExpenseColor(),
+                        PreferenceManager.getDefaultColorExpense()
+                    )
+                    TransactionRowPalette(
+                        canvasColor = canvasColor,
+                        defaultItemColor = defaultItemColor,
+                        selectedItemColor = selectedItemColor,
+                        activeItemColor = activeItemColor,
+                        incomeDefault = ensureReadableColor(Color(rawIncome), defaultItemColor, isIncome = true),
+                        expenseDefault = ensureReadableColor(Color(rawExpense), defaultItemColor, isIncome = false),
+                        incomeSelected = ensureReadableColor(Color(rawIncome), selectedItemColor, isIncome = true),
+                        expenseSelected = ensureReadableColor(Color(rawExpense), selectedItemColor, isIncome = false),
+                        incomeActive = ensureReadableColor(Color(rawIncome), activeItemColor, isIncome = true),
+                        expenseActive = ensureReadableColor(Color(rawExpense), activeItemColor, isIncome = false)
+                    )
+                }
+                val selectionActive = uiState.selectedIds.isNotEmpty()
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
@@ -838,16 +869,18 @@ internal fun TransactionListPane(
                                     key = { _, item -> "tx_${item.id}" },
                                     contentType = { _, _ -> "transaction_row" }
                                 ) { index, row ->
-                                    val isSelected = uiState.selectedIds.contains(row.id)
+                                    val isSelected = selectionActive && uiState.selectedIds.contains(row.id)
                                     val isActive = highlightActiveRow && uiState.activeTransactionId == row.id
                                     TransactionRowCard(
                                         item = row,
                                         index = index,
                                         count = groupSize,
                                         isSelected = isSelected,
+                                        selectionActive = selectionActive,
                                         isActive = isActive,
+                                        showPlusMinus = showPlusMinus,
+                                        palette = palette,
                                         moneyFormatter = moneyFormatter,
-                                        theme = theme,
                                         onClick = { onTransactionClick(row) },
                                         onLongClick = { onTransactionLongClick(row) }
                                     )
@@ -867,13 +900,58 @@ internal fun TransactionListPane(
     }
 }
 
+private val SegmentedSingleShape = RoundedCornerShape(20.dp)
+private val SegmentedTopShape = RoundedCornerShape(
+    topStart = 20.dp,
+    topEnd = 20.dp,
+    bottomStart = 4.dp,
+    bottomEnd = 4.dp
+)
+private val SegmentedMiddleShape = RoundedCornerShape(4.dp)
+private val SegmentedBottomShape = RoundedCornerShape(
+    topStart = 4.dp,
+    topEnd = 4.dp,
+    bottomStart = 20.dp,
+    bottomEnd = 20.dp
+)
+
+internal fun staticSegmentedItemShape(
+    index: Int,
+    count: Int
+): Shape {
+    return when {
+        count <= 1 -> SegmentedSingleShape
+        index == 0 -> SegmentedTopShape
+        index == count - 1 -> SegmentedBottomShape
+        else -> SegmentedMiddleShape
+    }
+}
+
+@Immutable
+private data class TransactionRowPalette(
+    val canvasColor: Color,
+    val defaultItemColor: Color,
+    val selectedItemColor: Color,
+    val activeItemColor: Color,
+    val incomeDefault: Color,
+    val expenseDefault: Color,
+    val incomeSelected: Color,
+    val expenseSelected: Color,
+    val incomeActive: Color,
+    val expenseActive: Color
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun rememberSegmentedItemShape(
     index: Int,
     count: Int,
-    isSelected: Boolean
+    isSelected: Boolean,
+    animateShape: Boolean = true
 ): Shape {
+    if (!animateShape) {
+        return if (isSelected) SegmentedSingleShape else staticSegmentedItemShape(index = index, count = count)
+    }
     val motionScheme = MaterialTheme.motionScheme
     val outerRadius = 20.dp
     val innerRadius = if (isSelected) 20.dp else 4.dp
@@ -1054,62 +1132,52 @@ private fun TransactionRowCard(
     index: Int,
     count: Int,
     isSelected: Boolean,
+    selectionActive: Boolean,
     isActive: Boolean,
+    showPlusMinus: Boolean,
+    palette: TransactionRowPalette,
     moneyFormatter: MoneyFormatter,
-    theme: ITheme,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val motionScheme = MaterialTheme.motionScheme
-    val itemShape = rememberSegmentedItemShape(index = index, count = count, isSelected = isSelected)
-    val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
-    val targetBackground = when {
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer
-        isActive -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> defaultItemColor
-    }
-    val backgroundColor by animateColorAsState(
-        targetValue = targetBackground,
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "TransactionRowBackground"
+    val itemShape = rememberSegmentedItemShape(
+        index = index,
+        count = count,
+        isSelected = isSelected,
+        animateShape = selectionActive
     )
+    val targetBackground = when {
+        isSelected -> palette.selectedItemColor
+        isActive -> palette.activeItemColor
+        else -> palette.defaultItemColor
+    }
+    val backgroundColor = if (selectionActive || isActive) {
+        val animated by animateColorAsState(
+            targetValue = targetBackground,
+            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+            label = "TransactionRowBackground"
+        )
+        animated
+    } else {
+        targetBackground
+    }
 
     val isIncome = item.direction == Contract.Direction.INCOME
-    val amountText = remember(item.currency, item.money, item.direction, moneyFormatter, theme, backgroundColor) {
-        val tintMode = if (isIncome) MoneyFormatter.TintMode.INCOME else MoneyFormatter.TintMode.EXPENSE
-        val currency = item.currency
-        if (currency != null) {
-            moneyToAnnotatedString(
-                spanned = moneyFormatter.getTintedString(Money(currency.iso, item.money), tintMode),
-                fallbackColor = Color(theme.textColorPrimary),
-                surfaceColor = backgroundColor,
-                isIncome = isIncome
-            )
+    val amountColor = when {
+        isSelected -> if (isIncome) palette.incomeSelected else palette.expenseSelected
+        isActive -> if (isIncome) palette.incomeActive else palette.expenseActive
+        else -> if (isIncome) palette.incomeDefault else palette.expenseDefault
+    }
+    val amountText = remember(item.currency, item.money, isIncome, showPlusMinus, moneyFormatter) {
+        val absMoney = kotlin.math.abs(item.money)
+        val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
+        if (item.currency != null) {
+            moneyFormatter.getNotTintedString(item.currency, displayMoney)
         } else {
-            val rawColor = if (isIncome) {
-                theme.getVisibleColor(
-                    PreferenceManager.getCurrentIncomeColor(),
-                    PreferenceManager.getDefaultColorIncome()
-                )
-            } else {
-                theme.getVisibleColor(
-                    PreferenceManager.getCurrentExpenseColor(),
-                    PreferenceManager.getDefaultColorExpense()
-                )
-            }
-            val signPrefix = if (PreferenceManager.isShowPlusMinusSymbolEnabled()) {
-                if (isIncome) "+" else "-"
-            } else {
-                ""
-            }
-            val formatted = signPrefix + moneyFormatter.getNotTintedString(
+            moneyFormatter.getNotTintedString(
                 null,
-                kotlin.math.abs(item.money),
+                displayMoney,
                 MoneyFormatter.CurrencyMode.USER_PREFERENCE
-            )
-            AnnotatedString(
-                text = formatted,
-                spanStyle = SpanStyle(color = ensureReadableColor(Color(rawColor), backgroundColor, isIncome))
             )
         }
     }
@@ -1129,49 +1197,51 @@ private fun TransactionRowCard(
     }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(itemShape)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = if (item.isSelectable) onLongClick else null
-            ),
+        modifier = Modifier.fillMaxWidth(),
         shape = itemShape,
         color = backgroundColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = if (item.isSelectable) onLongClick else null
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            AnimatedContent(
-                targetState = isSelected,
-                transitionSpec = {
-                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith
-                        fadeOut(motionScheme.fastEffectsSpec())
-                },
-                label = "AvatarSelectionMorph"
-            ) { selected ->
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_check_black_24dp),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
+            if (selectionActive) {
+                val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                AnimatedContent(
+                    targetState = isSelected,
+                    transitionSpec = {
+                        fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
+                    },
+                    label = "AvatarSelectionMorph"
+                ) { selected ->
+                    if (selected) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_check_black_24dp),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else {
+                        CategoryAvatar(icon = item.categoryIcon, size = 40.dp)
                     }
-                } else {
-                    CategoryAvatar(icon = item.categoryIcon, size = 40.dp)
                 }
+            } else {
+                CategoryAvatar(icon = item.categoryIcon, size = 40.dp)
             }
 
             Column(
@@ -1221,6 +1291,7 @@ private fun TransactionRowCard(
                     fontFamily = GoogleSansCodeFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
+                    color = amountColor,
                     maxLines = 1
                 )
                 if (hasDescription && dateText.isNotEmpty()) {
@@ -1246,7 +1317,8 @@ fun CategoryAvatar(
 
     when (resolvedIcon) {
         is VectorIcon -> {
-            val resId = remember(resolvedIcon) { resolvedIcon.getResource(context) }
+            val resourceName = resolvedIcon.getResourceName()
+            val resId = remember(resourceName) { resolvedIcon.getResource(context) }
             val parsedColor = remember(resolvedIcon.colorHex) {
                 parseHexColorOrNull(resolvedIcon.colorHex)
             }
@@ -1509,7 +1581,7 @@ internal fun TransactionDetailContent(
             }
 
             rows.forEachIndexed { index, field ->
-                val shape = rememberSegmentedItemShape(index = index, count = rows.size, isSelected = false)
+                val shape = staticSegmentedItemShape(index = index, count = rows.size)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = shape,
@@ -1530,7 +1602,7 @@ internal fun TransactionDetailContent(
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = rememberSegmentedItemShape(index = 0, count = 2, isSelected = false),
+                shape = staticSegmentedItemShape(index = 0, count = 2),
                 color = cardColor
             ) {
                 ReadOnlyCheckboxRow(
@@ -1540,7 +1612,7 @@ internal fun TransactionDetailContent(
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = rememberSegmentedItemShape(index = 1, count = 2, isSelected = false),
+                shape = staticSegmentedItemShape(index = 1, count = 2),
                 color = cardColor
             ) {
                 ReadOnlyCheckboxRow(
@@ -1989,9 +2061,14 @@ private fun ensureReadableColor(color: Color, background: Color, isIncome: Boole
     }
 }
 
+private val parsedHexColorCache = ConcurrentHashMap<String, Color>()
+
 private fun parseHexColorOrNull(hex: String?): Color? {
     if (hex.isNullOrBlank()) {
         return null
     }
-    return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+    parsedHexColorCache[hex]?.let { return it }
+    val parsed = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull() ?: return null
+    parsedHexColorCache[hex] = parsed
+    return parsed
 }

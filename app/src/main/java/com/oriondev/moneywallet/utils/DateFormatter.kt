@@ -100,7 +100,7 @@ object DateFormatter {
 
     @JvmStatic
     fun getFormattedTime(date: Date): String {
-        return SimpleDateFormat(getTimePattern(), Locale.getDefault()).format(date)
+        return getCachedFormat(getTimePattern()).format(date)
     }
 
     @JvmStatic
@@ -149,10 +149,34 @@ object DateFormatter {
      * The pattern comes from the locale rather than being written out here, because the position
      * of the AM and PM marker is not the same in every language: Chinese puts it before the time.
      */
+    @Volatile
+    private var cachedIs24Hour: Boolean? = null
+
+    @Volatile
+    private var cachedTimePattern: String? = null
+
+    @Volatile
+    private var cachedTimeLocaleTag: String? = null
+
+    private val threadLocalFormats = object : ThreadLocal<HashMap<String, SimpleDateFormat>>() {
+        override fun initialValue(): HashMap<String, SimpleDateFormat> = HashMap()
+    }
+
     @JvmStatic
     fun getTimePattern(): String {
-        val skeleton = if (is24HourFormat()) TIME_SKELETON_24_HOUR else TIME_SKELETON_12_HOUR
-        return android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+        val locale = Locale.getDefault()
+        val is24Hour = is24HourFormat()
+        val localeTag = locale.toLanguageTag()
+        val existing = cachedTimePattern
+        if (existing != null && cachedIs24Hour == is24Hour && cachedTimeLocaleTag == localeTag) {
+            return existing
+        }
+        val skeleton = if (is24Hour) TIME_SKELETON_24_HOUR else TIME_SKELETON_12_HOUR
+        val resolved = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+        cachedIs24Hour = is24Hour
+        cachedTimeLocaleTag = localeTag
+        cachedTimePattern = resolved
+        return resolved
     }
 
     @JvmStatic
@@ -166,11 +190,20 @@ object DateFormatter {
     }
 
     private fun getUserDateFormat(index: Int): DateFormat {
-        return SimpleDateFormat(getDatePattern(index), Locale.getDefault())
+        return getCachedFormat(getDatePattern(index))
     }
 
     private fun getUserDateTimeFormat(index: Int): DateFormat {
-        return SimpleDateFormat(getDatePattern(index) + ", " + getTimePattern(), Locale.getDefault())
+        return getCachedFormat("${getDatePattern(index)}, ${getTimePattern()}")
+    }
+
+    private fun getCachedFormat(pattern: String): SimpleDateFormat {
+        val locale = Locale.getDefault()
+        val key = "$pattern|${locale.toLanguageTag()}"
+        val map = threadLocalFormats.get() ?: HashMap<String, SimpleDateFormat>().also {
+            threadLocalFormats.set(it)
+        }
+        return map[key] ?: SimpleDateFormat(pattern, locale).also { map[key] = it }
     }
 }
 
