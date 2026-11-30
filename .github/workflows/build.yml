@@ -3,7 +3,15 @@ name: build
 on:
   push:
     branches:
-      [master, userinterface, kotlin, v3.0.0, Category_Split, navigation_drawer]
+      [
+        master,
+        userinterface,
+        kotlin,
+        v3.0.0,
+        Category_Split,
+        navigation_drawer,
+        home_screen,
+      ]
     paths-ignore:
       - "**.md"
       - "**.mdx"

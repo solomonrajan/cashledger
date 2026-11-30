@@ -14,6 +14,7 @@ import android.widget.CheckedTextView
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
@@ -21,7 +22,6 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.elevation.ElevationOverlayProvider
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.oriondev.moneywallet.R
@@ -159,6 +159,16 @@ class MainActivityTest {
             assertEquals(title, toolbar.title?.toString().orEmpty())
         }
 
+        private fun awaitSectionTitle(fragment: TransactionMultiPanelViewPagerFragment, title: String) {
+            var i = 0
+            while (i < 200 && title != fragment.currentTitle) {
+                shadowOf(Looper.getMainLooper()).idle()
+                sleep()
+                i++
+            }
+            assertEquals(title, fragment.currentTitle)
+        }
+
         private fun sleep() {
             try {
                 Thread.sleep(25)
@@ -209,12 +219,12 @@ class MainActivityTest {
     }
 
     @Test
-    fun theMainScreenInflatesItsFloatingActionButton() {
+    fun theMainScreenInflatesItsComposeTransactionsView() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val fab = activity.findViewById<View>(R.id.floating_action_button)
-                assertTrue(fab is FloatingActionButton)
+                val sectionView = section(activity)?.view
+                assertTrue(sectionView is ComposeView)
             }
         }
     }
@@ -394,28 +404,27 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val secView = section(activity)?.requireView()
-                assertNotNull(secView)
-                val toolbar = secView?.findViewById<Toolbar>(R.id.primary_toolbar)
-                assertNotNull(toolbar)
-                toolbar?.let { awaitTitle(it, "Cash") }
+                val txFragment = section(activity) as? TransactionMultiPanelViewPagerFragment
+                assertNotNull(txFragment)
+                val fragment = txFragment ?: return@onActivity
+                awaitSectionTitle(fragment, "Cash")
                 activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
                 shadowOf(Looper.getMainLooper()).idle()
                 val bankItem = drawer(activity).menu.findItem(walletItem(mSecondWallet))
                 assertNotNull(bankItem)
                 bankItem?.let { assertFalse(activity.onNavigationItemSelected(it)) }
                 shadowOf(Looper.getMainLooper()).runOneTask()
-                assertEquals("Bank", toolbar?.title?.toString().orEmpty())
-                toolbar?.let { awaitTitle(it, "Bank") }
+                assertEquals("Bank", fragment.currentTitle)
+                awaitSectionTitle(fragment, "Bank")
                 for (i in 0 until 20) {
                     shadowOf(Looper.getMainLooper()).idle()
                     sleep()
                 }
-                assertEquals("Bank", toolbar?.title?.toString().orEmpty())
+                assertEquals("Bank", fragment.currentTitle)
                 val values = ContentValues()
                 values.put(Contract.Wallet.NAME, "Savings")
                 mResolver.update(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, mSecondWallet), values, null, null)
-                toolbar?.let { awaitTitle(it, "Savings") }
+                awaitSectionTitle(fragment, "Savings")
             }
         }
     }

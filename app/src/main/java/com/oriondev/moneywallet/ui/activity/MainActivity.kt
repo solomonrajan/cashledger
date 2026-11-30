@@ -49,6 +49,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.graphics.ColorUtils
@@ -88,6 +89,8 @@ import com.oriondev.moneywallet.ui.fragment.multipanel.SavingMultiPanelViewPager
 import com.oriondev.moneywallet.ui.fragment.multipanel.SettingMultiPanelFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelViewPagerFragment
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerHeader
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
@@ -208,6 +211,12 @@ class MainActivity : BaseActivity(),
         }
         mHeaderView = composeHeader
         navigationView.addHeaderView(composeHeader)
+        for (i in 0 until navigationView.childCount) {
+            val child = navigationView.getChildAt(i)
+            if (child is RecyclerView) {
+                SystemBars.pad(child, top = false, sides = false, bottom = true)
+            }
+        }
     }
 
     /**
@@ -339,6 +348,10 @@ class MainActivity : BaseActivity(),
         mDrawerLayout?.setDrawerLockMode(lockMode)
     }
 
+    override fun openDrawer() {
+        mDrawerLayout?.openDrawer(GravityCompat.START)
+    }
+
     /**
      * Callback when a drawer entry is tapped, a section, a tool, or one of the wallet list
      * entries the header shows in their place.
@@ -423,6 +436,7 @@ class MainActivity : BaseActivity(),
         }
         mCurrentFragment = fragment
         manager.beginTransaction().replace(R.id.fragment_container, fragment, tag).commit()
+        onThemeSystemBarIcons(ThemeEngine.getTheme())
     }
 
     /**
@@ -666,7 +680,20 @@ class MainActivity : BaseActivity(),
         if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
             return theme.drawerBackgroundColor
         }
+        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
+            return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+        }
         return super.getColorBehindStatusBar(theme)
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
+            return theme.drawerBackgroundColor
+        }
+        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
+            return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+        }
+        return super.getColorBehindNavigationBar(theme)
     }
 
     private val mBroadcastReceiver = object : BroadcastReceiver() {

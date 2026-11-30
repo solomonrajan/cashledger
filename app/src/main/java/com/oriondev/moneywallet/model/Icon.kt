@@ -26,6 +26,7 @@ import android.os.Parcelable
 import android.widget.ImageView
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Created by andrea on 23/01/18.
@@ -76,6 +77,7 @@ abstract class Icon internal constructor() : Parcelable {
 
     companion object {
         private const val TYPE = "type"
+        private val drawableIdCache = ConcurrentHashMap<String, Int>()
 
         @JvmStatic
         @Throws(JSONException::class)
@@ -85,7 +87,13 @@ abstract class Icon internal constructor() : Parcelable {
 
         @JvmStatic
         fun getDrawableId(context: Context, resource: String): Int {
-            return context.resources.getIdentifier(resource, "drawable", context.packageName)
+            val cacheKey = "${context.packageName}:$resource"
+            drawableIdCache[cacheKey]?.let { return it }
+            val resolvedId = context.resources.getIdentifier(resource, "drawable", context.packageName)
+            if (resolvedId > 0) {
+                drawableIdCache[cacheKey] = resolvedId
+            }
+            return resolvedId
         }
     }
 }

@@ -64,6 +64,9 @@ class VectorIcon : Icon {
 
     fun getResourceName(): String = mResourceName
 
+    val colorHex: String?
+        get() = mColor
+
     override val type: Type = Type.RESOURCE
 
     @Throws(JSONException::class)
