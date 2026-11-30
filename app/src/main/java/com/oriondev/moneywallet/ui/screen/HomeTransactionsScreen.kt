@@ -49,12 +49,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -72,16 +74,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +113,7 @@ import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Attachment
 import com.oriondev.moneywallet.model.Wallet
+import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
@@ -127,12 +132,14 @@ sealed interface HomeDetailTarget {
 
 sealed interface HomeDialogState {
     data object None : HomeDialogState
+    data object WalletSelector : HomeDialogState
     data class TransactionDialog(val dialog: TransactionDialogState) : HomeDialogState
     data class ConfirmDeleteTransfer(val transferId: Long) : HomeDialogState
 }
 
 @Immutable
 data class HomeTransactionsUiState(
+    val currentWalletId: Long,
     val walletTitle: String,
     val transactionGroups: List<TransactionPeriodGroup>,
     val collapsedPeriods: Set<String>,
@@ -204,6 +211,8 @@ fun HomeTransactionsScreen(
     onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
     onCalendarClick: () -> Unit,
+    onOpenWalletSelector: () -> Unit,
+    onSelectCurrentWallet: (Long, String?) -> Unit,
     onFabClick: (Int) -> Unit,
     onRefreshTransactions: () -> Unit,
     onRefreshTransfers: () -> Unit,
@@ -293,11 +302,15 @@ fun HomeTransactionsScreen(
                         )
                         HomeTopBarMode.HOME -> HomeTopAppBar(
                             title = uiState.walletTitle,
+                            activeWallet = uiState.wallets.firstOrNull { it.id == uiState.currentWalletId },
+                            isTotalWallet = uiState.currentWalletId == PreferenceManager.TOTAL_WALLET_ID,
+                            theme = theme,
                             containerColor = canvasColor,
                             scrollBehavior = scrollBehavior,
                             onOpenDrawer = onOpenDrawer,
                             onSearchClick = onSearchClick,
-                            onCalendarClick = onCalendarClick
+                            onCalendarClick = onCalendarClick,
+                            onOpenWalletSelector = onOpenWalletSelector
                         )
                     }
                 }
@@ -483,8 +496,12 @@ fun HomeTransactionsScreen(
 
         HomeDialogs(
             dialogState = dialogState,
+            currentWalletId = uiState.currentWalletId,
             wallets = uiState.wallets,
+            moneyFormatter = moneyFormatter,
+            theme = theme,
             onDismiss = onDismissDialog,
+            onSelectCurrentWallet = onSelectCurrentWallet,
             onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransaction,
             onConfirmDeleteSelected = onConfirmDeleteSelected,
             onWalletPicked = onWalletPicked,
@@ -495,56 +512,138 @@ fun HomeTransactionsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeTopAppBar(
     title: String,
+    activeWallet: Wallet?,
+    isTotalWallet: Boolean,
+    theme: ITheme,
     containerColor: Color,
     scrollBehavior: TopAppBarScrollBehavior,
     onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
-    onCalendarClick: () -> Unit
+    onCalendarClick: () -> Unit,
+    onOpenWalletSelector: () -> Unit
 ) {
-    TopAppBar(
-        title = {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-        },
-        navigationIcon = {
+    val motionScheme = MaterialTheme.motionScheme
+    val isScrolled = scrollBehavior.state.overlappedFraction > 0.01f
+    val animatedBarContainerColor by animateColorAsState(
+        targetValue = if (isScrolled) MaterialTheme.colorScheme.surfaceContainerHigh else containerColor,
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "HomeSearchAppBarBackground"
+    )
+    val searchPillColor = if (theme.isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val searchPlaceholder = if (title.isNotBlank()) {
+        "${stringResource(id = R.string.action_search)} · $title"
+    } else {
+        stringResource(id = R.string.hint_search_something)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = animatedBarContainerColor
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                )
+                .heightIn(min = 64.dp)
+                .padding(start = 4.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             IconButton(onClick = onOpenDrawer) {
                 Icon(
                     imageVector = DrawerMenuIcon,
-                    contentDescription = stringResource(id = R.string.description_navigation_drawer_open)
+                    contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
+                    tint = MaterialTheme.colorScheme.onSurface
                 )
             }
-        },
-        actions = {
-            IconButton(onClick = onSearchClick) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_search_black_24dp),
-                    contentDescription = stringResource(id = R.string.menu_action_search_item)
-                )
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onSearchClick),
+                shape = CircleShape,
+                color = searchPillColor
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_search_black_24dp),
+                        contentDescription = stringResource(id = R.string.menu_action_search_item),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = searchPlaceholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp, end = 4.dp)
+                    )
+                    IconButton(onClick = onCalendarClick) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_calendar_black_24dp),
+                            contentDescription = stringResource(id = R.string.menu_action_open_calendar),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
-            IconButton(onClick = onCalendarClick) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_calendar_black_24dp),
-                    contentDescription = stringResource(id = R.string.menu_action_open_calendar)
-                )
+
+            IconButton(onClick = onOpenWalletSelector) {
+                when {
+                    activeWallet != null -> CategoryAvatar(icon = activeWallet.icon, size = 34.dp)
+                    isTotalWallet -> Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
+                            contentDescription = stringResource(id = R.string.dialog_wallet_picker_title),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    else -> Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
+                            contentDescription = stringResource(id = R.string.dialog_wallet_picker_title),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
-        },
-        windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-        scrollBehavior = scrollBehavior,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = containerColor,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1189,8 +1288,12 @@ private fun TransferDetailContent(
 @Composable
 private fun HomeDialogs(
     dialogState: HomeDialogState,
+    currentWalletId: Long,
     wallets: List<Wallet>,
+    moneyFormatter: MoneyFormatter,
+    theme: ITheme,
     onDismiss: () -> Unit,
+    onSelectCurrentWallet: (Long, String?) -> Unit,
     onConfirmDeleteSingleTransaction: (Long) -> Unit,
     onConfirmDeleteSelected: () -> Unit,
     onWalletPicked: (Wallet) -> Unit,
@@ -1200,6 +1303,17 @@ private fun HomeDialogs(
 ) {
     when (dialogState) {
         HomeDialogState.None -> Unit
+        HomeDialogState.WalletSelector -> {
+            HomeWalletSelectorSheet(
+                currentWalletId = currentWalletId,
+                wallets = wallets,
+                moneyFormatter = moneyFormatter,
+                theme = theme,
+                onDismiss = onDismiss,
+                onSelectWallet = onSelectCurrentWallet,
+                onNewWalletClick = onNewWalletClick
+            )
+        }
         is HomeDialogState.TransactionDialog -> {
             TransactionDialogs(
                 dialogState = dialogState.dialog,
@@ -1228,6 +1342,210 @@ private fun HomeDialogs(
                     }
                 }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeWalletSelectorSheet(
+    currentWalletId: Long,
+    wallets: List<Wallet>,
+    moneyFormatter: MoneyFormatter,
+    theme: ITheme,
+    onDismiss: () -> Unit,
+    onSelectWallet: (Long, String?) -> Unit,
+    onNewWalletClick: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+    val totalName = stringResource(id = R.string.total_wallet_name)
+    val showTotalEntry = wallets.isNotEmpty()
+    val totalItemCount = wallets.size + if (showTotalEntry) 1 else 0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(id = R.string.dialog_wallet_picker_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                OutlinedButton(onClick = onNewWalletClick) {
+                    Text(text = stringResource(id = R.string.action_new_wallet))
+                }
+            }
+
+            if (totalItemCount == 0) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = cardColor
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.msg_no_wallet_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    itemsIndexed(
+                        items = wallets,
+                        key = { _, wallet -> "wallet_pick_${wallet.id}" }
+                    ) { index, wallet ->
+                        val isSelected = wallet.id == currentWalletId
+                        val shape = rememberSegmentedItemShape(
+                            index = index,
+                            count = totalItemCount,
+                            isSelected = isSelected
+                        )
+                        val rowColor = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            cardColor
+                        }
+                        val balanceText = remember(wallet.currency, wallet.startMoney, wallet.totalMoney, moneyFormatter) {
+                            moneyFormatter.getNotTintedString(wallet.currency, wallet.startMoney + wallet.totalMoney)
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .clickable { onSelectWallet(wallet.id, wallet.name) },
+                            shape = shape,
+                            color = rowColor
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                CategoryAvatar(icon = wallet.icon, size = 40.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = wallet.name.orEmpty(),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = balanceText,
+                                        fontFamily = GoogleSansCodeFontFamily,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_check_black_24dp),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showTotalEntry) {
+                        item(key = "wallet_pick_total") {
+                            val isSelected = currentWalletId == PreferenceManager.TOTAL_WALLET_ID
+                            val shape = rememberSegmentedItemShape(
+                                index = totalItemCount - 1,
+                                count = totalItemCount,
+                                isSelected = isSelected
+                            )
+                            val rowColor = if (isSelected) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                cardColor
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shape)
+                                    .clickable { onSelectWallet(PreferenceManager.TOTAL_WALLET_ID, totalName) },
+                                shape = shape,
+                                color = rowColor
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = totalName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_check_black_24dp),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

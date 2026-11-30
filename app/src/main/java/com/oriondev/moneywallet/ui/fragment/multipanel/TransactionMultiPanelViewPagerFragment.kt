@@ -37,6 +37,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -121,6 +122,7 @@ class TransactionMultiPanelViewPagerFragment :
 
     private var mTheme by mutableStateOf(ThemeEngine.getTheme())
     private var mWalletTitle by mutableStateOf("")
+    private var mCurrentWalletId by mutableLongStateOf(PreferenceManager.getCurrentWallet())
     private var mCurrentTab by mutableIntStateOf(0)
 
     private var mTransactionGroups by mutableStateOf<List<TransactionPeriodGroup>>(emptyList())
@@ -182,6 +184,7 @@ class TransactionMultiPanelViewPagerFragment :
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mTheme = ThemeEngine.getTheme()
+        mCurrentWalletId = PreferenceManager.getCurrentWallet()
         mWalletTitle = resolveInitialWalletTitle(null)
         mCollapsedPeriods = PreferenceManager.getCollapsedPeriods()
 
@@ -222,6 +225,7 @@ class TransactionMultiPanelViewPagerFragment :
             setContent {
                 CashLedgerTheme(theme = mTheme) {
                     val uiState = HomeTransactionsUiState(
+                        currentWalletId = mCurrentWalletId,
                         walletTitle = mWalletTitle,
                         transactionGroups = mTransactionGroups,
                         collapsedPeriods = mCollapsedPeriods,
@@ -249,6 +253,11 @@ class TransactionMultiPanelViewPagerFragment :
                         onOpenDrawer = { (activity as? DrawerController)?.openDrawer() },
                         onSearchClick = { startActivity(Intent(activity, SearchActivity::class.java)) },
                         onCalendarClick = { startActivity(Intent(activity, CalendarActivity::class.java)) },
+                        onOpenWalletSelector = { mDialogState = HomeDialogState.WalletSelector },
+                        onSelectCurrentWallet = { walletId, walletName ->
+                            mDialogState = HomeDialogState.None
+                            selectCurrentWallet(walletId, walletName)
+                        },
                         onFabClick = { page -> handleFabClick(page) },
                         onRefreshTransactions = { refreshTransactions() },
                         onRefreshTransfers = { refreshTransfers() },
@@ -351,6 +360,7 @@ class TransactionMultiPanelViewPagerFragment :
 
     override fun onCurrentWalletChanged(walletId: Long, walletName: String?) {
         clearSelection()
+        mCurrentWalletId = walletId
         if (!isAdded) {
             return
         }
@@ -360,6 +370,12 @@ class TransactionMultiPanelViewPagerFragment :
         val loaderManager = LoaderManager.getInstance(this)
         loaderManager.restartLoader(LOADER_TRANSACTIONS, null, mTransactionsCallbacks)
         loaderManager.restartLoader(LOADER_TRANSFERS, null, mTransfersCallbacks)
+    }
+
+    private fun selectCurrentWallet(walletId: Long, walletName: String?) {
+        val ctx = context ?: return
+        mCurrentWalletId = walletId
+        PreferenceManager.setCurrentWallet(ctx, walletId, walletName)
     }
 
     override fun navigateBack(): Boolean {
@@ -800,6 +816,7 @@ class TransactionMultiPanelViewPagerFragment :
             data: HomeTransactionsLoadResult?
         ) {
             if (data != null) {
+                mCurrentWalletId = PreferenceManager.getCurrentWallet()
                 mWalletTitle = data.walletTitle
                 mTransactionGroups = data.groups
                 mTransactionsEmptyMessageRes = data.emptyMessageRes

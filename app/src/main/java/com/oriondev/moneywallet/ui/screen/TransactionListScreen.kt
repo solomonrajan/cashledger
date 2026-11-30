@@ -1009,12 +1009,14 @@ internal fun PeriodHeaderCard(
                     Text(
                         text = stringResource(id = R.string.hint_incomes),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                     Text(
                         text = incomeText,
                         fontFamily = GoogleSansCodeFontFamily,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1027,12 +1029,14 @@ internal fun PeriodHeaderCard(
                     Text(
                         text = stringResource(id = R.string.hint_expenses),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                     Text(
                         text = expenseText,
                         fontFamily = GoogleSansCodeFontFamily,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
