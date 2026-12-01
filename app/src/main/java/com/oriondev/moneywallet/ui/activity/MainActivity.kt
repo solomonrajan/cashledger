@@ -536,22 +536,24 @@ class MainActivity : BaseActivity(),
     internal fun resolveColorBehindNavigationBar(theme: ITheme): Int = getColorBehindNavigationBar(theme)
 
     /**
-     * Both the open M3 Compose navigation drawer and the Compose Home Screen share the
-     * segmented list canvas background under the transparent edge-to-edge system bars.
+     * When the official M3 modal navigation drawer is open, system bars match its `surfaceContainerLow`
+     * container color; otherwise the Home Screen uses `segmentedListCanvasColor`.
      */
     override fun getColorBehindStatusBar(theme: ITheme): Int {
-        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true ||
-            mCurrentFragment is TransactionMultiPanelViewPagerFragment
-        ) {
+        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
+            return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
+        }
+        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindStatusBar(theme)
     }
 
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
-        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true ||
-            mCurrentFragment is TransactionMultiPanelViewPagerFragment
-        ) {
+        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
+            return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
+        }
+        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindNavigationBar(theme)

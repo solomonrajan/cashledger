@@ -32,12 +32,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,36 +51,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Icon as WalletIcon
 import com.oriondev.moneywallet.ui.screen.CategoryAvatar
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
-import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 
-/**
- * Shared wallet avatar matching the Home Screen search app bar and wallet selector sheet.
- */
 @Composable
 internal fun WalletDrawerAvatar(
     icon: WalletIcon?,
     isTotalWallet: Boolean,
-    size: Dp = 40.dp
+    size: Dp = 36.dp
 ) {
     when {
         isTotalWallet -> Box(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(size * 0.55f)
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(size * 0.6f)
             )
         }
         icon != null -> CategoryAvatar(icon = icon, size = size)
@@ -89,23 +83,23 @@ internal fun WalletDrawerAvatar(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(size * 0.55f)
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(size * 0.6f)
             )
         }
     }
 }
 
 /**
- * Material 3 Jetpack Compose Navigation Drawer Header aligned with the Home Screen design language.
- * Displays the active wallet avatar, bold wallet title, monospace balance (`GoogleSansCodeFontFamily`),
- * and an expressive rotating chevron to toggle the wallet switcher list.
+ * Material 3 Jetpack Compose Navigation Drawer Header following the official M3 Navigation Drawer
+ * specification (`surfaceContainerLow` sheet surface, 28dp horizontal alignment, `titleMedium`
+ * headline, `onSurface` / `onSurfaceVariant` roles, and a 28dp-inset `HorizontalDivider`).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -126,65 +120,35 @@ fun NavigationDrawerHeader(
         label = "ChevronRotation"
     )
 
-    val cardColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
-        },
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "DrawerHeaderCardColor"
-    )
-
     val titleColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        targetValue = MaterialTheme.colorScheme.onSurface,
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "HeaderTextColor"
     )
 
     val subtitleColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue = MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "SubtitleColor"
     )
 
-    val badgeColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "ChevronBadgeColor"
-    )
-
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("navigation_drawer_header"),
-        shape = RoundedCornerShape(20.dp),
-        color = cardColor
+            .testTag("navigation_drawer_header")
+            .clickable(onClick = onHeaderClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onHeaderClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(start = 28.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             WalletDrawerAvatar(
                 icon = walletIcon,
                 isTotalWallet = isTotalWallet,
-                size = 40.dp
+                size = 36.dp
             )
 
             Column(
@@ -193,11 +157,8 @@ fun NavigationDrawerHeader(
             ) {
                 Text(
                     text = walletName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 22.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = titleColor
@@ -205,30 +166,26 @@ fun NavigationDrawerHeader(
                 Text(
                     text = walletMoney,
                     fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = subtitleColor
                 )
             }
 
-            Box(
+            Icon(
+                painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
+                tint = subtitleColor,
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(badgeColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                    contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
-                    tint = titleColor,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(rotation)
-                )
-            }
+                    .size(24.dp)
+                    .rotate(rotation)
+            )
         }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 28.dp),
+            color = MaterialTheme.colorScheme.outlineVariant
+        )
     }
 }

@@ -22,15 +22,10 @@ package com.oriondev.moneywallet.ui.view.drawer
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -39,42 +34,37 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemColors
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Icon as WalletIcon
-import com.oriondev.moneywallet.ui.screen.rememberSegmentedItemShape
-import com.oriondev.moneywallet.ui.screen.staticSegmentedItemShape
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
-import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
-import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 
 @Immutable
@@ -94,9 +84,13 @@ data class DrawerWalletItem(
 )
 
 /**
- * Full Material Design 3 Jetpack Compose Navigation Drawer sheet aligned with the Home Screen
- * design language: segmented cards, expressive MotionScheme springs, Google Sans typography,
- * `GoogleSansCodeFontFamily` monetary balances, and edge-to-edge WindowInsets.
+ * Official Material Design 3 Navigation Drawer Sheet (`ModalDrawerSheet` + `NavigationDrawerItem`).
+ * Strictly follows https://m3.material.io/components/navigation-drawer/guidelines:
+ * - `surfaceContainerLow` container with `16.dp` trailing corners (`360.dp` max width).
+ * - `56.dp` `NavigationDrawerItem` rows with full pill (`28.dp`) active indicator (`secondaryContainer`),
+ *   `onSecondaryContainer` active icon/label, `onSurfaceVariant` inactive icon/label, and `labelLarge` typography.
+ * - `28.dp`-inset `HorizontalDivider` separating distinct destination groups only.
+ * - Wallet balances rendered in the official `badge` slot.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -119,69 +113,112 @@ fun NavigationDrawerSheet(
     modifier: Modifier = Modifier
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    val layoutDirection = LocalLayoutDirection.current
-    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
-    val canvasColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
-    val defaultCardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+    val systemAndCutoutInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val bottomInsetPadding = systemAndCutoutInsets.asPaddingValues().calculateBottomPadding()
 
-    Surface(
+    ModalDrawerSheet(
         modifier = modifier.fillMaxSize(),
-        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-        color = canvasColor
+        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        drawerContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
-        Column(
+        val layoutDirection = LocalLayoutDirection.current
+        val topAndStartInsets = systemAndCutoutInsets.asPaddingValues()
+        val startInset = topAndStartInsets.calculateStartPadding(layoutDirection)
+        val topInset = topAndStartInsets.calculateTopPadding()
+
+        Spacer(modifier = Modifier.height(topInset))
+
+        NavigationDrawerHeader(
+            walletName = walletName,
+            walletMoney = walletMoney,
+            isExpanded = isWalletListShown,
+            theme = theme,
+            onHeaderClick = onHeaderClick,
+            walletIcon = activeWallet?.icon,
+            isTotalWallet = isTotalWallet,
+            modifier = Modifier.padding(start = startInset)
+        )
+
+        AnimatedContent(
+            targetState = isWalletListShown,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = insets.calculateStartPadding(layoutDirection) + 16.dp,
-                    top = insets.calculateTopPadding() + 12.dp,
-                    end = 16.dp
+                .weight(1f)
+                .padding(start = startInset),
+            transitionSpec = {
+                fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+                    fadeOut(motionScheme.fastEffectsSpec())
+            },
+            label = "DrawerSectionsOrWallets"
+        ) { showWallets ->
+            if (showWallets) {
+                DrawerWalletListContent(
+                    wallets = wallets,
+                    activeWalletId = activeWallet?.id,
+                    bottomInsetPadding = bottomInsetPadding,
+                    onSelectWallet = onSelectWallet,
+                    onNewWalletClick = onNewWalletClick,
+                    onManageWalletsClick = onManageWalletsClick
                 )
-        ) {
-            NavigationDrawerHeader(
-                walletName = walletName,
-                walletMoney = walletMoney,
-                isExpanded = isWalletListShown,
-                theme = theme,
-                onHeaderClick = onHeaderClick,
-                walletIcon = activeWallet?.icon,
-                isTotalWallet = isTotalWallet
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            AnimatedContent(
-                targetState = isWalletListShown,
-                modifier = Modifier.weight(1f),
-                transitionSpec = {
-                    fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
-                        fadeOut(motionScheme.fastEffectsSpec())
-                },
-                label = "DrawerSectionsOrWallets"
-            ) { showWallets ->
-                if (showWallets) {
-                    DrawerWalletListContent(
-                        wallets = wallets,
-                        activeWalletId = activeWallet?.id,
-                        defaultCardColor = defaultCardColor,
-                        bottomInsetPadding = insets.calculateBottomPadding(),
-                        onSelectWallet = onSelectWallet,
-                        onNewWalletClick = onNewWalletClick,
-                        onManageWalletsClick = onManageWalletsClick
-                    )
-                } else {
-                    DrawerSectionsContent(
-                        sections = sections,
-                        settingsSection = settingsSection,
-                        selectedSectionId = selectedSectionId,
-                        defaultCardColor = defaultCardColor,
-                        bottomInsetPadding = insets.calculateBottomPadding(),
-                        onSelectSection = onSelectSection
-                    )
-                }
+            } else {
+                DrawerSectionsContent(
+                    sections = sections,
+                    settingsSection = settingsSection,
+                    selectedSectionId = selectedSectionId,
+                    bottomInsetPadding = bottomInsetPadding,
+                    onSelectSection = onSelectSection
+                )
             }
         }
     }
+}
+
+@Composable
+private fun drawerItemColors() = NavigationDrawerItemDefaults.colors(
+    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+    unselectedContainerColor = Color.Transparent,
+    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedBadgeColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    unselectedBadgeColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
+
+@Composable
+private fun DrawerNavDestinationItem(
+    label: String,
+    @DrawableRes iconRes: Int,
+    selected: Boolean,
+    colors: NavigationDrawerItemColors,
+    tag: String,
+    onClick: () -> Unit
+) {
+    NavigationDrawerItem(
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        selected = selected,
+        onClick = onClick,
+        icon = {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp)
+            )
+        },
+        colors = colors,
+        modifier = Modifier
+            .padding(NavigationDrawerItemDefaults.ItemPadding)
+            .testTag(tag)
+    )
 }
 
 @Composable
@@ -189,59 +226,46 @@ private fun DrawerSectionsContent(
     sections: List<DrawerSectionItem>,
     settingsSection: DrawerSectionItem,
     selectedSectionId: Int,
-    defaultCardColor: Color,
-    bottomInsetPadding: androidx.compose.ui.unit.Dp,
+    bottomInsetPadding: Dp,
     onSelectSection: (Int) -> Unit
 ) {
+    val itemColors = drawerItemColors()
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("drawer_sections_list"),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp + bottomInsetPadding),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + bottomInsetPadding)
     ) {
-        itemsIndexed(
+        items(
             items = sections,
-            key = { _, item -> "drawer_section_${item.id}" }
-        ) { index, item ->
-            val isSelected = item.id == selectedSectionId
-            val shape = rememberSegmentedItemShape(
-                index = index,
-                count = sections.size,
-                isSelected = isSelected,
-                animateShape = false
-            )
-            DrawerActionSegmentedRow(
+            key = { item -> "drawer_section_${item.id}" }
+        ) { item ->
+            DrawerNavDestinationItem(
                 label = stringResource(id = item.titleRes),
                 iconRes = item.iconRes,
-                isSelected = isSelected,
-                shape = shape,
-                defaultCardColor = defaultCardColor,
-                onClick = { onSelectSection(item.id) },
-                modifier = Modifier.testTag("drawer_section_${item.id}")
+                selected = item.id == selectedSectionId,
+                colors = itemColors,
+                tag = "drawer_section_${item.id}",
+                onClick = { onSelectSection(item.id) }
             )
         }
 
-        item(key = "drawer_sections_spacer") {
-            Spacer(modifier = Modifier.height(10.dp))
+        item(key = "drawer_sections_divider") {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
         }
 
         item(key = "drawer_section_${settingsSection.id}") {
-            val isSelected = settingsSection.id == selectedSectionId
-            val shape = rememberSegmentedItemShape(
-                index = 0,
-                count = 1,
-                isSelected = isSelected,
-                animateShape = false
-            )
-            DrawerActionSegmentedRow(
+            DrawerNavDestinationItem(
                 label = stringResource(id = settingsSection.titleRes),
                 iconRes = settingsSection.iconRes,
-                isSelected = isSelected,
-                shape = shape,
-                defaultCardColor = defaultCardColor,
-                onClick = { onSelectSection(settingsSection.id) },
-                modifier = Modifier.testTag("drawer_section_${settingsSection.id}")
+                selected = settingsSection.id == selectedSectionId,
+                colors = itemColors,
+                tag = "drawer_section_${settingsSection.id}",
+                onClick = { onSelectSection(settingsSection.id) }
             )
         }
     }
@@ -251,239 +275,111 @@ private fun DrawerSectionsContent(
 private fun DrawerWalletListContent(
     wallets: List<DrawerWalletItem>,
     activeWalletId: Long?,
-    defaultCardColor: Color,
-    bottomInsetPadding: androidx.compose.ui.unit.Dp,
+    bottomInsetPadding: Dp,
     onSelectWallet: (Long) -> Unit,
     onNewWalletClick: () -> Unit,
     onManageWalletsClick: () -> Unit
 ) {
+    val itemColors = drawerItemColors()
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("drawer_wallets_list"),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp + bottomInsetPadding),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + bottomInsetPadding)
     ) {
-        item(key = "drawer_wallets_subheader") {
+        item(key = "drawer_wallets_headline") {
             Text(
                 text = stringResource(id = R.string.dialog_wallet_picker_title),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .padding(horizontal = 28.dp, vertical = 12.dp)
             )
         }
 
         if (wallets.isEmpty()) {
             item(key = "drawer_wallets_empty") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = defaultCardColor
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.msg_no_wallet_found),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    )
-                }
+                Text(
+                    text = stringResource(id = R.string.msg_no_wallet_found),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 12.dp)
+                )
             }
         } else {
-            itemsIndexed(
+            items(
                 items = wallets,
-                key = { _, wallet -> "drawer_wallet_${wallet.id}" }
-            ) { index, wallet ->
+                key = { wallet -> "drawer_wallet_${wallet.id}" }
+            ) { wallet ->
                 val isSelected = wallet.id == activeWalletId
-                val shape = rememberSegmentedItemShape(
-                    index = index,
-                    count = wallets.size,
-                    isSelected = isSelected,
-                    animateShape = false
-                )
-                DrawerWalletSegmentedRow(
-                    wallet = wallet,
-                    isSelected = isSelected,
-                    shape = shape,
-                    defaultCardColor = defaultCardColor,
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            text = wallet.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    selected = isSelected,
                     onClick = { onSelectWallet(wallet.id) },
-                    modifier = Modifier.testTag("drawer_wallet_${wallet.id}")
+                    icon = {
+                        WalletDrawerAvatar(
+                            icon = wallet.icon,
+                            isTotalWallet = wallet.isTotalWallet,
+                            size = 24.dp
+                        )
+                    },
+                    badge = {
+                        Text(
+                            text = wallet.formattedMoney,
+                            fontFamily = GoogleSansCodeFontFamily,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    },
+                    colors = itemColors,
+                    modifier = Modifier
+                        .padding(NavigationDrawerItemDefaults.ItemPadding)
+                        .testTag("drawer_wallet_${wallet.id}")
                 )
             }
         }
 
-        item(key = "drawer_wallets_actions_spacer") {
-            Spacer(modifier = Modifier.height(10.dp))
+        item(key = "drawer_wallets_divider") {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
         }
 
         item(key = "drawer_action_new_wallet") {
-            DrawerActionSegmentedRow(
+            DrawerNavDestinationItem(
                 label = stringResource(id = R.string.action_new_wallet),
                 iconRes = R.drawable.ic_add_24dp,
-                isSelected = false,
-                shape = staticSegmentedItemShape(index = 0, count = 2),
-                defaultCardColor = defaultCardColor,
-                onClick = onNewWalletClick,
-                modifier = Modifier.testTag("drawer_action_new_wallet")
+                selected = false,
+                colors = itemColors,
+                tag = "drawer_action_new_wallet",
+                onClick = onNewWalletClick
             )
         }
 
         item(key = "drawer_action_manage_wallets") {
-            DrawerActionSegmentedRow(
+            DrawerNavDestinationItem(
                 label = stringResource(id = R.string.action_manage_wallets),
                 iconRes = R.drawable.ic_settings_24dp,
-                isSelected = false,
-                shape = staticSegmentedItemShape(index = 1, count = 2),
-                defaultCardColor = defaultCardColor,
-                onClick = onManageWalletsClick,
-                modifier = Modifier.testTag("drawer_action_manage_wallets")
+                selected = false,
+                colors = itemColors,
+                tag = "drawer_action_manage_wallets",
+                onClick = onManageWalletsClick
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DrawerActionSegmentedRow(
-    label: String,
-    @DrawableRes iconRes: Int,
-    isSelected: Boolean,
-    shape: Shape,
-    defaultCardColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val motionScheme = MaterialTheme.motionScheme
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else defaultCardColor,
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "DrawerActionRowBg"
-    )
-    val labelColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val iconColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = iconColor,
-                modifier = Modifier.size(24.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = labelColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DrawerWalletSegmentedRow(
-    wallet: DrawerWalletItem,
-    isSelected: Boolean,
-    shape: Shape,
-    defaultCardColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val motionScheme = MaterialTheme.motionScheme
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else defaultCardColor,
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "DrawerWalletRowBg"
-    )
-    val titleColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val balanceColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            WalletDrawerAvatar(
-                icon = wallet.icon,
-                isTotalWallet = wallet.isTotalWallet,
-                size = 40.dp
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = wallet.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = wallet.formattedMoney,
-                    fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    color = balanceColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (isSelected) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_check_black_24dp),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
     }
 }

@@ -142,10 +142,14 @@ class MainActivityTest {
                 val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
                 layout.openDrawer(GravityCompat.START, false)
                 val theme = ThemeEngine.getTheme()
-                val expectedCanvas = segmentedListCanvasColor(buildM3ColorScheme(activity, theme), theme.isDark).toArgb()
-                assertEquals(expectedCanvas, activity.resolveColorBehindStatusBar(theme))
-                assertEquals(expectedCanvas, activity.resolveColorBehindNavigationBar(theme))
+                val expectedDrawerSurface = buildM3ColorScheme(activity, theme).surfaceContainerLow.toArgb()
+                assertEquals(expectedDrawerSurface, activity.resolveColorBehindStatusBar(theme))
+                assertEquals(expectedDrawerSurface, activity.resolveColorBehindNavigationBar(theme))
                 layout.closeDrawer(GravityCompat.START, false)
+
+                val expectedHomeCanvas = segmentedListCanvasColor(buildM3ColorScheme(activity, theme), theme.isDark).toArgb()
+                assertEquals(expectedHomeCanvas, activity.resolveColorBehindStatusBar(theme))
+                assertEquals(expectedHomeCanvas, activity.resolveColorBehindNavigationBar(theme))
             }
         }
     }
