@@ -28,6 +28,7 @@ import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelView
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.drawer.LedgerBalancePolarity
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.MoneyFormatter
 import org.junit.Assert.assertEquals
@@ -337,6 +338,26 @@ class MainActivityTest {
                 assertEquals(activity.getString(R.string.total_wallet_name), total?.name)
                 val expectedTotal = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 3500L))
                 assertEquals(expectedTotal, total?.formattedMoney)
+                assertEquals(LedgerBalancePolarity.POSITIVE, total?.balancePolarity)
+            }
+        }
+    }
+
+    @Test
+    fun walletLedgerTracksPositiveNegativeAndZeroPolarity() {
+        insertWallet("DebtCard", 2, -6000L, countInTotal = true, archived = false)
+        insertWallet("EmptyJar", 3, 0L, countInTotal = true, archived = false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                awaitWallets(activity)
+                val byName = activity.drawerWallets.associateBy { it.name }
+                assertEquals(LedgerBalancePolarity.POSITIVE, byName["Cash"]?.balancePolarity)
+                assertEquals(LedgerBalancePolarity.NEGATIVE, byName["DebtCard"]?.balancePolarity)
+                assertEquals(LedgerBalancePolarity.ZERO, byName["EmptyJar"]?.balancePolarity)
+                assertEquals(
+                    LedgerBalancePolarity.NEGATIVE,
+                    byName[activity.getString(R.string.total_wallet_name)]?.balancePolarity
+                )
             }
         }
     }

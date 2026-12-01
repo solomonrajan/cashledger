@@ -20,7 +20,6 @@
 
 package com.oriondev.moneywallet.ui.view.drawer
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,7 +50,7 @@ import com.oriondev.moneywallet.ui.theme.GoogleSansFontFamily
 
 /**
  * Material 3 Jetpack Compose Navigation Drawer Brand Header.
- * Displays the polished Cash Ledger app logo alongside the app title rendered in Google Sans.
+ * Displays the clean Cash Ledger app logo alongside the app title rendered in Google Sans.
  */
 @Composable
 fun NavigationDrawerHeader(
@@ -72,12 +71,7 @@ fun NavigationDrawerHeader(
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                ),
-                shadowElevation = 1.dp
+                color = Color.White
             ) {
                 Image(
                     painter = painterResource(id = R.mipmap.ic_launcher_foreground),

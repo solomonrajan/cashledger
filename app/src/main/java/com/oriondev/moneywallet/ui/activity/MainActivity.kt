@@ -74,6 +74,7 @@ import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionItem
 import com.oriondev.moneywallet.ui.view.drawer.DrawerWalletItem
+import com.oriondev.moneywallet.ui.view.drawer.LedgerBalancePolarity
 import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerSheet
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
@@ -173,6 +174,7 @@ class MainActivity : BaseActivity(),
                         sections = DRAWER_SECTIONS,
                         settingsSection = SETTINGS_SECTION,
                         wallets = mDrawerWallets,
+                        theme = mDrawerTheme,
                         onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) }
                     )
                 }
@@ -401,11 +403,18 @@ class MainActivity : BaseActivity(),
 
     private fun rebuildDrawerWallets() {
         mDrawerWallets = mWallets.map { wallet ->
+            val netSum = wallet.money.currencyMoneys.values.sum()
+            val polarity = when {
+                netSum > 0L -> LedgerBalancePolarity.POSITIVE
+                netSum < 0L -> LedgerBalancePolarity.NEGATIVE
+                else -> LedgerBalancePolarity.ZERO
+            }
             DrawerWalletItem(
                 id = wallet.id,
                 name = wallet.name,
                 icon = wallet.icon,
                 formattedMoney = mMoneyFormatter.getNotTintedString(wallet.money),
+                balancePolarity = polarity,
                 isTotalWallet = wallet.id == PreferenceManager.TOTAL_WALLET_ID
             )
         }
