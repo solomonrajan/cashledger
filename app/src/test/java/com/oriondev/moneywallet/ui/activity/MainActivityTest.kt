@@ -6,14 +6,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckedTextView
-import android.widget.ImageView
-import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
@@ -21,13 +16,9 @@ import androidx.fragment.app.Fragment
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import com.google.android.material.elevation.ElevationOverlayProvider
-import com.google.android.material.navigation.NavigationView
-import com.google.android.material.shape.MaterialShapeDrawable
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.broadcast.LocalAction
 import com.oriondev.moneywallet.model.Money
-import com.oriondev.moneywallet.model.WalletAccount
 import com.oriondev.moneywallet.service.BackupHandlerIntentService
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
@@ -36,6 +27,8 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.fragment.multipanel.CategoryMultiPanelViewPagerFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelViewPagerFragment
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.MoneyFormatter
 import org.junit.Assert.assertEquals
@@ -48,74 +41,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import java.util.ArrayList
 
 /**
- * Drives the main screen's drawer on the JVM against the real content provider: which section
- * opens, what back does, and which wallet the header and the preference end up on.
+ * Drives the main screen's Compose Material 3 drawer on the JVM against the real content provider:
+ * which section opens, what back does, and which wallet the header and the preference end up on.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
 
     companion object {
         private const val ICON = "{\"type\":\"color\",\"color\":\"#000000\",\"name\":\"T\"}"
-        private const val VECTOR_ICON = "{\"type\":\"resource\",\"resource\":\"ic_icon_slippers\"}"
-        private const val TOTAL_ITEM = MainActivity.ID_WALLET_FIRST + PreferenceManager.TOTAL_WALLET_ID.toInt()
 
-        /**
-         * Every drawer row the menu is currently showing, after a layout pass at a fixed width.
-         * A row is a label and an action area; the header and the dividers have one child each.
-         */
-        private fun rows(drawer: NavigationView): List<ViewGroup> {
-            drawer.measure(
-                View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY)
-            )
-            drawer.layout(0, 0, drawer.measuredWidth, drawer.measuredHeight)
-            val rows = ArrayList<ViewGroup>()
-            val list = drawer.getChildAt(0) as ViewGroup
-            for (i in 0 until list.childCount) {
-                val child = list.getChildAt(i)
-                if (child is ViewGroup && child.childCount == 2 && child.getChildAt(0) is CheckedTextView) {
-                    rows.add(child)
-                }
-            }
-            assertFalse("the drawer laid out no rows", rows.isEmpty())
-            return rows
-        }
-
-        private fun label(row: ViewGroup): String {
-            return (row.getChildAt(0) as CheckedTextView).text.toString()
-        }
-
-        private fun actionArea(row: ViewGroup): ViewGroup {
-            return row.getChildAt(1) as ViewGroup
-        }
-
-        private fun walletItem(walletId: Long): Int {
-            return MainActivity.ID_WALLET_FIRST + walletId.toInt()
-        }
-
-        private fun walletRows(menu: Menu): Int {
-            var rows = 0
-            for (i in 0 until menu.size()) {
-                if (menu.getItem(i).itemId >= MainActivity.ID_WALLET_FIRST) {
-                    rows++
-                }
-            }
-            return rows
-        }
-
-        private fun findByTitle(menu: Menu, title: String): MenuItem? {
-            for (i in 0 until menu.size()) {
-                if (title.contentEquals(menu.getItem(i).title)) {
-                    return menu.getItem(i)
-                }
-            }
-            return null
-        }
-
-        private fun drawer(activity: MainActivity): NavigationView {
+        private fun drawer(activity: MainActivity): ComposeView {
             return activity.findViewById(R.id.navigation_view)
         }
 
@@ -139,11 +76,7 @@ class MainActivityTest {
             var i = 0
             while (i < 200 && headerName(activity).isEmpty()) {
                 shadowOf(Looper.getMainLooper()).idle()
-                try {
-                    Thread.sleep(25)
-                } catch (e: InterruptedException) {
-                    throw AssertionError(e)
-                }
+                sleep()
                 i++
             }
             assertFalse("the wallets never loaded", headerName(activity).isEmpty())
@@ -200,20 +133,19 @@ class MainActivityTest {
                 awaitWallets(activity)
                 assertEquals(mFirstWallet, PreferenceManager.getCurrentWallet())
                 assertEquals("Cash", headerName(activity))
-                val checkedItem = drawer(activity).checkedItem
-                assertNotNull(checkedItem)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, checkedItem?.itemId)
+                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
                 assertTrue(section(activity) is TransactionMultiPanelViewPagerFragment)
-                assertNotNull(drawer(activity).itemBackground)
-                assertNull(drawer(activity).itemIconTintList)
-                assertTrue(drawer(activity).clipToOutline)
-                assertTrue(drawer(activity).background is MaterialShapeDrawable)
-                val bg = drawer(activity).background as? MaterialShapeDrawable
-                assertEquals(
-                    ThemeEngine.getTheme().drawerBackgroundColor,
-                    bg?.fillColor?.defaultColor
-                )
-                assertFalse(ElevationOverlayProvider(activity).isThemeElevationOverlayEnabled)
+                val drawerView = drawer(activity)
+                assertNotNull(drawerView)
+                assertTrue(drawerView.isClickable)
+
+                val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
+                layout.openDrawer(GravityCompat.START, false)
+                val theme = ThemeEngine.getTheme()
+                val expectedCanvas = segmentedListCanvasColor(buildM3ColorScheme(activity, theme), theme.isDark).toArgb()
+                assertEquals(expectedCanvas, activity.resolveColorBehindStatusBar(theme))
+                assertEquals(expectedCanvas, activity.resolveColorBehindNavigationBar(theme))
+                layout.closeDrawer(GravityCompat.START, false)
             }
         }
     }
@@ -251,15 +183,9 @@ class MainActivityTest {
                 awaitWallets(activity)
                 assertEquals(activity.getString(R.string.msg_no_wallet_found), headerName(activity))
                 assertEquals(PreferenceManager.NO_CURRENT_WALLET, PreferenceManager.getCurrentWallet())
-                val menu = drawer(activity).menu
-                assertNull(menu.findItem(TOTAL_ITEM))
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
-                val newWalletItem = menu.findItem(MainActivity.ID_ACTION_NEW_WALLET)
-                assertNotNull(newWalletItem)
-                assertTrue(newWalletItem?.isVisible == true)
-                val manageWalletItem = menu.findItem(MainActivity.ID_ACTION_MANAGE_WALLET)
-                assertNotNull(manageWalletItem)
-                assertTrue(manageWalletItem?.isVisible == true)
+                assertTrue(activity.drawerWallets.isEmpty())
+                activity.toggleWalletList()
+                assertTrue(activity.isWalletListVisible)
             }
         }
     }
@@ -269,18 +195,15 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val menu = drawer(activity).menu
-                assertEquals(3, walletRows(menu))
+                assertEquals(3, activity.drawerWallets.size)
                 // a restore from backup asks the drawer to load the wallets again
                 val restored = Intent(LocalAction.ACTION_BACKUP_SERVICE_FINISHED)
                     .putExtra(BackupHandlerIntentService.ACTION, BackupHandlerIntentService.ACTION_RESTORE)
                 LocalBroadcastManager.getInstance(activity).sendBroadcast(restored)
                 activity.currentWalletName = ""
                 awaitWallets(activity)
-                assertEquals(3, walletRows(menu))
-                val firstItem = menu.findItem(walletItem(mFirstWallet))
-                assertNotNull(firstItem)
-                assertFalse(firstItem?.isVisible == true)
+                assertEquals(3, activity.drawerWallets.size)
+                assertFalse(activity.isWalletListVisible)
                 assertEquals("Cash", headerName(activity))
             }
         }
@@ -302,16 +225,13 @@ class MainActivityTest {
     fun aSectionTapLoadsItsFragmentAndBackReturnsToTransactions() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val menu = drawer(activity).menu
-                assertTrue(menu.performIdentifierAction(MainActivity.ID_SECTION_CATEGORIES, 0))
+                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_CATEGORIES)
                 runPending(activity)
                 assertTrue(section(activity) is CategoryMultiPanelViewPagerFragment)
                 activity.onBackPressed()
                 runPending(activity)
                 assertTrue(section(activity) is TransactionMultiPanelViewPagerFragment)
-                val checked = drawer(activity).checkedItem
-                assertNotNull(checked)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, checked?.itemId)
+                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
                 assertFalse(activity.isFinishing)
                 activity.onBackPressed()
                 assertTrue(activity.isFinishing)
@@ -323,10 +243,7 @@ class MainActivityTest {
     fun backClosesAnOpenDrawerAndLeavesTheSectionAlone() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val menu = drawer(activity).menu
-                val catItem = menu.findItem(MainActivity.ID_SECTION_CATEGORIES)
-                assertNotNull(catItem)
-                catItem?.let { activity.onNavigationItemSelected(it) }
+                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_CATEGORIES)
                 runPending(activity)
                 val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
                 layout.openDrawer(GravityCompat.START, false)
@@ -334,9 +251,7 @@ class MainActivityTest {
                 activity.onBackPressed()
                 runPending(activity)
                 assertTrue(section(activity) is CategoryMultiPanelViewPagerFragment)
-                val checked = drawer(activity).checkedItem
-                assertNotNull(checked)
-                assertEquals(MainActivity.ID_SECTION_CATEGORIES, checked?.itemId)
+                assertEquals(MainActivity.ID_SECTION_CATEGORIES, activity.currentSectionId)
                 assertFalse(activity.isFinishing)
             }
         }
@@ -346,18 +261,14 @@ class MainActivityTest {
     fun theSectionSurvivesARecreate() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val item = drawer(activity).menu.findItem(MainActivity.ID_SECTION_CATEGORIES)
-                assertNotNull(item)
-                item?.let { activity.onNavigationItemSelected(it) }
+                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_CATEGORIES)
                 runPending(activity)
             }
             scenario.recreate()
             scenario.onActivity { activity ->
                 runPending(activity)
                 assertTrue(section(activity) is CategoryMultiPanelViewPagerFragment)
-                val checked = drawer(activity).checkedItem
-                assertNotNull(checked)
-                assertEquals(MainActivity.ID_SECTION_CATEGORIES, checked?.itemId)
+                assertEquals(MainActivity.ID_SECTION_CATEGORIES, activity.currentSectionId)
             }
         }
     }
@@ -367,34 +278,28 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val menu = drawer(activity).menu
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
-                val txItem = menu.findItem(MainActivity.ID_SECTION_TRANSACTIONS)
-                assertNotNull(txItem)
-                assertFalse(txItem?.isVisible == true)
-                val setItem = menu.findItem(MainActivity.ID_SECTION_SETTING)
-                assertNotNull(setItem)
-                assertFalse(setItem?.isVisible == true)
-                val bank = menu.findItem(walletItem(mSecondWallet))
-                assertNotNull(bank)
-                assertEquals("Bank", bank?.title?.toString())
-                assertTrue(bank?.isVisible == true)
-                val checked1 = drawer(activity).checkedItem
-                assertNotNull(checked1)
-                assertEquals(walletItem(mFirstWallet), checked1?.itemId)
-                bank?.let { assertFalse(activity.onNavigationItemSelected(it)) }
+                activity.toggleWalletList()
+                assertTrue(activity.isWalletListVisible)
+                assertTrue(activity.selectWalletById(mSecondWallet))
                 assertEquals(mSecondWallet, PreferenceManager.getCurrentWallet())
                 assertEquals("Bank", headerName(activity))
-                assertTrue(menu.findItem(MainActivity.ID_SECTION_TRANSACTIONS)?.isVisible == true)
-                assertTrue(menu.findItem(MainActivity.ID_SECTION_SETTING)?.isVisible == true)
-                assertFalse(menu.findItem(walletItem(mSecondWallet))?.isVisible == true)
-                val checked2 = drawer(activity).checkedItem
-                assertNotNull(checked2)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, checked2?.itemId)
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
-                val checked3 = drawer(activity).checkedItem
-                assertNotNull(checked3)
-                assertEquals(walletItem(mSecondWallet), checked3?.itemId)
+                assertFalse(activity.isWalletListVisible)
+                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
+                activity.toggleWalletList()
+                assertTrue(activity.isWalletListVisible)
+            }
+        }
+    }
+
+    @Test
+    fun externalWalletChangeSyncsDrawerHeader() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                awaitWallets(activity)
+                assertEquals("Cash", headerName(activity))
+                PreferenceManager.setCurrentWallet(activity, mSecondWallet, "Bank")
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("Bank", headerName(activity))
             }
         }
     }
@@ -408,12 +313,10 @@ class MainActivityTest {
                 assertNotNull(txFragment)
                 val fragment = txFragment ?: return@onActivity
                 awaitSectionTitle(fragment, "Cash")
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
+                activity.toggleWalletList()
                 shadowOf(Looper.getMainLooper()).idle()
-                val bankItem = drawer(activity).menu.findItem(walletItem(mSecondWallet))
-                assertNotNull(bankItem)
-                bankItem?.let { assertFalse(activity.onNavigationItemSelected(it)) }
-                shadowOf(Looper.getMainLooper()).runOneTask()
+                assertTrue(activity.selectWalletById(mSecondWallet))
+                shadowOf(Looper.getMainLooper()).idle()
                 assertEquals("Bank", fragment.currentTitle)
                 awaitSectionTitle(fragment, "Bank")
                 for (i in 0 until 20) {
@@ -434,7 +337,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                assertTrue(drawer(activity).menu.performIdentifierAction(MainActivity.ID_SECTION_OVERVIEW, 0))
+                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_OVERVIEW)
                 runPending(activity)
                 assertTrue(section(activity) is OverviewSinglePanelFragment)
                 val secView = section(activity)?.requireView()
@@ -442,12 +345,10 @@ class MainActivityTest {
                 val toolbar = secView?.findViewById<Toolbar>(R.id.primary_toolbar)
                 assertNotNull(toolbar)
                 toolbar?.let { awaitTitle(it, "Cash") }
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
+                activity.toggleWalletList()
                 shadowOf(Looper.getMainLooper()).idle()
-                val bankItem = drawer(activity).menu.findItem(walletItem(mSecondWallet))
-                assertNotNull(bankItem)
-                bankItem?.let { assertFalse(activity.onNavigationItemSelected(it)) }
-                shadowOf(Looper.getMainLooper()).runOneTask()
+                assertTrue(activity.selectWalletById(mSecondWallet))
+                shadowOf(Looper.getMainLooper()).idle()
                 assertEquals("Bank", toolbar?.title?.toString().orEmpty())
                 toolbar?.let { awaitTitle(it, "Bank") }
                 for (i in 0 until 20) {
@@ -468,13 +369,10 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val menu = drawer(activity).menu
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
-                val stale = menu.add(4, MainActivity.ID_WALLET_FIRST + 999, Menu.NONE, "Gone")
-                assertFalse(activity.onNavigationItemSelected(stale))
+                activity.toggleWalletList()
+                assertFalse(activity.selectWalletById(999L))
                 assertEquals(mFirstWallet, PreferenceManager.getCurrentWallet())
                 assertEquals("Cash", headerName(activity))
-                assertTrue(menu.findItem(MainActivity.ID_SECTION_TRANSACTIONS)?.isVisible == true)
             }
         }
     }
@@ -484,11 +382,12 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val total = drawer(activity).menu.findItem(TOTAL_ITEM)
+                val total = activity.drawerWallets.lastOrNull()
                 assertNotNull(total)
-                assertNotNull(total?.icon)
-                assertEquals(activity.getString(R.string.total_wallet_name), total?.title?.toString())
-                total?.let { activity.onNavigationItemSelected(it) }
+                assertTrue(total?.isTotalWallet == true)
+                assertEquals(PreferenceManager.TOTAL_WALLET_ID, total?.id)
+                assertEquals(activity.getString(R.string.total_wallet_name), total?.name)
+                assertTrue(activity.selectWalletById(PreferenceManager.TOTAL_WALLET_ID))
                 assertEquals(PreferenceManager.TOTAL_WALLET_ID, PreferenceManager.getCurrentWallet())
                 assertEquals(activity.getString(R.string.total_wallet_name), headerName(activity))
             }
@@ -502,19 +401,14 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val menu = drawer(activity).menu
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
-                assertNull(findByTitle(menu, "Old"))
-                val side = findByTitle(menu, "Side")
-                assertNotNull(side)
-                assertTrue(side?.isVisible == true)
+                val wallets = activity.drawerWallets
+                assertNull(wallets.firstOrNull { it.name == "Old" })
+                assertNotNull(wallets.firstOrNull { it.name == "Side" })
                 val expected = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 50000L))
-                val totalItem = menu.findItem(TOTAL_ITEM)
+                val totalItem = wallets.firstOrNull { it.isTotalWallet }
                 assertNotNull(totalItem)
-                val actionView = totalItem?.actionView as? TextView
-                assertNotNull(actionView)
-                assertEquals(expected, actionView?.text?.toString())
-                totalItem?.let { activity.onNavigationItemSelected(it) }
+                assertEquals(expected, totalItem?.formattedMoney)
+                assertTrue(activity.selectWalletById(PreferenceManager.TOTAL_WALLET_ID))
                 assertEquals(expected, activity.currentWalletMoney)
             }
         }
@@ -530,7 +424,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                assertNull(drawer(activity).menu.findItem(TOTAL_ITEM))
+                assertTrue(activity.drawerWallets.none { it.isTotalWallet })
             }
         }
     }
@@ -540,42 +434,28 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val menu = drawer(activity).menu
-                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
-                val newWalletItem = menu.findItem(MainActivity.ID_ACTION_NEW_WALLET)
-                assertNotNull(newWalletItem)
-                newWalletItem?.let { assertFalse(activity.onNavigationItemSelected(it)) }
+                activity.toggleWalletList()
+                assertTrue(activity.isWalletListVisible)
+                activity.openNewWallet()
                 val next: Intent? = shadowOf(activity).nextStartedActivity
                 assertNotNull(next)
                 assertEquals(NewEditWalletActivity::class.java.name, next?.component?.className)
-                assertTrue(menu.findItem(MainActivity.ID_SECTION_TRANSACTIONS)?.isVisible == true)
-                val checked = drawer(activity).checkedItem
-                assertNotNull(checked)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, checked?.itemId)
+                assertFalse(activity.isWalletListVisible)
+                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
             }
         }
     }
 
     @Test
-    fun goingBackToTheSectionsLeavesNoBalanceOnThemAndNoRoomForOne() {
+    fun togglingHeaderBackToSectionsLeavesWalletListHidden() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val header = activity.findViewById<View>(R.id.navigation_drawer_header)
-                header.performClick()
-                shadowOf(Looper.getMainLooper()).idle()
-                val wallets = rows(drawer(activity))
-                assertEquals("Cash", label(wallets[0]))
-                assertTrue(actionArea(wallets[0]).getChildAt(0) is TextView)
-                header.performClick()
-                shadowOf(Looper.getMainLooper()).idle()
-                val sections = rows(drawer(activity))
-                assertEquals("Transactions", label(sections[0]))
-                for (row in sections) {
-                    val area = actionArea(row)
-                    assertFalse(label(row) + " kept a wallet balance", area.getChildAt(0) is TextView)
-                    assertEquals(label(row) + " left the label no room", 0, area.width)
-                }
+                assertFalse(activity.isWalletListVisible)
+                activity.toggleWalletList()
+                assertTrue(activity.isWalletListVisible)
+                activity.toggleWalletList()
+                assertFalse(activity.isWalletListVisible)
             }
         }
     }

@@ -20,5 +20,7 @@
   -->
 
 <resources>
+    <item name="drawer_layout" type="id" />
+    <item name="navigation_view" type="id" />
     <item name="navigation_drawer_header" type="id" />
 </resources>

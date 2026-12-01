@@ -22,43 +22,90 @@ package com.oriondev.moneywallet.ui.view.drawer
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.model.Icon as WalletIcon
+import com.oriondev.moneywallet.ui.screen.CategoryAvatar
+import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 
-private val GoogleSansFontFamily = FontFamily(Font(R.font.google_sans))
+/**
+ * Shared wallet avatar matching the Home Screen search app bar and wallet selector sheet.
+ */
+@Composable
+internal fun WalletDrawerAvatar(
+    icon: WalletIcon?,
+    isTotalWallet: Boolean,
+    size: Dp = 40.dp
+) {
+    when {
+        isTotalWallet -> Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(size * 0.55f)
+            )
+        }
+        icon != null -> CategoryAvatar(icon = icon, size = size)
+        else -> Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(size * 0.55f)
+            )
+        }
+    }
+}
 
 /**
- * Material 3 Jetpack Compose Navigation Drawer Header.
- * Displays the current active wallet name, balance, and an expand chevron to toggle the wallet list.
- * Integrates Material Design 3 MotionScheme for fluid physics-based spatial (chevron rotation)
- * and effects (color transitions) spring animations.
+ * Material 3 Jetpack Compose Navigation Drawer Header aligned with the Home Screen design language.
+ * Displays the active wallet avatar, bold wallet title, monospace balance (`GoogleSansCodeFontFamily`),
+ * and an expressive rotating chevron to toggle the wallet switcher list.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,6 +116,8 @@ fun NavigationDrawerHeader(
     theme: ITheme,
     onHeaderClick: () -> Unit,
     modifier: Modifier = Modifier,
+    walletIcon: WalletIcon? = null,
+    isTotalWallet: Boolean = false,
     motionScheme: MotionScheme = MaterialTheme.motionScheme
 ) {
     val rotation by animateFloatAsState(
@@ -77,82 +126,109 @@ fun NavigationDrawerHeader(
         label = "ChevronRotation"
     )
 
-    val headerTextColor by animateColorAsState(
-        targetValue = Color(theme.drawerHeaderTextColor),
+    val cardColor by animateColorAsState(
+        targetValue = if (isExpanded) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "DrawerHeaderCardColor"
+    )
+
+    val titleColor by animateColorAsState(
+        targetValue = if (isExpanded) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "HeaderTextColor"
     )
 
     val subtitleColor by animateColorAsState(
-        targetValue = Color(theme.drawerSubtitleColor),
+        targetValue = if (isExpanded) {
+            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "SubtitleColor"
     )
 
-    val iconColor by animateColorAsState(
-        targetValue = Color(theme.drawerIconColor),
+    val badgeColor by animateColorAsState(
+        targetValue = if (isExpanded) {
+            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "IconColor"
+        label = "ChevronBadgeColor"
     )
 
-    val dividerColor by animateColorAsState(
-        targetValue = Color(theme.drawerDividerColor),
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "DividerColor"
-    )
-
-    Column(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onHeaderClick)
+            .testTag("navigation_drawer_header"),
+        shape = RoundedCornerShape(20.dp),
+        color = cardColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .clickable(onClick = onHeaderClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            WalletDrawerAvatar(
+                icon = walletIcon,
+                isTotalWallet = isTotalWallet,
+                size = 40.dp
+            )
+
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = walletName,
-                    fontFamily = GoogleSansFontFamily,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp
+                    ),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = headerTextColor
+                    color = titleColor
                 )
                 Text(
                     text = walletMoney,
-                    fontFamily = GoogleSansFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 15.sp,
+                    fontFamily = GoogleSansCodeFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = subtitleColor,
-                    modifier = Modifier.padding(top = 2.dp)
+                    color = subtitleColor
                 )
             }
 
-            Icon(
-                painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
-                tint = iconColor,
+            Box(
                 modifier = Modifier
-                    .size(24.dp)
-                    .rotate(rotation)
-            )
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                    contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
+                    tint = titleColor,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(rotation)
+                )
+            }
         }
-
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 28.dp),
-            thickness = 1.dp,
-            color = dividerColor
-        )
     }
 }
