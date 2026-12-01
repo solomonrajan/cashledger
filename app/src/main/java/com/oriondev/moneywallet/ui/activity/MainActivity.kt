@@ -33,7 +33,6 @@ import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
@@ -55,7 +54,6 @@ import com.oriondev.moneywallet.model.WalletAccount
 import com.oriondev.moneywallet.service.BackupHandlerIntentService
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
-import com.oriondev.moneywallet.storage.preference.CurrentWalletController
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.base.BaseActivity
 import com.oriondev.moneywallet.ui.fragment.base.NavigableFragment
@@ -86,7 +84,6 @@ import kotlin.math.min
 
 class MainActivity : BaseActivity(),
     DrawerController,
-    CurrentWalletController,
     LoaderManager.LoaderCallbacks<Cursor> {
 
     private val mMoneyFormatter: MoneyFormatter = MoneyFormatter.getInstance()
@@ -94,35 +91,24 @@ class MainActivity : BaseActivity(),
 
     private var mDrawerLayout: DrawerLayout? = null
     private var mDrawerToggle: ActionBarDrawerToggle? = null
-    private var mCurrentWalletObserver: BroadcastReceiver? = null
 
-    private var mHeaderWalletName by mutableStateOf("")
-    private var mHeaderWalletMoney by mutableStateOf("")
     private var mDrawerWallets by mutableStateOf<List<DrawerWalletItem>>(emptyList())
-    private var mCurrentWalletId by mutableLongStateOf(PreferenceManager.NO_CURRENT_WALLET)
-    private var mWalletListShown by mutableStateOf(false)
+    private var mWalletsLoaded by mutableStateOf(false)
     private var mCurrentSelection by mutableIntStateOf(ID_SECTION_TRANSACTIONS)
     private var mDrawerTheme by mutableStateOf(ThemeEngine.getTheme())
-
-    var currentWalletName: String
-        get() = mHeaderWalletName
-        internal set(value) {
-            mHeaderWalletName = value
-        }
-
-    val currentWalletMoney: String
-        get() = mHeaderWalletMoney
 
     internal val currentSectionId: Int
         get() = mCurrentSelection
 
-    internal val isWalletListVisible: Boolean
-        get() = mWalletListShown
-
     internal val drawerWallets: List<DrawerWalletItem>
         get() = mDrawerWallets
 
-    private var mCurrentWallet: WalletAccount? = null
+    internal var walletsLoaded: Boolean
+        get() = mWalletsLoaded
+        set(value) {
+            mWalletsLoaded = value
+        }
+
     private var mCurrentFragment: Fragment? = null
     private var mCursor: Cursor? = null
 
@@ -182,23 +168,12 @@ class MainActivity : BaseActivity(),
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 CashLedgerTheme(theme = mDrawerTheme) {
-                    val activeWalletItem = mDrawerWallets.firstOrNull { it.id == mCurrentWalletId }
                     NavigationDrawerSheet(
-                        walletName = mHeaderWalletName,
-                        walletMoney = mHeaderWalletMoney,
-                        activeWallet = activeWalletItem,
-                        isTotalWallet = mCurrentWalletId == PreferenceManager.TOTAL_WALLET_ID,
-                        isWalletListShown = mWalletListShown,
                         selectedSectionId = mCurrentSelection,
                         sections = DRAWER_SECTIONS,
                         settingsSection = SETTINGS_SECTION,
                         wallets = mDrawerWallets,
-                        theme = mDrawerTheme,
-                        onHeaderClick = { toggleWalletList() },
-                        onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) },
-                        onSelectWallet = { walletId -> selectWalletById(walletId) },
-                        onNewWalletClick = { openNewWallet() },
-                        onManageWalletsClick = { openManageWallets() }
+                        onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) }
                     )
                 }
             }
@@ -221,7 +196,6 @@ class MainActivity : BaseActivity(),
     private fun registerReceivers() {
         val filter = IntentFilter(LocalAction.ACTION_BACKUP_SERVICE_FINISHED)
         LocalBroadcastManager.getInstance(this).registerReceiver(mBroadcastReceiver, filter)
-        mCurrentWalletObserver = PreferenceManager.registerCurrentWalletObserver(this, this)
     }
 
     /**
@@ -273,32 +247,6 @@ class MainActivity : BaseActivity(),
         loadSection(identifier)
     }
 
-    internal fun toggleWalletList() {
-        showWalletList(!mWalletListShown)
-    }
-
-    private fun showWalletList(show: Boolean) {
-        mWalletListShown = show
-    }
-
-    internal fun selectWalletById(walletId: Long): Boolean {
-        val wallet = findWallet(walletId) ?: return false
-        switchWallet(wallet)
-        return true
-    }
-
-    internal fun openNewWallet() {
-        startActivity(Intent(this, NewEditWalletActivity::class.java))
-        showWalletList(false)
-        closeDrawer()
-    }
-
-    internal fun openManageWallets() {
-        startActivity(Intent(this, WalletListActivity::class.java))
-        showWalletList(false)
-        closeDrawer()
-    }
-
     private fun closeDrawer() {
         mDrawerLayout?.closeDrawer(GravityCompat.START)
     }
@@ -306,10 +254,6 @@ class MainActivity : BaseActivity(),
     override fun onDestroy() {
         super.onDestroy()
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mBroadcastReceiver)
-        mCurrentWalletObserver?.let {
-            PreferenceManager.unregisterCurrentWalletObserver(this, it)
-        }
-        mCurrentWalletObserver = null
     }
 
     /**
@@ -345,30 +289,7 @@ class MainActivity : BaseActivity(),
     }
 
     /**
-     * Make a wallet the current one: the header shows it, the preference that every screen
-     * filters by is written, and the drawer goes back to the sections and closes.
-     */
-    private fun switchWallet(wallet: WalletAccount) {
-        mCurrentWallet = wallet
-        mCurrentWalletId = wallet.id
-        PreferenceManager.setCurrentWallet(this, wallet.id, wallet.name)
-        bindHeader()
-        showWalletList(false)
-        closeDrawer()
-    }
-
-    override fun onCurrentWalletChanged(walletId: Long) {
-        val wallet = findWallet(walletId) ?: return
-        mCurrentWallet = wallet
-        mCurrentWalletId = wallet.id
-        bindHeader()
-    }
-
-    /**
      * Load the fragment of the specified section inside the frame of the activity.
-     * If the fragment is already in the stack of the fragment manager this method will
-     * reuse it without spending time in recreating a new one.
-     * @param identifier of the section.
      */
     private fun loadSection(identifier: Int) {
         resetStatusBarIconsToAppBar()
@@ -406,7 +327,7 @@ class MainActivity : BaseActivity(),
     }
 
     /**
-     * Query content resolver to retrieve all wallets from the database.
+     * Query content resolver to retrieve all wallets from the database for the drawer ledger.
      */
     override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor> {
         val projection = arrayOf(
@@ -469,28 +390,13 @@ class MainActivity : BaseActivity(),
             )
         }
         val currentWalletId = PreferenceManager.getCurrentWallet()
-        mCurrentWallet = findWallet(currentWalletId)
-        if (mCurrentWallet == null && mWallets.isNotEmpty()) {
-            // the header falls back to the first wallet. Only when no wallet has ever been chosen
-            // is that choice written as the current one, which also broadcasts the change
-            mCurrentWallet = mWallets[0]
-            val wallet = mCurrentWallet
-            if (currentWalletId == PreferenceManager.NO_CURRENT_WALLET && wallet != null) {
-                PreferenceManager.setCurrentWallet(this, wallet.id, wallet.name)
-            }
+        if (currentWalletId == PreferenceManager.NO_CURRENT_WALLET && mWallets.isNotEmpty()) {
+            // Only when no wallet has ever been chosen is the first wallet written as current.
+            val firstWallet = mWallets[0]
+            PreferenceManager.setCurrentWallet(this, firstWallet.id, firstWallet.name)
         }
-        mCurrentWalletId = mCurrentWallet?.id ?: PreferenceManager.NO_CURRENT_WALLET
         rebuildDrawerWallets()
-        bindHeader()
-    }
-
-    private fun findWallet(id: Long): WalletAccount? {
-        for (wallet in mWallets) {
-            if (wallet.id == id) {
-                return wallet
-            }
-        }
-        return null
+        mWalletsLoaded = true
     }
 
     private fun rebuildDrawerWallets() {
@@ -502,17 +408,6 @@ class MainActivity : BaseActivity(),
                 formattedMoney = mMoneyFormatter.getNotTintedString(wallet.money),
                 isTotalWallet = wallet.id == PreferenceManager.TOTAL_WALLET_ID
             )
-        }
-    }
-
-    private fun bindHeader() {
-        val currentWallet = mCurrentWallet
-        if (currentWallet != null) {
-            mHeaderWalletName = currentWallet.name
-            mHeaderWalletMoney = mMoneyFormatter.getNotTintedString(currentWallet.money)
-        } else {
-            mHeaderWalletName = getString(R.string.msg_no_wallet_found)
-            mHeaderWalletMoney = getString(R.string.msg_add_one_wallet)
         }
     }
 

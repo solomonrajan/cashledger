@@ -6,7 +6,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
-import android.view.View
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
@@ -44,7 +43,7 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Drives the main screen's Compose Material 3 drawer on the JVM against the real content provider:
- * which section opens, what back does, and which wallet the header and the preference end up on.
+ * which section opens, what back does, and the read-only wallet ledger and total summary.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
@@ -60,10 +59,6 @@ class MainActivityTest {
             return activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
         }
 
-        private fun headerName(activity: MainActivity): String {
-            return activity.currentWalletName
-        }
-
         private fun runPending(activity: MainActivity) {
             activity.supportFragmentManager.executePendingTransactions()
         }
@@ -74,12 +69,12 @@ class MainActivityTest {
          */
         private fun awaitWallets(activity: MainActivity) {
             var i = 0
-            while (i < 200 && headerName(activity).isEmpty()) {
+            while (i < 200 && !activity.walletsLoaded) {
                 shadowOf(Looper.getMainLooper()).idle()
                 sleep()
                 i++
             }
-            assertFalse("the wallets never loaded", headerName(activity).isEmpty())
+            assertTrue("the wallets never loaded", activity.walletsLoaded)
         }
 
         private fun awaitTitle(toolbar: Toolbar, title: String) {
@@ -122,22 +117,22 @@ class MainActivityTest {
         mResolver = context.contentResolver
         PreferenceManager.setCurrentWallet(context, PreferenceManager.NO_CURRENT_WALLET)
         // named against their order, so a list sorted by name instead of by index shows
-        mFirstWallet = insertWallet("Cash", 0, 0L, countInTotal = true, archived = false)
-        mSecondWallet = insertWallet("Bank", 1, 0L, countInTotal = true, archived = false)
+        mFirstWallet = insertWallet("Cash", 0, 1000L, countInTotal = true, archived = false)
+        mSecondWallet = insertWallet("Bank", 1, 2500L, countInTotal = true, archived = false)
     }
 
     @Test
-    fun theFirstLaunchOpensTransactionsOnTheFirstWallet() {
+    fun theFirstLaunchOpensTransactionsAndPopulatesReadOnlyLedger() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
                 assertEquals(mFirstWallet, PreferenceManager.getCurrentWallet())
-                assertEquals("Cash", headerName(activity))
                 assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
                 assertTrue(section(activity) is TransactionMultiPanelViewPagerFragment)
                 val drawerView = drawer(activity)
                 assertNotNull(drawerView)
                 assertTrue(drawerView.isClickable)
+                assertEquals(listOf("Cash", "Bank", activity.getString(R.string.total_wallet_name)), activity.drawerWallets.map { it.name })
 
                 val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
                 layout.openDrawer(GravityCompat.START, false)
@@ -171,31 +166,30 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                assertEquals("Bank", headerName(activity))
                 assertEquals(mSecondWallet, PreferenceManager.getCurrentWallet())
+                val txFragment = section(activity) as? TransactionMultiPanelViewPagerFragment
+                assertNotNull(txFragment)
+                txFragment?.let { awaitSectionTitle(it, "Bank") }
             }
         }
     }
 
     @Test
-    fun anEmptyLedgerShowsNoWalletAndOffersOnlyTheTwoActions() {
+    fun anEmptyLedgerShowsNoWalletsAndNoTotal() {
         for (id in longArrayOf(mFirstWallet, mSecondWallet)) {
             mResolver.delete(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, id), null, null)
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                assertEquals(activity.getString(R.string.msg_no_wallet_found), headerName(activity))
                 assertEquals(PreferenceManager.NO_CURRENT_WALLET, PreferenceManager.getCurrentWallet())
                 assertTrue(activity.drawerWallets.isEmpty())
-                activity.toggleWalletList()
-                assertTrue(activity.isWalletListVisible)
             }
         }
     }
 
     @Test
-    fun aReloadRebuildsTheWalletRowsInsteadOfStackingThem() {
+    fun aReloadRebuildsTheWalletLedgerRowsInsteadOfStackingThem() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
@@ -204,23 +198,21 @@ class MainActivityTest {
                 val restored = Intent(LocalAction.ACTION_BACKUP_SERVICE_FINISHED)
                     .putExtra(BackupHandlerIntentService.ACTION, BackupHandlerIntentService.ACTION_RESTORE)
                 LocalBroadcastManager.getInstance(activity).sendBroadcast(restored)
-                activity.currentWalletName = ""
+                activity.walletsLoaded = false
                 awaitWallets(activity)
                 assertEquals(3, activity.drawerWallets.size)
-                assertFalse(activity.isWalletListVisible)
-                assertEquals("Cash", headerName(activity))
             }
         }
     }
 
     @Test
-    fun aPreferenceNamingNoListedWalletShowsTheFirstAndIsLeftAlone() {
+    fun aPreferenceNamingNoListedWalletIsLeftAlone() {
         PreferenceManager.setCurrentWallet(ApplicationProvider.getApplicationContext(), 999L)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                assertEquals("Cash", headerName(activity))
                 assertEquals(999L, PreferenceManager.getCurrentWallet())
+                assertEquals(3, activity.drawerWallets.size)
             }
         }
     }
@@ -278,38 +270,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun pickingAWalletFromTheListMovesTheHeaderAndThePreference() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                activity.toggleWalletList()
-                assertTrue(activity.isWalletListVisible)
-                assertTrue(activity.selectWalletById(mSecondWallet))
-                assertEquals(mSecondWallet, PreferenceManager.getCurrentWallet())
-                assertEquals("Bank", headerName(activity))
-                assertFalse(activity.isWalletListVisible)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
-                activity.toggleWalletList()
-                assertTrue(activity.isWalletListVisible)
-            }
-        }
-    }
-
-    @Test
-    fun externalWalletChangeSyncsDrawerHeader() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                assertEquals("Cash", headerName(activity))
-                PreferenceManager.setCurrentWallet(activity, mSecondWallet, "Bank")
-                shadowOf(Looper.getMainLooper()).idle()
-                assertEquals("Bank", headerName(activity))
-            }
-        }
-    }
-
-    @Test
-    fun pickingAWalletNamesItInTheToolbarBeforeItsLoaderLands() {
+    fun pickingAWalletFromHomeNamesItInTheToolbarBeforeItsLoaderLands() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
@@ -317,9 +278,7 @@ class MainActivityTest {
                 assertNotNull(txFragment)
                 val fragment = txFragment ?: return@onActivity
                 awaitSectionTitle(fragment, "Cash")
-                activity.toggleWalletList()
-                shadowOf(Looper.getMainLooper()).idle()
-                assertTrue(activity.selectWalletById(mSecondWallet))
+                PreferenceManager.setCurrentWallet(activity, mSecondWallet, "Bank")
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals("Bank", fragment.currentTitle)
                 awaitSectionTitle(fragment, "Bank")
@@ -349,9 +308,7 @@ class MainActivityTest {
                 val toolbar = secView?.findViewById<Toolbar>(R.id.primary_toolbar)
                 assertNotNull(toolbar)
                 toolbar?.let { awaitTitle(it, "Cash") }
-                activity.toggleWalletList()
-                shadowOf(Looper.getMainLooper()).idle()
-                assertTrue(activity.selectWalletById(mSecondWallet))
+                PreferenceManager.setCurrentWallet(activity, mSecondWallet, "Bank")
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals("Bank", toolbar?.title?.toString().orEmpty())
                 toolbar?.let { awaitTitle(it, "Bank") }
@@ -369,20 +326,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun aRowNamingAWalletThatIsGoneIsIgnored() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                activity.toggleWalletList()
-                assertFalse(activity.selectWalletById(999L))
-                assertEquals(mFirstWallet, PreferenceManager.getCurrentWallet())
-                assertEquals("Cash", headerName(activity))
-            }
-        }
-    }
-
-    @Test
-    fun theTotalEntryComesAfterTheWalletsAndIsItsOwnCurrentWallet() {
+    fun theTotalEntryComesAfterTheWalletsInTheLedger() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
@@ -391,15 +335,14 @@ class MainActivityTest {
                 assertTrue(total?.isTotalWallet == true)
                 assertEquals(PreferenceManager.TOTAL_WALLET_ID, total?.id)
                 assertEquals(activity.getString(R.string.total_wallet_name), total?.name)
-                assertTrue(activity.selectWalletById(PreferenceManager.TOTAL_WALLET_ID))
-                assertEquals(PreferenceManager.TOTAL_WALLET_ID, PreferenceManager.getCurrentWallet())
-                assertEquals(activity.getString(R.string.total_wallet_name), headerName(activity))
+                val expectedTotal = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 3500L))
+                assertEquals(expectedTotal, total?.formattedMoney)
             }
         }
     }
 
     @Test
-    fun anArchivedWalletStaysOutOfTheListAndInTheTotalAndAnExcludedOneStaysOut() {
+    fun anArchivedWalletStaysOutOfTheListAndInTheTotalAndAnExcludedOneStaysOutOfTotal() {
         insertWallet("Old", 2, 50000L, countInTotal = true, archived = true)
         insertWallet("Side", 3, 70000L, countInTotal = false, archived = false)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -408,12 +351,10 @@ class MainActivityTest {
                 val wallets = activity.drawerWallets
                 assertNull(wallets.firstOrNull { it.name == "Old" })
                 assertNotNull(wallets.firstOrNull { it.name == "Side" })
-                val expected = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 50000L))
+                val expected = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 53500L))
                 val totalItem = wallets.firstOrNull { it.isTotalWallet }
                 assertNotNull(totalItem)
                 assertEquals(expected, totalItem?.formattedMoney)
-                assertTrue(activity.selectWalletById(PreferenceManager.TOTAL_WALLET_ID))
-                assertEquals(expected, activity.currentWalletMoney)
             }
         }
     }
@@ -429,37 +370,6 @@ class MainActivityTest {
             scenario.onActivity { activity ->
                 awaitWallets(activity)
                 assertTrue(activity.drawerWallets.none { it.isTotalWallet })
-            }
-        }
-    }
-
-    @Test
-    fun newWalletOpensTheEditorAndPutsTheSectionsBack() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                activity.toggleWalletList()
-                assertTrue(activity.isWalletListVisible)
-                activity.openNewWallet()
-                val next: Intent? = shadowOf(activity).nextStartedActivity
-                assertNotNull(next)
-                assertEquals(NewEditWalletActivity::class.java.name, next?.component?.className)
-                assertFalse(activity.isWalletListVisible)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
-            }
-        }
-    }
-
-    @Test
-    fun togglingHeaderBackToSectionsLeavesWalletListHidden() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                assertFalse(activity.isWalletListVisible)
-                activity.toggleWalletList()
-                assertTrue(activity.isWalletListVisible)
-                activity.toggleWalletList()
-                assertFalse(activity.isWalletListVisible)
             }
         }
     }
