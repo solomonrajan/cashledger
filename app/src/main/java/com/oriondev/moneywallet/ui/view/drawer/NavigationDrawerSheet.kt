@@ -21,11 +21,7 @@ package com.oriondev.moneywallet.ui.view.drawer
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -40,7 +36,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,11 +47,10 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -64,20 +58,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.model.Icon as WalletIcon
-import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.screen.CategoryAvatar
-import com.oriondev.moneywallet.ui.screen.ensureReadableColor
-import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
 import com.oriondev.moneywallet.ui.theme.GoogleSansFontFamily
 import com.oriondev.moneywallet.ui.view.theme.ITheme
-
-enum class LedgerBalancePolarity {
-    POSITIVE,
-    NEGATIVE,
-    ZERO
-}
 
 @Immutable
 data class DrawerSectionItem(
@@ -87,26 +69,21 @@ data class DrawerSectionItem(
 )
 
 @Immutable
-data class DrawerWalletItem(
-    val id: Long,
-    val name: String,
-    val icon: WalletIcon,
-    val formattedMoney: String,
-    val balancePolarity: LedgerBalancePolarity = LedgerBalancePolarity.ZERO,
-    val isTotalWallet: Boolean = false
+data class DrawerSectionGroup(
+    @StringRes val headerRes: Int? = null,
+    val items: List<DrawerSectionItem>
 )
 
 /**
  * Official Material Design 3 Navigation Drawer Sheet (`ModalDrawerSheet` + `NavigationDrawerItem`).
- * Displays the Cash Ledger logo header, a non-touchable wallet ledger summary with a divider
- * above the final total, and the M3 navigation destinations.
+ * Focuses strictly on top-level navigation with concise, divided groups and section headers,
+ * `16.dp` trailing corners, `surfaceContainerLow` background, and M3 tonal active indicators.
  */
 @Composable
 fun NavigationDrawerSheet(
     selectedSectionId: Int,
-    sections: List<DrawerSectionItem>,
+    sectionGroups: List<DrawerSectionGroup>,
     settingsSection: DrawerSectionItem,
-    wallets: List<DrawerWalletItem>,
     theme: ITheme,
     onSelectSection: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -118,25 +95,18 @@ fun NavigationDrawerSheet(
     val topInset = insetsPadding.calculateTopPadding()
     val bottomInset = insetsPadding.calculateBottomPadding()
 
-    val drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val incomeColor = remember(theme, drawerContainerColor) {
-        val raw = theme.getVisibleColor(
-            PreferenceManager.getCurrentIncomeColor(),
-            PreferenceManager.getDefaultColorIncome()
+    val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+    val activeContainerColor = if (theme.isDark) {
+        lerp(
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            0.30f
         )
-        ensureReadableColor(Color(raw), drawerContainerColor, isIncome = true)
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
     }
-    val expenseColor = remember(theme, drawerContainerColor) {
-        val raw = theme.getVisibleColor(
-            PreferenceManager.getCurrentExpenseColor(),
-            PreferenceManager.getDefaultColorExpense()
-        )
-        ensureReadableColor(Color(raw), drawerContainerColor, isIncome = false)
-    }
-    val neutralAmountColor = MaterialTheme.colorScheme.onSurface
-
     val itemColors = NavigationDrawerItemDefaults.colors(
-        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedContainerColor = activeContainerColor,
         unselectedContainerColor = Color.Transparent,
         selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -144,13 +114,12 @@ fun NavigationDrawerSheet(
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    val regularWallets = wallets.filter { !it.isTotalWallet }
-    val totalWallet = wallets.firstOrNull { it.isTotalWallet }
-
     ModalDrawerSheet(
-        modifier = modifier.fillMaxSize(),
-        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
-        drawerContainerColor = drawerContainerColor,
+        modifier = modifier
+            .fillMaxSize()
+            .clip(drawerShape),
+        drawerShape = drawerShape,
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         drawerContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
@@ -166,96 +135,52 @@ fun NavigationDrawerSheet(
                 .fillMaxWidth()
                 .padding(start = startInset)
                 .testTag("drawer_sections_list"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + bottomInset)
+            contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp + bottomInset)
         ) {
-            item(key = "drawer_ledger_headline") {
-                Text(
-                    text = stringResource(id = R.string.dialog_wallet_picker_title),
-                    fontFamily = GoogleSansFontFamily,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 28.dp, vertical = 8.dp)
-                )
-            }
-
-            if (regularWallets.isEmpty()) {
-                item(key = "drawer_ledger_empty") {
-                    Text(
-                        text = stringResource(id = R.string.msg_no_wallet_found),
-                        fontFamily = GoogleSansFontFamily,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 28.dp, vertical = 6.dp)
-                    )
-                }
-            } else {
-                items(
-                    items = regularWallets,
-                    key = { wallet -> "drawer_ledger_wallet_${wallet.id}" }
-                ) { wallet ->
-                    DrawerLedgerWalletRow(
-                        wallet = wallet,
-                        amountColor = resolveBalanceColor(
-                            polarity = wallet.balancePolarity,
-                            incomeColor = incomeColor,
-                            expenseColor = expenseColor,
-                            neutralColor = neutralAmountColor
-                        )
-                    )
-                }
-
-                if (totalWallet != null) {
-                    item(key = "drawer_ledger_total_divider") {
+            sectionGroups.forEachIndexed { groupIndex, group ->
+                if (groupIndex > 0) {
+                    item(key = "drawer_group_divider_$groupIndex") {
                         HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
                             color = MaterialTheme.colorScheme.outlineVariant
                         )
                     }
+                }
 
-                    item(key = "drawer_ledger_total") {
-                        DrawerLedgerTotalRow(
-                            totalWallet = totalWallet,
-                            amountColor = resolveBalanceColor(
-                                polarity = totalWallet.balancePolarity,
-                                incomeColor = incomeColor,
-                                expenseColor = expenseColor,
-                                neutralColor = neutralAmountColor
-                            )
+                if (group.headerRes != null) {
+                    item(key = "drawer_group_header_$groupIndex") {
+                        Text(
+                            text = stringResource(id = group.headerRes),
+                            fontFamily = GoogleSansFontFamily,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 6.dp)
                         )
                     }
                 }
-            }
 
-            item(key = "drawer_ledger_sections_divider") {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-            }
-
-            items(
-                items = sections,
-                key = { item -> "drawer_section_${item.id}" }
-            ) { item ->
-                DrawerNavDestinationItem(
-                    label = stringResource(id = item.titleRes),
-                    iconRes = item.iconRes,
-                    selected = item.id == selectedSectionId,
-                    colors = itemColors,
-                    tag = "drawer_section_${item.id}",
-                    onClick = { onSelectSection(item.id) }
-                )
+                items(
+                    items = group.items,
+                    key = { item -> "drawer_section_${item.id}" }
+                ) { item ->
+                    DrawerNavDestinationItem(
+                        label = stringResource(id = item.titleRes),
+                        iconRes = item.iconRes,
+                        selected = item.id == selectedSectionId,
+                        colors = itemColors,
+                        tag = "drawer_section_${item.id}",
+                        onClick = { onSelectSection(item.id) }
+                    )
+                }
             }
 
             item(key = "drawer_sections_divider") {
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant
                 )
             }
@@ -271,102 +196,6 @@ fun NavigationDrawerSheet(
                 )
             }
         }
-    }
-}
-
-private fun resolveBalanceColor(
-    polarity: LedgerBalancePolarity,
-    incomeColor: Color,
-    expenseColor: Color,
-    neutralColor: Color
-): Color {
-    return when (polarity) {
-        LedgerBalancePolarity.POSITIVE -> incomeColor
-        LedgerBalancePolarity.NEGATIVE -> expenseColor
-        LedgerBalancePolarity.ZERO -> neutralColor
-    }
-}
-
-@Composable
-private fun DrawerLedgerWalletRow(
-    wallet: DrawerWalletItem,
-    amountColor: Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 7.dp)
-            .testTag("drawer_ledger_wallet_${wallet.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        CategoryAvatar(icon = wallet.icon, size = 24.dp)
-        Text(
-            text = wallet.name,
-            fontFamily = GoogleSansFontFamily,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = wallet.formattedMoney,
-            fontFamily = GoogleSansCodeFontFamily,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = amountColor,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun DrawerLedgerTotalRow(
-    totalWallet: DrawerWalletItem,
-    amountColor: Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 7.dp)
-            .testTag("drawer_ledger_total"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(15.dp)
-            )
-        }
-        Text(
-            text = totalWallet.name,
-            fontFamily = GoogleSansFontFamily,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = totalWallet.formattedMoney,
-            fontFamily = GoogleSansCodeFontFamily,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = amountColor,
-            maxLines = 1
-        )
     }
 }
 

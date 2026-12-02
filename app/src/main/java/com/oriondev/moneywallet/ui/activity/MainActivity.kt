@@ -20,18 +20,17 @@
 
 package com.oriondev.moneywallet.ui.activity
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.database.Cursor
+import android.graphics.Outline
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,13 +44,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.loader.app.LoaderManager
 import androidx.loader.content.CursorLoader
 import androidx.loader.content.Loader
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.broadcast.LocalAction
-import com.oriondev.moneywallet.model.Money
-import com.oriondev.moneywallet.model.VectorIcon
-import com.oriondev.moneywallet.model.WalletAccount
-import com.oriondev.moneywallet.service.BackupHandlerIntentService
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
@@ -72,14 +65,11 @@ import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragm
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionGroup
 import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionItem
-import com.oriondev.moneywallet.ui.view.drawer.DrawerWalletItem
-import com.oriondev.moneywallet.ui.view.drawer.LedgerBalancePolarity
 import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerSheet
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
-import com.oriondev.moneywallet.utils.IconLoader
-import com.oriondev.moneywallet.utils.MoneyFormatter
 import java.util.Locale
 import kotlin.math.min
 
@@ -87,22 +77,16 @@ class MainActivity : BaseActivity(),
     DrawerController,
     LoaderManager.LoaderCallbacks<Cursor> {
 
-    private val mMoneyFormatter: MoneyFormatter = MoneyFormatter.getInstance()
-    private val mWallets: MutableList<WalletAccount> = ArrayList()
-
     private var mDrawerLayout: DrawerLayout? = null
     private var mDrawerToggle: ActionBarDrawerToggle? = null
 
-    private var mDrawerWallets by mutableStateOf<List<DrawerWalletItem>>(emptyList())
     private var mWalletsLoaded by mutableStateOf(false)
     private var mCurrentSelection by mutableIntStateOf(ID_SECTION_TRANSACTIONS)
     private var mDrawerTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
 
     internal val currentSectionId: Int
         get() = mCurrentSelection
-
-    internal val drawerWallets: List<DrawerWalletItem>
-        get() = mDrawerWallets
 
     internal var walletsLoaded: Boolean
         get() = mWalletsLoaded
@@ -117,7 +101,6 @@ class MainActivity : BaseActivity(),
         super.onCreate(savedInstanceState)
         initializeUi()
         loadUi(savedInstanceState)
-        registerReceivers()
     }
 
     /**
@@ -157,6 +140,7 @@ class MainActivity : BaseActivity(),
             maxDrawerWidthPx,
             (resources.displayMetrics.widthPixels - minEndClearancePx).coerceAtLeast(1)
         )
+        val trailingCornerRadiusPx = 16f * density
 
         val drawerComposeView = ComposeView(this).apply {
             id = R.id.navigation_view
@@ -166,17 +150,32 @@ class MainActivity : BaseActivity(),
                 DrawerLayout.LayoutParams.MATCH_PARENT,
                 GravityCompat.START
             )
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width <= 0 || view.height <= 0) {
+                        return
+                    }
+                    val radius = trailingCornerRadiusPx
+                    val offset = radius.toInt()
+                    val isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                    val left = if (isRtl) 0 else -offset
+                    val right = if (isRtl) view.width + offset else view.width
+                    outline.setRoundRect(left, 0, right, view.height, radius)
+                }
+            }
+            clipToOutline = true
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                CashLedgerTheme(theme = mDrawerTheme) {
-                    NavigationDrawerSheet(
-                        selectedSectionId = mCurrentSelection,
-                        sections = DRAWER_SECTIONS,
-                        settingsSection = SETTINGS_SECTION,
-                        wallets = mDrawerWallets,
-                        theme = mDrawerTheme,
-                        onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) }
-                    )
+                key(mThemeVersion) {
+                    CashLedgerTheme(theme = mDrawerTheme) {
+                        NavigationDrawerSheet(
+                            selectedSectionId = mCurrentSelection,
+                            sectionGroups = DRAWER_SECTION_GROUPS,
+                            settingsSection = SETTINGS_SECTION,
+                            theme = mDrawerTheme,
+                            onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) }
+                        )
+                    }
                 }
             }
         }
@@ -193,11 +192,6 @@ class MainActivity : BaseActivity(),
         }
         selectSection(selection)
         supportLoaderManager.restartLoader(LOADER_WALLETS, null, this)
-    }
-
-    private fun registerReceivers() {
-        val filter = IntentFilter(LocalAction.ACTION_BACKUP_SERVICE_FINISHED)
-        LocalBroadcastManager.getInstance(this).registerReceiver(mBroadcastReceiver, filter)
     }
 
     /**
@@ -251,11 +245,6 @@ class MainActivity : BaseActivity(),
 
     private fun closeDrawer() {
         mDrawerLayout?.closeDrawer(GravityCompat.START)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        LocalBroadcastManager.getInstance(this).unregisterReceiver(mBroadcastReceiver)
     }
 
     /**
@@ -329,95 +318,27 @@ class MainActivity : BaseActivity(),
     }
 
     /**
-     * Query content resolver to retrieve all wallets from the database for the drawer ledger.
+     * Query content resolver on launch so a fresh install selects the first active wallet.
      */
     override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor> {
         val projection = arrayOf(
             Contract.Wallet.ID,
-            Contract.Wallet.NAME,
-            Contract.Wallet.ICON,
-            Contract.Wallet.COUNT_IN_TOTAL,
-            Contract.Wallet.CURRENCY,
-            Contract.Wallet.START_MONEY,
-            Contract.Wallet.TOTAL_MONEY,
-            Contract.Wallet.ARCHIVED
+            Contract.Wallet.NAME
         )
-        val uri = DataContentProvider.CONTENT_WALLETS
-        val sortOrder = Contract.Wallet.INDEX + " ASC, " + Contract.Wallet.NAME + " ASC"
-        return CursorLoader(this, uri, projection, null, null, sortOrder)
+        val selection = "${Contract.Wallet.ARCHIVED} = 0"
+        val sortOrder = "${Contract.Wallet.INDEX} ASC, ${Contract.Wallet.NAME} ASC"
+        return CursorLoader(this, DataContentProvider.CONTENT_WALLETS, projection, selection, null, sortOrder)
     }
 
     override fun onLoadFinished(loader: Loader<Cursor>, cursor: Cursor?) {
         mCursor = cursor
-        mWallets.clear()
-        val total = Money()
-        if (cursor != null) {
-            val indexWalletId = cursor.getColumnIndexOrThrow(Contract.Wallet.ID)
-            val indexWalletName = cursor.getColumnIndexOrThrow(Contract.Wallet.NAME)
-            val indexWalletIcon = cursor.getColumnIndexOrThrow(Contract.Wallet.ICON)
-            val indexCurrency = cursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY)
-            val indexWalletInitial = cursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)
-            val indexWalletTotal = cursor.getColumnIndexOrThrow(Contract.Wallet.TOTAL_MONEY)
-            val indexWalletArchived = cursor.getColumnIndexOrThrow(Contract.Wallet.ARCHIVED)
-            val indexInTotal = cursor.getColumnIndexOrThrow(Contract.Wallet.COUNT_IN_TOTAL)
-            for (i in 0 until cursor.count) {
-                cursor.moveToPosition(i)
-                val currency = cursor.getString(indexCurrency)
-                val money = cursor.getLong(indexWalletInitial) + cursor.getLong(indexWalletTotal)
-                if (cursor.getInt(indexWalletArchived) == 0) {
-                    mWallets.add(
-                        WalletAccount(
-                            cursor.getLong(indexWalletId),
-                            cursor.getString(indexWalletName),
-                            IconLoader.parse(cursor.getString(indexWalletIcon)),
-                            Money(currency, money)
-                        )
-                    )
-                }
-                // an archived wallet stays out of the list but still counts toward the total
-                if (cursor.getInt(indexInTotal) == 1) {
-                    total.addMoney(currency, money)
-                }
-            }
-        }
-        if (mWallets.isNotEmpty() && total.numberOfCurrencies > 0) {
-            val name = getString(R.string.total_wallet_name)
-            mWallets.add(
-                WalletAccount(
-                    PreferenceManager.TOTAL_WALLET_ID,
-                    name,
-                    VectorIcon("ic_cash_multiple_24dp"),
-                    total
-                )
-            )
-        }
         val currentWalletId = PreferenceManager.getCurrentWallet()
-        if (currentWalletId == PreferenceManager.NO_CURRENT_WALLET && mWallets.isNotEmpty()) {
-            // Only when no wallet has ever been chosen is the first wallet written as current.
-            val firstWallet = mWallets[0]
-            PreferenceManager.setCurrentWallet(this, firstWallet.id, firstWallet.name)
+        if (currentWalletId == PreferenceManager.NO_CURRENT_WALLET && cursor != null && cursor.moveToFirst()) {
+            val walletId = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.ID))
+            val walletName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.NAME))
+            PreferenceManager.setCurrentWallet(this, walletId, walletName)
         }
-        rebuildDrawerWallets()
         mWalletsLoaded = true
-    }
-
-    private fun rebuildDrawerWallets() {
-        mDrawerWallets = mWallets.map { wallet ->
-            val netSum = wallet.money.currencyMoneys.values.sum()
-            val polarity = when {
-                netSum > 0L -> LedgerBalancePolarity.POSITIVE
-                netSum < 0L -> LedgerBalancePolarity.NEGATIVE
-                else -> LedgerBalancePolarity.ZERO
-            }
-            DrawerWalletItem(
-                id = wallet.id,
-                name = wallet.name,
-                icon = wallet.icon,
-                formattedMoney = mMoneyFormatter.getNotTintedString(wallet.money),
-                balancePolarity = polarity,
-                isTotalWallet = wallet.id == PreferenceManager.TOTAL_WALLET_ID
-            )
-        }
     }
 
     override fun onLoaderReset(loader: Loader<Cursor>) {
@@ -433,6 +354,7 @@ class MainActivity : BaseActivity(),
     override fun onThemeSetup(theme: ITheme) {
         super.onThemeSetup(theme)
         mDrawerTheme = theme
+        mThemeVersion++
     }
 
     internal fun resolveColorBehindStatusBar(theme: ITheme): Int = getColorBehindStatusBar(theme)
@@ -463,17 +385,6 @@ class MainActivity : BaseActivity(),
         return super.getColorBehindNavigationBar(theme)
     }
 
-    private val mBroadcastReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent != null) {
-                val action = intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)
-                if (action == BackupHandlerIntentService.ACTION_RESTORE) {
-                    supportLoaderManager.restartLoader(LOADER_WALLETS, null, this@MainActivity)
-                }
-            }
-        }
-    }
-
     companion object {
         private const val SAVED_SELECTION = "MainActivity::current_selection"
         private const val LOADER_WALLETS = 1
@@ -491,18 +402,33 @@ class MainActivity : BaseActivity(),
         internal const val ID_SECTION_PEOPLE = 10
         internal const val ID_SECTION_SETTING = 15
 
-        private val DRAWER_SECTIONS = listOf(
-            DrawerSectionItem(ID_SECTION_TRANSACTIONS, R.string.menu_transaction, R.drawable.ic_shopping_cart_24dp),
-            DrawerSectionItem(ID_SECTION_CATEGORIES, R.string.menu_category, R.drawable.ic_table_large_24dp),
-            DrawerSectionItem(ID_SECTION_OVERVIEW, R.string.menu_overview, R.drawable.ic_equalizer_24dp),
-            DrawerSectionItem(ID_SECTION_DEBTS, R.string.menu_debt, R.drawable.ic_debt_24dp),
-            DrawerSectionItem(ID_SECTION_BUDGETS, R.string.menu_budget, R.drawable.ic_budget_24dp),
-            DrawerSectionItem(ID_SECTION_SAVINGS, R.string.menu_saving, R.drawable.ic_saving_24dp),
-            DrawerSectionItem(ID_SECTION_EVENTS, R.string.menu_event, R.drawable.ic_assistant_photo_24dp),
-            DrawerSectionItem(ID_SECTION_RECURRENCES, R.string.menu_recurrences, R.drawable.ic_restore_24dp),
-            DrawerSectionItem(ID_SECTION_MODELS, R.string.menu_models, R.drawable.ic_bookmark_black_24dp),
-            DrawerSectionItem(ID_SECTION_PLACES, R.string.menu_place, R.drawable.ic_place_24dp),
-            DrawerSectionItem(ID_SECTION_PEOPLE, R.string.menu_people, R.drawable.ic_people_black_24dp)
+        private val DRAWER_SECTION_GROUPS = listOf(
+            DrawerSectionGroup(
+                headerRes = null,
+                items = listOf(
+                    DrawerSectionItem(ID_SECTION_TRANSACTIONS, R.string.menu_transaction, R.drawable.ic_shopping_cart_24dp),
+                    DrawerSectionItem(ID_SECTION_OVERVIEW, R.string.menu_overview, R.drawable.ic_equalizer_24dp),
+                    DrawerSectionItem(ID_SECTION_CATEGORIES, R.string.menu_category, R.drawable.ic_table_large_24dp)
+                )
+            ),
+            DrawerSectionGroup(
+                headerRes = R.string.drawer_section_planning,
+                items = listOf(
+                    DrawerSectionItem(ID_SECTION_BUDGETS, R.string.menu_budget, R.drawable.ic_budget_24dp),
+                    DrawerSectionItem(ID_SECTION_SAVINGS, R.string.menu_saving, R.drawable.ic_saving_24dp),
+                    DrawerSectionItem(ID_SECTION_DEBTS, R.string.menu_debt, R.drawable.ic_debt_24dp),
+                    DrawerSectionItem(ID_SECTION_RECURRENCES, R.string.menu_recurrences, R.drawable.ic_restore_24dp)
+                )
+            ),
+            DrawerSectionGroup(
+                headerRes = R.string.drawer_section_organize,
+                items = listOf(
+                    DrawerSectionItem(ID_SECTION_EVENTS, R.string.menu_event, R.drawable.ic_assistant_photo_24dp),
+                    DrawerSectionItem(ID_SECTION_MODELS, R.string.menu_models, R.drawable.ic_bookmark_black_24dp),
+                    DrawerSectionItem(ID_SECTION_PLACES, R.string.menu_place, R.drawable.ic_place_24dp),
+                    DrawerSectionItem(ID_SECTION_PEOPLE, R.string.menu_people, R.drawable.ic_people_black_24dp)
+                )
+            )
         )
 
         private val SETTINGS_SECTION = DrawerSectionItem(

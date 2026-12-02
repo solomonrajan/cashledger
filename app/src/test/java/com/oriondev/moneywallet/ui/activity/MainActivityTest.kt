@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.os.Looper
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.graphics.toArgb
@@ -12,13 +11,9 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.broadcast.LocalAction
-import com.oriondev.moneywallet.model.Money
-import com.oriondev.moneywallet.service.BackupHandlerIntentService
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.TestDatabases
@@ -28,13 +23,10 @@ import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelView
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
-import com.oriondev.moneywallet.ui.view.drawer.LedgerBalancePolarity
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
-import com.oriondev.moneywallet.utils.MoneyFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -44,7 +36,7 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Drives the main screen's Compose Material 3 drawer on the JVM against the real content provider:
- * which section opens, what back does, and the read-only wallet ledger and total summary.
+ * which section opens, what back does, trailing outline clipping, and toolbar wallet sync.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
@@ -123,7 +115,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun theFirstLaunchOpensTransactionsAndPopulatesReadOnlyLedger() {
+    fun theFirstLaunchOpensTransactionsAndClipsTrailingDrawerCorners() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
@@ -133,7 +125,7 @@ class MainActivityTest {
                 val drawerView = drawer(activity)
                 assertNotNull(drawerView)
                 assertTrue(drawerView.isClickable)
-                assertEquals(listOf("Cash", "Bank", activity.getString(R.string.total_wallet_name)), activity.drawerWallets.map { it.name })
+                assertTrue(drawerView.clipToOutline)
 
                 val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
                 layout.openDrawer(GravityCompat.START, false)
@@ -176,7 +168,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun anEmptyLedgerShowsNoWalletsAndNoTotal() {
+    fun anEmptyWalletTableLeavesPreferenceUnset() {
         for (id in longArrayOf(mFirstWallet, mSecondWallet)) {
             mResolver.delete(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, id), null, null)
         }
@@ -184,24 +176,6 @@ class MainActivityTest {
             scenario.onActivity { activity ->
                 awaitWallets(activity)
                 assertEquals(PreferenceManager.NO_CURRENT_WALLET, PreferenceManager.getCurrentWallet())
-                assertTrue(activity.drawerWallets.isEmpty())
-            }
-        }
-    }
-
-    @Test
-    fun aReloadRebuildsTheWalletLedgerRowsInsteadOfStackingThem() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                assertEquals(3, activity.drawerWallets.size)
-                // a restore from backup asks the drawer to load the wallets again
-                val restored = Intent(LocalAction.ACTION_BACKUP_SERVICE_FINISHED)
-                    .putExtra(BackupHandlerIntentService.ACTION, BackupHandlerIntentService.ACTION_RESTORE)
-                LocalBroadcastManager.getInstance(activity).sendBroadcast(restored)
-                activity.walletsLoaded = false
-                awaitWallets(activity)
-                assertEquals(3, activity.drawerWallets.size)
             }
         }
     }
@@ -213,7 +187,6 @@ class MainActivityTest {
             scenario.onActivity { activity ->
                 awaitWallets(activity)
                 assertEquals(999L, PreferenceManager.getCurrentWallet())
-                assertEquals(3, activity.drawerWallets.size)
             }
         }
     }
@@ -322,75 +295,6 @@ class MainActivityTest {
                 values.put(Contract.Wallet.NAME, "Savings")
                 mResolver.update(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, mSecondWallet), values, null, null)
                 toolbar?.let { awaitTitle(it, "Savings") }
-            }
-        }
-    }
-
-    @Test
-    fun theTotalEntryComesAfterTheWalletsInTheLedger() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                val total = activity.drawerWallets.lastOrNull()
-                assertNotNull(total)
-                assertTrue(total?.isTotalWallet == true)
-                assertEquals(PreferenceManager.TOTAL_WALLET_ID, total?.id)
-                assertEquals(activity.getString(R.string.total_wallet_name), total?.name)
-                val expectedTotal = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 3500L))
-                assertEquals(expectedTotal, total?.formattedMoney)
-                assertEquals(LedgerBalancePolarity.POSITIVE, total?.balancePolarity)
-            }
-        }
-    }
-
-    @Test
-    fun walletLedgerTracksPositiveNegativeAndZeroPolarity() {
-        insertWallet("DebtCard", 2, -6000L, countInTotal = true, archived = false)
-        insertWallet("EmptyJar", 3, 0L, countInTotal = true, archived = false)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                val byName = activity.drawerWallets.associateBy { it.name }
-                assertEquals(LedgerBalancePolarity.POSITIVE, byName["Cash"]?.balancePolarity)
-                assertEquals(LedgerBalancePolarity.NEGATIVE, byName["DebtCard"]?.balancePolarity)
-                assertEquals(LedgerBalancePolarity.ZERO, byName["EmptyJar"]?.balancePolarity)
-                assertEquals(
-                    LedgerBalancePolarity.NEGATIVE,
-                    byName[activity.getString(R.string.total_wallet_name)]?.balancePolarity
-                )
-            }
-        }
-    }
-
-    @Test
-    fun anArchivedWalletStaysOutOfTheListAndInTheTotalAndAnExcludedOneStaysOutOfTotal() {
-        insertWallet("Old", 2, 50000L, countInTotal = true, archived = true)
-        insertWallet("Side", 3, 70000L, countInTotal = false, archived = false)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                val wallets = activity.drawerWallets
-                assertNull(wallets.firstOrNull { it.name == "Old" })
-                assertNotNull(wallets.firstOrNull { it.name == "Side" })
-                val expected = MoneyFormatter.getInstance().getNotTintedString(Money("EUR", 53500L))
-                val totalItem = wallets.firstOrNull { it.isTotalWallet }
-                assertNotNull(totalItem)
-                assertEquals(expected, totalItem?.formattedMoney)
-            }
-        }
-    }
-
-    @Test
-    fun noWalletCountingInTheTotalMeansNoTotalEntry() {
-        val values = ContentValues()
-        values.put(Contract.Wallet.COUNT_IN_TOTAL, false)
-        for (id in longArrayOf(mFirstWallet, mSecondWallet)) {
-            mResolver.update(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, id), values, null, null)
-        }
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                awaitWallets(activity)
-                assertTrue(activity.drawerWallets.none { it.isTotalWallet })
             }
         }
     }
