@@ -62,9 +62,12 @@ import com.oriondev.moneywallet.ui.fragment.multipanel.SavingMultiPanelViewPager
 import com.oriondev.moneywallet.ui.fragment.multipanel.SettingMultiPanelFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelViewPagerFragment
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
-import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerHeader
+import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionGroup
+import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionItem
+import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerSheet
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import java.util.Locale
@@ -176,15 +179,7 @@ class MainActivity : BaseActivity(),
                 }
             }
         }
-        mHeaderView = composeHeader
-        navigationView.addHeaderView(composeHeader)
-        for (i in 0 until navigationView.childCount) {
-            val child = navigationView.getChildAt(i)
-            if (child is RecyclerView) {
-                SystemBars.pad(child, top = false, sides = false, bottom = true)
-            }
-        }
-    }
+        drawerLayout.addView(drawerComposeView)
 
         mDrawerLayout = drawerLayout
         setContentView(drawerLayout)
@@ -285,72 +280,6 @@ class MainActivity : BaseActivity(),
     }
 
     /**
-     * Callback when a drawer entry is tapped, a section, a tool, or one of the wallet list
-     * entries the header shows in their place.
-     * @param item tapped.
-     * @return true if the entry should be highlighted, which is only right for a section.
-     */
-    override fun onNavigationItemSelected(item: MenuItem): Boolean {
-        val identifier = item.itemId
-        if (item.groupId == GROUP_WALLETS) {
-            if (identifier == ID_ACTION_NEW_WALLET) {
-                startActivity(Intent(this, NewEditWalletActivity::class.java))
-            } else if (identifier == ID_ACTION_MANAGE_WALLET) {
-                startActivity(Intent(this, WalletListActivity::class.java))
-            } else {
-                val wallet = findWallet((identifier - ID_WALLET_FIRST).toLong())
-                if (wallet != null) {
-                    switchWallet(wallet)
-                    return false
-                }
-            }
-            showWalletList(false)
-            closeDrawer()
-            return false
-        }
-        selectSection(identifier)
-        closeDrawer()
-        return true
-    }
-
-    /**
-     * Make a wallet the current one: the header shows it, the preference that every screen
-     * filters by is written, and the drawer goes back to the sections and closes.
-     * @param wallet to switch to.
-     */
-    private fun switchWallet(wallet: WalletAccount) {
-        mCurrentWallet = wallet
-        PreferenceManager.setCurrentWallet(this, wallet.id, wallet.name)
-        bindHeader()
-        buildWalletMenu()
-        showWalletList(false)
-        closeDrawer()
-    }
-
-    /**
-     * Swap the sections for the wallet list, or back. The highlighted entry follows: the
-     * current wallet while the list is shown, the current section otherwise.
-     * @param show true for the wallet list.
-     */
-    private fun showWalletList(show: Boolean) {
-        mWalletListShown = show
-        mHeaderExpanded = show
-        val navigationView = mNavigationView ?: return
-        val menu = navigationView.menu
-        menu.setGroupVisible(GROUP_SECTIONS, !show)
-        menu.setGroupVisible(GROUP_SETTINGS, !show)
-        menu.setGroupVisible(GROUP_WALLETS, show)
-        if (show) {
-            val wallet = mCurrentWallet
-            if (wallet != null) {
-                navigationView.setCheckedItem(walletItemId(wallet))
-            }
-        } else {
-            navigationView.setCheckedItem(mCurrentSelection)
-        }
-    }
-
-    /**
      * Load the fragment of the specified section inside the frame of the activity.
      */
     private fun loadSection(identifier: Int) {
@@ -443,30 +372,15 @@ class MainActivity : BaseActivity(),
         if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
-        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
-            return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
-        }
         return super.getColorBehindStatusBar(theme)
     }
 
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
         if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
-            return theme.drawerBackgroundColor
+            return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
         }
         if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
-        }
-        return super.getColorBehindNavigationBar(theme)
-    }
-
-    private val mBroadcastReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent != null) {
-                val action = intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)
-                if (action == BackupHandlerIntentService.ACTION_RESTORE) {
-                    supportLoaderManager.restartLoader(LOADER_WALLETS, null, this@MainActivity)
-                }
-            }
         }
         return super.getColorBehindNavigationBar(theme)
     }
