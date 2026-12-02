@@ -77,9 +77,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
@@ -90,6 +93,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -739,7 +743,8 @@ internal fun TransactionListPane(
     onTransactionLongClick: (TransactionRowItem) -> Unit,
     bottomContentPadding: Dp = 24.dp,
     emptyBottomPadding: Dp = 0.dp,
-    onHeaderReportClick: ((Date, Date) -> Unit)? = null
+    onHeaderReportClick: ((Date, Date) -> Unit)? = null,
+    onCalendarClick: (() -> Unit)? = null
 ) {
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -790,6 +795,9 @@ internal fun TransactionListPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        if (onCalendarClick != null) {
+                            CompactCalendarChip(onClick = onCalendarClick)
+                        }
                     }
                 }
             }
@@ -838,12 +846,12 @@ internal fun TransactionListPane(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            top = 8.dp,
+                            top = 12.dp,
                             bottom = bottomContentPadding
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        uiState.groups.forEach { group ->
+                        uiState.groups.forEachIndexed { groupIndex, group ->
                             val isCollapsed = uiState.collapsedPeriods.contains(group.header.key)
                             item(
                                 key = "header_${group.header.key}",
@@ -859,7 +867,8 @@ internal fun TransactionListPane(
                                         { onHeaderReportClick(group.header.startDate, group.header.endDate) }
                                     } else {
                                         null
-                                    }
+                                    },
+                                    onCalendarClick = if (groupIndex == 0) onCalendarClick else null
                                 )
                             }
                             if (!isCollapsed) {
@@ -973,6 +982,133 @@ internal fun rememberSegmentedItemShape(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CompactCalendarChip(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        FilterChip(
+            selected = false,
+            onClick = onClick,
+            modifier = modifier.height(30.dp),
+            shape = CircleShape,
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = false,
+                borderColor = MaterialTheme.colorScheme.outlineVariant
+            ),
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_calendar_black_24dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(id = R.string.menu_action_open_calendar),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun PeriodDateRangeSelector(
+    dateRangeText: String,
+    chevronRotation: Float,
+    onToggleCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onToggleCollapse)
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = dateRangeText,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Icon(
+            painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(chevronRotation)
+        )
+    }
+}
+
+@Composable
+private fun PeriodIncomeExpenseColumn(
+    incomeText: AnnotatedString,
+    expenseText: AnnotatedString
+) {
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(id = R.string.hint_incomes),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Text(
+                text = incomeText,
+                fontFamily = GoogleSansCodeFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(id = R.string.hint_expenses),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Text(
+                text = expenseText,
+                fontFamily = GoogleSansCodeFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PeriodHeaderCard(
@@ -981,7 +1117,8 @@ internal fun PeriodHeaderCard(
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
     onToggleCollapse: () -> Unit,
-    onHeaderClick: (() -> Unit)? = null
+    onHeaderClick: (() -> Unit)? = null,
+    onCalendarClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val motionScheme = MaterialTheme.motionScheme
@@ -1025,101 +1162,87 @@ internal fun PeriodHeaderCard(
         shape = RoundedCornerShape(12.dp),
         color = Color.Transparent
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (onCalendarClick != null) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onToggleCollapse)
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = dateRangeText,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .rotate(chevronRotation)
-                    )
-                }
-                Text(
-                    text = netText,
-                    fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.End,
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.hint_incomes),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                    PeriodDateRangeSelector(
+                        dateRangeText = dateRangeText,
+                        chevronRotation = chevronRotation,
+                        onToggleCollapse = onToggleCollapse,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = 8.dp)
                     )
-                    Text(
-                        text = incomeText,
-                        fontFamily = GoogleSansCodeFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    CompactCalendarChip(onClick = onCalendarClick)
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(id = R.string.hint_expenses),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = expenseText,
+                        text = netText,
                         fontFamily = GoogleSansCodeFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 2.dp, end = 12.dp)
+                    )
+                    PeriodIncomeExpenseColumn(
+                        incomeText = incomeText,
+                        expenseText = expenseText
                     )
                 }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    PeriodDateRangeSelector(
+                        dateRangeText = dateRangeText,
+                        chevronRotation = chevronRotation,
+                        onToggleCollapse = onToggleCollapse
+                    )
+                    Text(
+                        text = netText,
+                        fontFamily = GoogleSansCodeFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                }
+                PeriodIncomeExpenseColumn(
+                    incomeText = incomeText,
+                    expenseText = expenseText
+                )
             }
         }
     }
@@ -1185,7 +1308,6 @@ private fun TransactionRowCard(
         item.date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
     }
     val hasDescription = item.description.isNotBlank()
-    val supportingText = if (hasDescription) item.description else dateText
     val splitDescription = if (item.splitCategories > 0) {
         pluralStringResource(
             id = R.plurals.description_split_categories,
@@ -1271,9 +1393,9 @@ private fun TransactionRowCard(
                     }
                 }
 
-                if (supportingText.isNotEmpty()) {
+                if (hasDescription) {
                     Text(
-                        text = supportingText,
+                        text = item.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1294,7 +1416,7 @@ private fun TransactionRowCard(
                     color = amountColor,
                     maxLines = 1
                 )
-                if (hasDescription && dateText.isNotEmpty()) {
+                if (dateText.isNotEmpty()) {
                     Text(
                         text = dateText,
                         style = MaterialTheme.typography.labelSmall,
@@ -1314,6 +1436,11 @@ fun CategoryAvatar(
 ) {
     val context = LocalContext.current
     val resolvedIcon = icon ?: IconLoader.UNKNOWN
+    val colorScheme = MaterialTheme.colorScheme
+    val isDarkSurface = remember(colorScheme.surface) {
+        ColorUtils.calculateLuminance(colorScheme.surface.toArgb()) < 0.5
+    }
+    val containerSurface = segmentedListItemColor(colorScheme, isDarkSurface)
 
     when (resolvedIcon) {
         is VectorIcon -> {
@@ -1322,8 +1449,13 @@ fun CategoryAvatar(
             val parsedColor = remember(resolvedIcon.colorHex) {
                 parseHexColorOrNull(resolvedIcon.colorHex)
             }
-            val bgColor = parsedColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.secondaryContainer
-            val tintColor = parsedColor ?: MaterialTheme.colorScheme.onSecondaryContainer
+            val (bgColor, tintColor) = if (parsedColor != null) {
+                remember(parsedColor, containerSurface, isDarkSurface) {
+                    resolveAvatarColors(parsedColor, containerSurface, isDarkSurface)
+                }
+            } else {
+                colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+            }
 
             Box(
                 modifier = Modifier
@@ -1350,19 +1482,22 @@ fun CategoryAvatar(
             }
         }
         is ColorIcon -> {
-            val iconColor = remember(resolvedIcon) {
+            val rawColor = remember(resolvedIcon) {
                 runCatching { Color(resolvedIcon.color) }.getOrNull() ?: Color(0xFFFFC107)
+            }
+            val (bgColor, tintColor) = remember(rawColor, containerSurface, isDarkSurface) {
+                resolveAvatarColors(rawColor, containerSurface, isDarkSurface)
             }
             Box(
                 modifier = Modifier
                     .size(size)
                     .clip(CircleShape)
-                    .background(iconColor.copy(alpha = 0.14f)),
+                    .background(bgColor),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = resolvedIcon.name,
-                    color = iconColor,
+                    color = tintColor,
                     fontWeight = FontWeight.Bold,
                     fontSize = (size.value * 0.38f).sp,
                     maxLines = 1
@@ -1374,12 +1509,12 @@ fun CategoryAvatar(
                 modifier = Modifier
                     .size(size)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "?",
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = colorScheme.onSecondaryContainer,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -2059,6 +2194,60 @@ internal fun ensureReadableColor(color: Color, background: Color, isIncome: Bool
     } else {
         if (isIncome) Color(0xFF1B5E20) else Color(0xFFB71C1C)
     }
+}
+
+private const val MIN_AVATAR_ICON_CONTRAST = 4.5
+
+internal fun resolveAvatarColors(
+    rawColor: Color,
+    containerSurface: Color,
+    isDarkSurface: Boolean
+): Pair<Color, Color> {
+    val rawArgb = rawColor.toArgb()
+    val surfaceArgb = containerSurface.toArgb()
+    val bgAlpha = if (isDarkSurface) 0.22f else 0.16f
+    val initialBg = rawColor.copy(alpha = bgAlpha)
+    val compositedBgArgb = ColorUtils.compositeColors(initialBg.toArgb(), surfaceArgb)
+
+    val useTintForDarkBg = isDarkSurface && ColorUtils.calculateLuminance(rawArgb) < 0.08
+    val adjustedTint = if (ColorUtils.calculateContrast(rawArgb, compositedBgArgb) >= MIN_AVATAR_ICON_CONTRAST) {
+        rawColor
+    } else {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(rawArgb, hsl)
+        if (!isDarkSurface && hsl[0] in 46f..68f && hsl[1] > 0.25f) {
+            hsl[0] = (hsl[0] - 12f).coerceAtLeast(36f)
+        }
+        var low = if (isDarkSurface) hsl[2] else 0f
+        var high = if (isDarkSurface) 1f else hsl[2]
+        var bestL = if (isDarkSurface) 1f else 0f
+        repeat(16) {
+            val mid = (low + high) * 0.5f
+            hsl[2] = mid
+            val candidateArgb = ColorUtils.HSLToColor(hsl)
+            val candidateBg = if (useTintForDarkBg) {
+                ColorUtils.compositeColors(Color(candidateArgb).copy(alpha = bgAlpha).toArgb(), surfaceArgb)
+            } else {
+                compositedBgArgb
+            }
+            val contrast = ColorUtils.calculateContrast(candidateArgb, candidateBg)
+            if (contrast >= MIN_AVATAR_ICON_CONTRAST) {
+                bestL = mid
+                if (isDarkSurface) high = mid else low = mid
+            } else {
+                if (isDarkSurface) low = mid else high = mid
+            }
+        }
+        hsl[2] = bestL
+        Color(ColorUtils.HSLToColor(hsl))
+    }
+
+    val bgColor = if (useTintForDarkBg) {
+        adjustedTint.copy(alpha = bgAlpha)
+    } else {
+        initialBg
+    }
+    return bgColor to adjustedTint
 }
 
 private val parsedHexColorCache = ConcurrentHashMap<String, Color>()

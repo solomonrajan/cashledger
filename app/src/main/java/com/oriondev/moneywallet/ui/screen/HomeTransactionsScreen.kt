@@ -323,7 +323,6 @@ fun HomeTransactionsScreen(
                             scrollBehavior = scrollBehavior,
                             onOpenDrawer = onOpenDrawer,
                             onSearchClick = onSearchClick,
-                            onCalendarClick = onCalendarClick,
                             onOpenWalletSelector = onOpenWalletSelector
                         )
                     }
@@ -383,6 +382,7 @@ fun HomeTransactionsScreen(
                             highlightActiveRow = true,
                             maxContentWidth = Dp.Unspecified,
                             bottomInsetPadding = bottomInsetPadding,
+                            onCalendarClick = onCalendarClick,
                             onRefreshTransactions = onRefreshTransactions,
                             onRefreshTransfers = onRefreshTransfers,
                             onTogglePeriod = onTogglePeriod,
@@ -494,6 +494,7 @@ fun HomeTransactionsScreen(
                                 highlightActiveRow = false,
                                 maxContentWidth = maxContentWidth,
                                 bottomInsetPadding = bottomInsetPadding,
+                                onCalendarClick = onCalendarClick,
                                 onRefreshTransactions = onRefreshTransactions,
                                 onRefreshTransfers = onRefreshTransfers,
                                 onTogglePeriod = onTogglePeriod,
@@ -542,7 +543,6 @@ private fun HomeTopAppBar(
     scrollBehavior: TopAppBarScrollBehavior,
     onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
-    onCalendarClick: () -> Unit,
     onOpenWalletSelector: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -566,30 +566,19 @@ private fun HomeTopAppBar(
             .fillMaxWidth()
             .drawBehind { drawRect(animatedBarContainerColor) }
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(
                     WindowInsets.systemBars.union(WindowInsets.displayCutout)
                         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                 )
-                .heightIn(min = 64.dp)
-                .padding(start = 4.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            IconButton(onClick = onOpenDrawer) {
-                Icon(
-                    imageVector = DrawerMenuIcon,
-                    contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
             Surface(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp),
+                    .fillMaxWidth()
+                    .height(56.dp),
                 shape = CircleShape,
                 color = searchPillColor
             ) {
@@ -597,20 +586,21 @@ private fun HomeTopAppBar(
                     modifier = Modifier
                         .fillMaxSize()
                         .clickable(onClick = onSearchClick)
-                        .padding(start = 16.dp, end = 4.dp),
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_search_black_24dp),
-                        contentDescription = stringResource(id = R.string.menu_action_search_item),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = DrawerMenuIcon,
+                            contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     if (title.isNotBlank()) {
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 12.dp, end = 4.dp),
+                                .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -635,49 +625,41 @@ private fun HomeTopAppBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 12.dp, end = 4.dp)
+                                .padding(horizontal = 4.dp)
                         )
                     }
-                    IconButton(onClick = onCalendarClick) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_calendar_black_24dp),
-                            contentDescription = stringResource(id = R.string.menu_action_open_calendar),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            IconButton(onClick = onOpenWalletSelector) {
-                when {
-                    activeWallet != null -> CategoryAvatar(icon = activeWallet.icon, size = 34.dp)
-                    isTotalWallet -> Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
-                            contentDescription = stringResource(id = R.string.dialog_wallet_picker_title),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    else -> Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
-                            contentDescription = stringResource(id = R.string.dialog_wallet_picker_title),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    IconButton(onClick = onOpenWalletSelector) {
+                        when {
+                            activeWallet != null -> CategoryAvatar(icon = activeWallet.icon, size = 32.dp)
+                            isTotalWallet -> Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_cash_multiple_24dp),
+                                    contentDescription = stringResource(id = R.string.dialog_wallet_picker_title),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            else -> Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
+                                    contentDescription = stringResource(id = R.string.dialog_wallet_picker_title),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -799,6 +781,7 @@ private fun HomePagerContent(
     highlightActiveRow: Boolean,
     maxContentWidth: Dp,
     bottomInsetPadding: Dp,
+    onCalendarClick: () -> Unit,
     onRefreshTransactions: () -> Unit,
     onRefreshTransfers: () -> Unit,
     onTogglePeriod: (String) -> Unit,
@@ -839,9 +822,10 @@ private fun HomePagerContent(
                 onTogglePeriod = onTogglePeriod,
                 onTransactionClick = onTransactionClick,
                 onTransactionLongClick = onTransactionLongClick,
-                bottomContentPadding = 88.dp + bottomInsetPadding,
+                bottomContentPadding = 96.dp + bottomInsetPadding,
                 emptyBottomPadding = bottomInsetPadding,
-                onHeaderReportClick = onPeriodReportClick
+                onHeaderReportClick = onPeriodReportClick,
+                onCalendarClick = onCalendarClick
             )
         } else {
             val activeTransferId = (uiState.detailTarget as? HomeDetailTarget.Transfer)?.id ?: 0L
@@ -857,8 +841,9 @@ private fun HomePagerContent(
                 theme = theme,
                 onRefresh = onRefreshTransfers,
                 onTransferClick = onTransferClick,
-                bottomContentPadding = 88.dp + bottomInsetPadding,
-                emptyBottomPadding = bottomInsetPadding
+                bottomContentPadding = 96.dp + bottomInsetPadding,
+                emptyBottomPadding = bottomInsetPadding,
+                onCalendarClick = onCalendarClick
             )
         }
     }
@@ -948,8 +933,9 @@ private fun TransferListPane(
     theme: ITheme,
     onRefresh: () -> Unit,
     onTransferClick: (TransferRowItem) -> Unit,
-    bottomContentPadding: Dp = 88.dp,
-    emptyBottomPadding: Dp = 0.dp
+    bottomContentPadding: Dp = 96.dp,
+    emptyBottomPadding: Dp = 0.dp,
+    onCalendarClick: (() -> Unit)? = null
 ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -1000,6 +986,9 @@ private fun TransferListPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        if (onCalendarClick != null) {
+                            CompactCalendarChip(onClick = onCalendarClick)
+                        }
                     }
                 }
             }
@@ -1020,19 +1009,20 @@ private fun TransferListPane(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            top = 8.dp,
+                            top = 12.dp,
                             bottom = bottomContentPadding
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        groups.forEach { group ->
+                        groups.forEachIndexed { groupIndex, group ->
                             item(
                                 key = "transfer_header_${group.key}",
                                 contentType = "transfer_header"
                             ) {
                                 TransferPeriodHeaderCard(
                                     startDate = group.startDate,
-                                    endDate = group.endDate
+                                    endDate = group.endDate,
+                                    onCalendarClick = if (groupIndex == 0) onCalendarClick else null
                                 )
                             }
                             val groupSize = group.transfers.size
@@ -1070,23 +1060,35 @@ private fun TransferListPane(
 @Composable
 private fun TransferPeriodHeaderCard(
     startDate: Date,
-    endDate: Date
+    endDate: Date,
+    onCalendarClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val dateRangeText = remember(startDate, endDate) {
         DateFormatter.getDateRange(context, startDate, endDate)
     }
-    Text(
-        text = dateRangeText,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 8.dp)
-    )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = dateRangeText,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        )
+        if (onCalendarClick != null) {
+            CompactCalendarChip(onClick = onCalendarClick)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1123,7 +1125,6 @@ private fun TransferRowCard(
         "${item.walletFromName} -> ${item.walletToName}"
     }
     val hasDescription = item.description.isNotBlank()
-    val supportingText = if (hasDescription) item.description else dateText
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1153,9 +1154,9 @@ private fun TransferRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (supportingText.isNotEmpty()) {
+                if (hasDescription) {
                     Text(
-                        text = supportingText,
+                        text = item.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1176,7 +1177,7 @@ private fun TransferRowCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
-                if (hasDescription && dateText.isNotEmpty()) {
+                if (dateText.isNotEmpty()) {
                     Text(
                         text = dateText,
                         style = MaterialTheme.typography.labelSmall,
