@@ -6,13 +6,15 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Looper
 import androidx.appcompat.widget.Toolbar
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.elevation.ElevationOverlayProvider
+import com.google.android.material.navigation.NavigationView
+import com.google.android.material.shape.MaterialShapeDrawable
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
@@ -248,12 +250,53 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
+                val menu = drawer(activity).menu
+                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
+                val txItem = menu.findItem(MainActivity.ID_SECTION_TRANSACTIONS)
+                assertNotNull(txItem)
+                assertFalse(txItem?.isVisible == true)
+                val setItem = menu.findItem(MainActivity.ID_SECTION_SETTING)
+                assertNotNull(setItem)
+                assertFalse(setItem?.isVisible == true)
+                val bank = menu.findItem(walletItem(mSecondWallet))
+                assertNotNull(bank)
+                assertEquals("Bank", bank?.title?.toString())
+                assertTrue(bank?.isVisible == true)
+                val checked1 = drawer(activity).checkedItem
+                assertNotNull(checked1)
+                assertEquals(walletItem(mFirstWallet), checked1?.itemId)
+                bank?.let { assertFalse(activity.onNavigationItemSelected(it)) }
+                assertEquals(mSecondWallet, PreferenceManager.getCurrentWallet())
+                assertEquals("Bank", headerName(activity))
+                assertTrue(menu.findItem(MainActivity.ID_SECTION_TRANSACTIONS)?.isVisible == true)
+                assertTrue(menu.findItem(MainActivity.ID_SECTION_SETTING)?.isVisible == true)
+                assertFalse(menu.findItem(walletItem(mSecondWallet))?.isVisible == true)
+                val checked2 = drawer(activity).checkedItem
+                assertNotNull(checked2)
+                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, checked2?.itemId)
+                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
+                val checked3 = drawer(activity).checkedItem
+                assertNotNull(checked3)
+                assertEquals(walletItem(mSecondWallet), checked3?.itemId)
+            }
+        }
+    }
+
+    @Test
+    fun pickingAWalletNamesItInTheToolbarBeforeItsLoaderLands() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                awaitWallets(activity)
                 val txFragment = section(activity) as? TransactionMultiPanelViewPagerFragment
                 assertNotNull(txFragment)
                 val fragment = txFragment ?: return@onActivity
                 awaitSectionTitle(fragment, "Cash")
-                PreferenceManager.setCurrentWallet(activity, mSecondWallet, "Bank")
+                activity.findViewById<View>(R.id.navigation_drawer_header).performClick()
                 shadowOf(Looper.getMainLooper()).idle()
+                val bankItem = drawer(activity).menu.findItem(walletItem(mSecondWallet))
+                assertNotNull(bankItem)
+                bankItem?.let { assertFalse(activity.onNavigationItemSelected(it)) }
+                shadowOf(Looper.getMainLooper()).runOneTask()
                 assertEquals("Bank", fragment.currentTitle)
                 awaitSectionTitle(fragment, "Bank")
                 for (i in 0 until 20) {

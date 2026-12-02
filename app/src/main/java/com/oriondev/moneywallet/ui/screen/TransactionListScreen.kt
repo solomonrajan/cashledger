@@ -2040,7 +2040,7 @@ private fun moneyToAnnotatedString(
     }
 }
 
-internal fun ensureReadableColor(color: Color, background: Color, isIncome: Boolean): Color {
+private fun ensureReadableColor(color: Color, background: Color, isIncome: Boolean): Color {
     val contrast = ColorUtils.calculateContrast(color.toArgb(), background.toArgb())
     if (contrast >= 3.0) {
         return color

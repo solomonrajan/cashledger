@@ -67,12 +67,6 @@ data class TransferPeriodGroup(
 )
 
 @Immutable
-data class HomeWalletLedgerResult(
-    val wallets: List<Wallet>,
-    val totalMoney: Money?
-)
-
-@Immutable
 data class TransferDetailUi(
     val id: Long,
     val currency: CurrencyUnit?,
@@ -459,27 +453,21 @@ object TransactionComposeData {
     }
 
     fun loadActiveWallets(resolver: ContentResolver): List<Wallet> {
-        return loadWalletLedger(resolver).wallets
-    }
-
-    fun loadWalletLedger(resolver: ContentResolver): HomeWalletLedgerResult {
         val wallets = ArrayList<Wallet>()
-        val total = Money()
         val projection = arrayOf(
             Contract.Wallet.ID,
             Contract.Wallet.NAME,
             Contract.Wallet.ICON,
             Contract.Wallet.CURRENCY,
             Contract.Wallet.START_MONEY,
-            Contract.Wallet.TOTAL_MONEY,
-            Contract.Wallet.ARCHIVED,
-            Contract.Wallet.COUNT_IN_TOTAL
+            Contract.Wallet.TOTAL_MONEY
         )
+        val selection = "${Contract.Wallet.ARCHIVED} = 0"
         val sortOrder = "${Contract.Wallet.INDEX} ASC, ${Contract.Wallet.NAME} ASC"
         resolver.query(
             DataContentProvider.CONTENT_WALLETS,
             projection,
-            null,
+            selection,
             null,
             sortOrder
         )?.use { cursor ->
@@ -489,31 +477,21 @@ object TransactionComposeData {
             val currencyIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY)
             val startMoneyIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)
             val totalMoneyIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.TOTAL_MONEY)
-            val archivedIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.ARCHIVED)
-            val countInTotalIdx = cursor.getColumnIndexOrThrow(Contract.Wallet.COUNT_IN_TOTAL)
             while (cursor.moveToNext()) {
                 val iso = cursor.getString(currencyIdx)
-                val startMoney = cursor.getLong(startMoneyIdx)
-                val totalMoney = cursor.getLong(totalMoneyIdx)
-                if (cursor.getInt(archivedIdx) == 0) {
-                    wallets.add(
-                        Wallet(
-                            cursor.getLong(idIdx),
-                            cursor.getString(nameIdx),
-                            IconLoader.parse(cursor.getString(iconIdx)),
-                            if (iso != null) CurrencyManager.getCurrency(iso) else null,
-                            startMoney,
-                            totalMoney
-                        )
+                wallets.add(
+                    Wallet(
+                        cursor.getLong(idIdx),
+                        cursor.getString(nameIdx),
+                        IconLoader.parse(cursor.getString(iconIdx)),
+                        if (iso != null) CurrencyManager.getCurrency(iso) else null,
+                        cursor.getLong(startMoneyIdx),
+                        cursor.getLong(totalMoneyIdx)
                     )
-                }
-                if (cursor.getInt(countInTotalIdx) == 1 && iso != null) {
-                    total.addMoney(iso, startMoney + totalMoney)
-                }
+                )
             }
         }
-        val summaryTotal = if (wallets.isNotEmpty() && total.numberOfCurrencies > 0) total else null
-        return HomeWalletLedgerResult(wallets = wallets, totalMoney = summaryTotal)
+        return wallets
     }
 
     private fun queryPeopleNames(resolver: ContentResolver, itemUri: Uri): String? {
