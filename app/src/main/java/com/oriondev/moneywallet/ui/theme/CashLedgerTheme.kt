@@ -19,6 +19,7 @@
 
 package com.oriondev.moneywallet.ui.theme
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import androidx.compose.material3.ColorScheme
@@ -27,8 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -38,11 +37,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.ContextCompat
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.utilities.Hct
+import com.google.android.material.color.utilities.SchemeVibrant
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
-import com.oriondev.moneywallet.ui.view.theme.Util
 
 val GoogleSansFontFamily = FontFamily(
     Font(R.font.google_sans)
@@ -74,102 +75,131 @@ val CashLedgerTypography = Typography(
 )
 
 /**
- * Resolves a Material Design 3 [ColorScheme] that honors Android 12+ wallpaper-based
- * dynamic color when available and falls back to a tonal palette derived from [ThemeEngine].
+ * Resolves a Material Design 3 **Vibrant** [ColorScheme] (high-chroma primary palette with bold
+ * accents) seeded from Android 12+ dynamic wallpaper color when no custom primary color is set,
+ * or from [ThemeEngine]'s primary color otherwise.
  */
 fun buildM3ColorScheme(context: Context, theme: ITheme): ColorScheme {
     val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DynamicColors.isDynamicColorAvailable()) {
-        val dynamic = runCatching {
-            if (theme.isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }.getOrNull()
-        if (dynamic != null) {
-            return if (isDeepDark) {
-                dynamic.copy(
-                    background = Color.Black,
-                    surface = Color.Black,
-                    surfaceContainerLowest = Color.Black,
-                    surfaceContainerLow = Color(0xFF0E0E11),
-                    surfaceContainer = Color(0xFF16161A),
-                    surfaceContainerHigh = Color(0xFF1E1E24),
-                    surfaceContainerHighest = Color(0xFF26262E)
-                )
-            } else {
-                dynamic
-            }
-        }
+    val seedColor = if (theme is ThemeEngine) {
+        theme.resolveVibrantSeedColor()
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DynamicColors.isDynamicColorAvailable()) {
+        runCatching {
+            ContextCompat.getColor(context, android.R.color.system_accent1_500)
+        }.getOrElse { theme.colorPrimary }
+    } else {
+        theme.colorPrimary
     }
+    return buildVibrantM3ColorScheme(
+        seedColorArgb = seedColor,
+        isDark = theme.isDark,
+        isDeepDark = isDeepDark
+    )
+}
 
-    val primary = Color(theme.colorPrimary)
-    val accent = Color(theme.colorAccent)
-    val onPrimary = if (Util.isColorLight(theme.colorPrimary)) Color(0xFF1B1B1F) else Color.White
-
-    return if (theme.isDark) {
-        val baseSurface = if (isDeepDark) Color.Black else Color(0xFF121316)
-        val primaryTonal = lerp(primary, Color.White, 0.35f)
-        val containerDark = lerp(primary, baseSurface, 0.72f)
-        val secondaryContainerDark = lerp(primary, Color(0xFF1F222A), 0.78f)
+/**
+ * Generates an official Material Design 3 **Vibrant** [ColorScheme] (`SchemeVibrant`) from
+ * [seedColorArgb], maximizing colorfulness in the primary palette and tinting surfaces and
+ * accents accordingly.
+ */
+@SuppressLint("RestrictedApi")
+fun buildVibrantM3ColorScheme(
+    seedColorArgb: Int,
+    isDark: Boolean,
+    isDeepDark: Boolean = false
+): ColorScheme {
+    val vibrant = SchemeVibrant(Hct.fromInt(seedColorArgb), isDark, 0.0)
+    val base = if (isDark) {
         darkColorScheme(
-            primary = primaryTonal,
-            onPrimary = Color(0xFF0E1A2B),
-            primaryContainer = containerDark,
-            onPrimaryContainer = lerp(primary, Color.White, 0.85f),
-            secondary = lerp(accent, Color.White, 0.35f),
-            onSecondary = Color(0xFF2B1010),
-            secondaryContainer = secondaryContainerDark,
-            onSecondaryContainer = Color(0xFFE3E7F0),
-            tertiary = lerp(accent, Color.White, 0.45f),
-            onTertiary = Color(0xFF2B1010),
-            background = baseSurface,
-            onBackground = Color(0xFFE6E6EA),
-            surface = baseSurface,
-            onSurface = Color(0xFFE6E6EA),
-            surfaceVariant = if (isDeepDark) Color(0xFF1E1F24) else Color(0xFF26282F),
-            onSurfaceVariant = Color(0xFFC4C6D0),
-            surfaceContainerLowest = baseSurface,
-            surfaceContainerLow = if (isDeepDark) Color(0xFF0D0E12) else Color(0xFF191B20),
-            surfaceContainer = if (isDeepDark) Color(0xFF14151A) else Color(0xFF1F2127),
-            surfaceContainerHigh = if (isDeepDark) Color(0xFF1B1D23) else Color(0xFF272930),
-            surfaceContainerHighest = if (isDeepDark) Color(0xFF23252C) else Color(0xFF31333B),
-            outline = Color(0xFF8E9099),
-            outlineVariant = Color(0xFF44474F),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6)
+            primary = Color(vibrant.primary),
+            onPrimary = Color(vibrant.onPrimary),
+            primaryContainer = Color(vibrant.primaryContainer),
+            onPrimaryContainer = Color(vibrant.onPrimaryContainer),
+            inversePrimary = Color(vibrant.inversePrimary),
+            secondary = Color(vibrant.secondary),
+            onSecondary = Color(vibrant.onSecondary),
+            secondaryContainer = Color(vibrant.secondaryContainer),
+            onSecondaryContainer = Color(vibrant.onSecondaryContainer),
+            tertiary = Color(vibrant.tertiary),
+            onTertiary = Color(vibrant.onTertiary),
+            tertiaryContainer = Color(vibrant.tertiaryContainer),
+            onTertiaryContainer = Color(vibrant.onTertiaryContainer),
+            background = Color(vibrant.background),
+            onBackground = Color(vibrant.onBackground),
+            surface = Color(vibrant.surface),
+            onSurface = Color(vibrant.onSurface),
+            surfaceVariant = Color(vibrant.surfaceVariant),
+            onSurfaceVariant = Color(vibrant.onSurfaceVariant),
+            surfaceTint = Color(vibrant.surfaceTint),
+            inverseSurface = Color(vibrant.inverseSurface),
+            inverseOnSurface = Color(vibrant.inverseOnSurface),
+            error = Color(vibrant.error),
+            onError = Color(vibrant.onError),
+            errorContainer = Color(vibrant.errorContainer),
+            onErrorContainer = Color(vibrant.onErrorContainer),
+            outline = Color(vibrant.outline),
+            outlineVariant = Color(vibrant.outlineVariant),
+            scrim = Color(vibrant.scrim),
+            surfaceBright = Color(vibrant.surfaceBright),
+            surfaceDim = Color(vibrant.surfaceDim),
+            surfaceContainer = Color(vibrant.surfaceContainer),
+            surfaceContainerHigh = Color(vibrant.surfaceContainerHigh),
+            surfaceContainerHighest = Color(vibrant.surfaceContainerHighest),
+            surfaceContainerLow = Color(vibrant.surfaceContainerLow),
+            surfaceContainerLowest = Color(vibrant.surfaceContainerLowest)
         )
     } else {
-        val primaryContainerLight = lerp(primary, Color.White, 0.82f)
-        val secondaryContainerLight = lerp(primary, Color(0xFFF3F4F9), 0.86f)
         lightColorScheme(
-            primary = primary,
-            onPrimary = onPrimary,
-            primaryContainer = primaryContainerLight,
-            onPrimaryContainer = lerp(primary, Color.Black, 0.65f),
-            secondary = accent,
-            onSecondary = if (Util.isColorLight(theme.colorAccent)) Color(0xFF1B1B1F) else Color.White,
-            secondaryContainer = secondaryContainerLight,
-            onSecondaryContainer = Color(0xFF1A1C22),
-            tertiary = accent,
-            onTertiary = Color.White,
-            background = Color(0xFFFAF9FD),
-            onBackground = Color(0xFF1A1B20),
-            surface = Color(0xFFFAF9FD),
-            onSurface = Color(0xFF1A1B20),
-            surfaceVariant = Color(0xFFE1E2EC),
-            onSurfaceVariant = Color(0xFF44474F),
-            surfaceContainerLowest = Color.White,
-            surfaceContainerLow = Color(0xFFF4F3F8),
-            surfaceContainer = Color(0xFFEEEDF4),
-            surfaceContainerHigh = Color(0xFFE8E7EE),
-            surfaceContainerHighest = Color(0xFFE2E2E9),
-            outline = Color(0xFF74777F),
-            outlineVariant = Color(0xFFC4C6D0),
-            error = Color(0xFFBA1A1A),
-            onError = Color.White,
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF410002)
+            primary = Color(vibrant.primary),
+            onPrimary = Color(vibrant.onPrimary),
+            primaryContainer = Color(vibrant.primaryContainer),
+            onPrimaryContainer = Color(vibrant.onPrimaryContainer),
+            inversePrimary = Color(vibrant.inversePrimary),
+            secondary = Color(vibrant.secondary),
+            onSecondary = Color(vibrant.onSecondary),
+            secondaryContainer = Color(vibrant.secondaryContainer),
+            onSecondaryContainer = Color(vibrant.onSecondaryContainer),
+            tertiary = Color(vibrant.tertiary),
+            onTertiary = Color(vibrant.onTertiary),
+            tertiaryContainer = Color(vibrant.tertiaryContainer),
+            onTertiaryContainer = Color(vibrant.onTertiaryContainer),
+            background = Color(vibrant.background),
+            onBackground = Color(vibrant.onBackground),
+            surface = Color(vibrant.surface),
+            onSurface = Color(vibrant.onSurface),
+            surfaceVariant = Color(vibrant.surfaceVariant),
+            onSurfaceVariant = Color(vibrant.onSurfaceVariant),
+            surfaceTint = Color(vibrant.surfaceTint),
+            inverseSurface = Color(vibrant.inverseSurface),
+            inverseOnSurface = Color(vibrant.inverseOnSurface),
+            error = Color(vibrant.error),
+            onError = Color(vibrant.onError),
+            errorContainer = Color(vibrant.errorContainer),
+            onErrorContainer = Color(vibrant.onErrorContainer),
+            outline = Color(vibrant.outline),
+            outlineVariant = Color(vibrant.outlineVariant),
+            scrim = Color(vibrant.scrim),
+            surfaceBright = Color(vibrant.surfaceBright),
+            surfaceDim = Color(vibrant.surfaceDim),
+            surfaceContainer = Color(vibrant.surfaceContainer),
+            surfaceContainerHigh = Color(vibrant.surfaceContainerHigh),
+            surfaceContainerHighest = Color(vibrant.surfaceContainerHighest),
+            surfaceContainerLow = Color(vibrant.surfaceContainerLow),
+            surfaceContainerLowest = Color(vibrant.surfaceContainerLowest)
         )
+    }
+    return if (isDeepDark) {
+        base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = lerp(base.surfaceContainerLow, Color.Black, 0.45f),
+            surfaceContainer = lerp(base.surfaceContainer, Color.Black, 0.40f),
+            surfaceContainerHigh = lerp(base.surfaceContainerHigh, Color.Black, 0.35f),
+            surfaceContainerHighest = lerp(base.surfaceContainerHighest, Color.Black, 0.30f)
+        )
+    } else {
+        base
     }
 }
 
