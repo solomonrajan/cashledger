@@ -21,7 +21,6 @@ package com.oriondev.moneywallet.ui.theme
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -37,13 +36,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.core.content.ContextCompat
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.utilities.Hct
-import com.google.android.material.color.utilities.SchemeVibrant
+import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
+
+/** Material Amber 500 default seed used to derive the app-wide M3 Tonal Spot color scheme. */
+const val AMBER_SEED_COLOR_ARGB: Int = 0xFFFFC107.toInt()
+
+/** Official Material Color Utilities contrast level for High Contrast (WCAG AAA 7:1+ targets). */
+const val HIGH_CONTRAST_LEVEL: Double = 1.0
 
 val GoogleSansFontFamily = FontFamily(
     Font(R.font.google_sans)
@@ -75,117 +78,116 @@ val CashLedgerTypography = Typography(
 )
 
 /**
- * Resolves a Material Design 3 **Vibrant** [ColorScheme] (high-chroma primary palette with bold
- * accents) seeded from Android 12+ dynamic wallpaper color when no custom primary color is set,
- * or from [ThemeEngine]'s primary color otherwise.
+ * Resolves a Material Design 3 **Tonal Spot (High Contrast)** [ColorScheme] generated from an
+ * Amber seed (`#FFC107`) by default, or from [ThemeEngine]'s custom/preview primary color when
+ * explicitly overridden in Settings.
  */
+@Suppress("UNUSED_PARAMETER")
 fun buildM3ColorScheme(context: Context, theme: ITheme): ColorScheme {
     val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
     val seedColor = if (theme is ThemeEngine) {
-        theme.resolveVibrantSeedColor()
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DynamicColors.isDynamicColorAvailable()) {
-        runCatching {
-            ContextCompat.getColor(context, android.R.color.system_accent1_500)
-        }.getOrElse { theme.colorPrimary }
+        theme.resolveSeedColor()
     } else {
         theme.colorPrimary
     }
-    return buildVibrantM3ColorScheme(
+    return buildTonalSpotM3ColorScheme(
         seedColorArgb = seedColor,
         isDark = theme.isDark,
-        isDeepDark = isDeepDark
+        isDeepDark = isDeepDark,
+        contrastLevel = HIGH_CONTRAST_LEVEL
     )
 }
 
 /**
- * Generates an official Material Design 3 **Vibrant** [ColorScheme] (`SchemeVibrant`) from
- * [seedColorArgb], maximizing colorfulness in the primary palette and tinting surfaces and
- * accents accordingly.
+ * Generates an official Material Design 3 **Tonal Spot** [ColorScheme] (`SchemeTonalSpot`) from
+ * [seedColorArgb] at [contrastLevel] (defaulting to [HIGH_CONTRAST_LEVEL] = `1.0`, shifting
+ * primary/container roles to higher-contrast tones to meet WCAG AAA 7:1+ contrast ratios).
  */
 @SuppressLint("RestrictedApi")
-fun buildVibrantM3ColorScheme(
-    seedColorArgb: Int,
+fun buildTonalSpotM3ColorScheme(
+    seedColorArgb: Int = AMBER_SEED_COLOR_ARGB,
     isDark: Boolean,
-    isDeepDark: Boolean = false
+    isDeepDark: Boolean = false,
+    contrastLevel: Double = HIGH_CONTRAST_LEVEL
 ): ColorScheme {
-    val vibrant = SchemeVibrant(Hct.fromInt(seedColorArgb), isDark, 0.0)
+    val scheme = SchemeTonalSpot(Hct.fromInt(seedColorArgb), isDark, contrastLevel)
     val base = if (isDark) {
         darkColorScheme(
-            primary = Color(vibrant.primary),
-            onPrimary = Color(vibrant.onPrimary),
-            primaryContainer = Color(vibrant.primaryContainer),
-            onPrimaryContainer = Color(vibrant.onPrimaryContainer),
-            inversePrimary = Color(vibrant.inversePrimary),
-            secondary = Color(vibrant.secondary),
-            onSecondary = Color(vibrant.onSecondary),
-            secondaryContainer = Color(vibrant.secondaryContainer),
-            onSecondaryContainer = Color(vibrant.onSecondaryContainer),
-            tertiary = Color(vibrant.tertiary),
-            onTertiary = Color(vibrant.onTertiary),
-            tertiaryContainer = Color(vibrant.tertiaryContainer),
-            onTertiaryContainer = Color(vibrant.onTertiaryContainer),
-            background = Color(vibrant.background),
-            onBackground = Color(vibrant.onBackground),
-            surface = Color(vibrant.surface),
-            onSurface = Color(vibrant.onSurface),
-            surfaceVariant = Color(vibrant.surfaceVariant),
-            onSurfaceVariant = Color(vibrant.onSurfaceVariant),
-            surfaceTint = Color(vibrant.surfaceTint),
-            inverseSurface = Color(vibrant.inverseSurface),
-            inverseOnSurface = Color(vibrant.inverseOnSurface),
-            error = Color(vibrant.error),
-            onError = Color(vibrant.onError),
-            errorContainer = Color(vibrant.errorContainer),
-            onErrorContainer = Color(vibrant.onErrorContainer),
-            outline = Color(vibrant.outline),
-            outlineVariant = Color(vibrant.outlineVariant),
-            scrim = Color(vibrant.scrim),
-            surfaceBright = Color(vibrant.surfaceBright),
-            surfaceDim = Color(vibrant.surfaceDim),
-            surfaceContainer = Color(vibrant.surfaceContainer),
-            surfaceContainerHigh = Color(vibrant.surfaceContainerHigh),
-            surfaceContainerHighest = Color(vibrant.surfaceContainerHighest),
-            surfaceContainerLow = Color(vibrant.surfaceContainerLow),
-            surfaceContainerLowest = Color(vibrant.surfaceContainerLowest)
+            primary = Color(scheme.primary),
+            onPrimary = Color(scheme.onPrimary),
+            primaryContainer = Color(scheme.primaryContainer),
+            onPrimaryContainer = Color(scheme.onPrimaryContainer),
+            inversePrimary = Color(scheme.inversePrimary),
+            secondary = Color(scheme.secondary),
+            onSecondary = Color(scheme.onSecondary),
+            secondaryContainer = Color(scheme.secondaryContainer),
+            onSecondaryContainer = Color(scheme.onSecondaryContainer),
+            tertiary = Color(scheme.tertiary),
+            onTertiary = Color(scheme.onTertiary),
+            tertiaryContainer = Color(scheme.tertiaryContainer),
+            onTertiaryContainer = Color(scheme.onTertiaryContainer),
+            background = Color(scheme.background),
+            onBackground = Color(scheme.onBackground),
+            surface = Color(scheme.surface),
+            onSurface = Color(scheme.onSurface),
+            surfaceVariant = Color(scheme.surfaceVariant),
+            onSurfaceVariant = Color(scheme.onSurfaceVariant),
+            surfaceTint = Color(scheme.surfaceTint),
+            inverseSurface = Color(scheme.inverseSurface),
+            inverseOnSurface = Color(scheme.inverseOnSurface),
+            error = Color(scheme.error),
+            onError = Color(scheme.onError),
+            errorContainer = Color(scheme.errorContainer),
+            onErrorContainer = Color(scheme.onErrorContainer),
+            outline = Color(scheme.outline),
+            outlineVariant = Color(scheme.outlineVariant),
+            scrim = Color(scheme.scrim),
+            surfaceBright = Color(scheme.surfaceBright),
+            surfaceDim = Color(scheme.surfaceDim),
+            surfaceContainer = Color(scheme.surfaceContainer),
+            surfaceContainerHigh = Color(scheme.surfaceContainerHigh),
+            surfaceContainerHighest = Color(scheme.surfaceContainerHighest),
+            surfaceContainerLow = Color(scheme.surfaceContainerLow),
+            surfaceContainerLowest = Color(scheme.surfaceContainerLowest)
         )
     } else {
         lightColorScheme(
-            primary = Color(vibrant.primary),
-            onPrimary = Color(vibrant.onPrimary),
-            primaryContainer = Color(vibrant.primaryContainer),
-            onPrimaryContainer = Color(vibrant.onPrimaryContainer),
-            inversePrimary = Color(vibrant.inversePrimary),
-            secondary = Color(vibrant.secondary),
-            onSecondary = Color(vibrant.onSecondary),
-            secondaryContainer = Color(vibrant.secondaryContainer),
-            onSecondaryContainer = Color(vibrant.onSecondaryContainer),
-            tertiary = Color(vibrant.tertiary),
-            onTertiary = Color(vibrant.onTertiary),
-            tertiaryContainer = Color(vibrant.tertiaryContainer),
-            onTertiaryContainer = Color(vibrant.onTertiaryContainer),
-            background = Color(vibrant.background),
-            onBackground = Color(vibrant.onBackground),
-            surface = Color(vibrant.surface),
-            onSurface = Color(vibrant.onSurface),
-            surfaceVariant = Color(vibrant.surfaceVariant),
-            onSurfaceVariant = Color(vibrant.onSurfaceVariant),
-            surfaceTint = Color(vibrant.surfaceTint),
-            inverseSurface = Color(vibrant.inverseSurface),
-            inverseOnSurface = Color(vibrant.inverseOnSurface),
-            error = Color(vibrant.error),
-            onError = Color(vibrant.onError),
-            errorContainer = Color(vibrant.errorContainer),
-            onErrorContainer = Color(vibrant.onErrorContainer),
-            outline = Color(vibrant.outline),
-            outlineVariant = Color(vibrant.outlineVariant),
-            scrim = Color(vibrant.scrim),
-            surfaceBright = Color(vibrant.surfaceBright),
-            surfaceDim = Color(vibrant.surfaceDim),
-            surfaceContainer = Color(vibrant.surfaceContainer),
-            surfaceContainerHigh = Color(vibrant.surfaceContainerHigh),
-            surfaceContainerHighest = Color(vibrant.surfaceContainerHighest),
-            surfaceContainerLow = Color(vibrant.surfaceContainerLow),
-            surfaceContainerLowest = Color(vibrant.surfaceContainerLowest)
+            primary = Color(scheme.primary),
+            onPrimary = Color(scheme.onPrimary),
+            primaryContainer = Color(scheme.primaryContainer),
+            onPrimaryContainer = Color(scheme.onPrimaryContainer),
+            inversePrimary = Color(scheme.inversePrimary),
+            secondary = Color(scheme.secondary),
+            onSecondary = Color(scheme.onSecondary),
+            secondaryContainer = Color(scheme.secondaryContainer),
+            onSecondaryContainer = Color(scheme.onSecondaryContainer),
+            tertiary = Color(scheme.tertiary),
+            onTertiary = Color(scheme.onTertiary),
+            tertiaryContainer = Color(scheme.tertiaryContainer),
+            onTertiaryContainer = Color(scheme.onTertiaryContainer),
+            background = Color(scheme.background),
+            onBackground = Color(scheme.onBackground),
+            surface = Color(scheme.surface),
+            onSurface = Color(scheme.onSurface),
+            surfaceVariant = Color(scheme.surfaceVariant),
+            onSurfaceVariant = Color(scheme.onSurfaceVariant),
+            surfaceTint = Color(scheme.surfaceTint),
+            inverseSurface = Color(scheme.inverseSurface),
+            inverseOnSurface = Color(scheme.inverseOnSurface),
+            error = Color(scheme.error),
+            onError = Color(scheme.onError),
+            errorContainer = Color(scheme.errorContainer),
+            onErrorContainer = Color(scheme.onErrorContainer),
+            outline = Color(scheme.outline),
+            outlineVariant = Color(scheme.outlineVariant),
+            scrim = Color(scheme.scrim),
+            surfaceBright = Color(scheme.surfaceBright),
+            surfaceDim = Color(scheme.surfaceDim),
+            surfaceContainer = Color(scheme.surfaceContainer),
+            surfaceContainerHigh = Color(scheme.surfaceContainerHigh),
+            surfaceContainerHighest = Color(scheme.surfaceContainerHighest),
+            surfaceContainerLow = Color(scheme.surfaceContainerLow),
+            surfaceContainerLowest = Color(scheme.surfaceContainerLowest)
         )
     }
     return if (isDeepDark) {

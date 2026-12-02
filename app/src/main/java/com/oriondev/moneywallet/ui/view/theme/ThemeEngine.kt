@@ -24,16 +24,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
-import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.UiThread
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.color.DynamicColors
-import com.oriondev.moneywallet.ui.theme.buildVibrantM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.AMBER_SEED_COLOR_ARGB
+import com.oriondev.moneywallet.ui.theme.HIGH_CONTRAST_LEVEL
+import com.oriondev.moneywallet.ui.theme.buildTonalSpotM3ColorScheme
 
 /**
  * This class is responsible to dynamically theme the user interface at runtime.
@@ -73,7 +72,7 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         if (mPreferences.contains(COLOR_PRIMARY)) {
             return noAlpha(mPreferences.getInt(COLOR_PRIMARY, DEFAULT_COLOR_PRIMARY))
         }
-        val scheme = getVibrantColorScheme()
+        val scheme = getTonalSpotColorScheme()
         val roleColor = if (isDark) scheme.primaryContainer else scheme.primary
         return noAlpha(roleColor.toArgb())
     }
@@ -82,24 +81,16 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         if (mPreferences.contains(COLOR_ACCENT)) {
             return noAlpha(mPreferences.getInt(COLOR_ACCENT, DEFAULT_COLOR_ACCENT))
         }
-        return noAlpha(getVibrantColorScheme().primary.toArgb())
+        return noAlpha(getTonalSpotColorScheme().primary.toArgb())
     }
 
-    internal fun resolveVibrantSeedColor(): Int {
+    internal fun resolveSeedColor(): Int {
         val preview = sPreviewColorPrimary
         if (preview != null) {
             return noAlpha(preview)
         }
         if (mPreferences.contains(COLOR_PRIMARY)) {
             return noAlpha(mPreferences.getInt(COLOR_PRIMARY, DEFAULT_COLOR_PRIMARY))
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DynamicColors.isDynamicColorAvailable()) {
-            val dynamicSeed = runCatching {
-                ContextCompat.getColor(mContext, android.R.color.system_accent1_500)
-            }.getOrNull()
-            if (dynamicSeed != null) {
-                return noAlpha(dynamicSeed)
-            }
         }
         return DEFAULT_COLOR_PRIMARY
     }
@@ -139,10 +130,10 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         get() = getResolvedIndex() != INDEX_MODE_LIGHT
 
     override val textColorPrimary: Int
-        get() = getVibrantColorScheme().onSurface.toArgb()
+        get() = getTonalSpotColorScheme().onSurface.toArgb()
 
     override val textColorSecondary: Int
-        get() = getVibrantColorScheme().onSurfaceVariant.toArgb()
+        get() = getTonalSpotColorScheme().onSurfaceVariant.toArgb()
 
     override val textColorPrimaryInverse: Int
         get() = DEFAULT_TEXT_COLOR_PRIMARY_INVERSE[getResolvedIndex()]
@@ -152,15 +143,15 @@ class ThemeEngine private constructor(context: Context) : ITheme {
 
     override val colorCardBackground: Int
         get() {
-            val scheme = getVibrantColorScheme()
+            val scheme = getTonalSpotColorScheme()
             return if (isDark) scheme.surfaceContainerHigh.toArgb() else scheme.surfaceContainerLowest.toArgb()
         }
 
     override val colorWindowForeground: Int
-        get() = getVibrantColorScheme().surface.toArgb()
+        get() = getTonalSpotColorScheme().surface.toArgb()
 
     override val colorWindowBackground: Int
-        get() = getVibrantColorScheme().surfaceContainer.toArgb()
+        get() = getTonalSpotColorScheme().surfaceContainer.toArgb()
 
     override val colorRipple: Int
         get() = DEFAULT_COLOR_RIPPLE[getResolvedIndex()]
@@ -169,66 +160,67 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         get() = DEFAULT_ICON_COLOR[getResolvedIndex()]
 
     override val hintTextColor: Int
-        get() = ColorUtils.setAlphaComponent(getVibrantColorScheme().onSurfaceVariant.toArgb(), 0x80)
+        get() = ColorUtils.setAlphaComponent(getTonalSpotColorScheme().onSurfaceVariant.toArgb(), 0x80)
 
     override val errorColor: Int
-        get() = getVibrantColorScheme().error.toArgb()
+        get() = getTonalSpotColorScheme().error.toArgb()
 
-    private var mCachedVibrantScheme: ColorScheme? = null
-    private var mCachedVibrantSeed: Int? = null
-    private var mCachedVibrantIsDark: Boolean? = null
-    private var mCachedVibrantIsDeepDark: Boolean? = null
+    private var mCachedColorScheme: ColorScheme? = null
+    private var mCachedSeed: Int? = null
+    private var mCachedIsDark: Boolean? = null
+    private var mCachedIsDeepDark: Boolean? = null
 
-    private fun getVibrantColorScheme(): ColorScheme {
-        val seed = resolveVibrantSeedColor()
+    private fun getTonalSpotColorScheme(): ColorScheme {
+        val seed = resolveSeedColor()
         val dark = isDark
         val deepDark = mode == Mode.DEEP_DARK
-        val cached = mCachedVibrantScheme
+        val cached = mCachedColorScheme
         if (cached != null &&
-            mCachedVibrantSeed == seed &&
-            mCachedVibrantIsDark == dark &&
-            mCachedVibrantIsDeepDark == deepDark
+            mCachedSeed == seed &&
+            mCachedIsDark == dark &&
+            mCachedIsDeepDark == deepDark
         ) {
             return cached
         }
-        val scheme = buildVibrantM3ColorScheme(
+        val scheme = buildTonalSpotM3ColorScheme(
             seedColorArgb = seed,
             isDark = dark,
-            isDeepDark = deepDark
+            isDeepDark = deepDark,
+            contrastLevel = HIGH_CONTRAST_LEVEL
         )
-        mCachedVibrantScheme = scheme
-        mCachedVibrantSeed = seed
-        mCachedVibrantIsDark = dark
-        mCachedVibrantIsDeepDark = deepDark
+        mCachedColorScheme = scheme
+        mCachedSeed = seed
+        mCachedIsDark = dark
+        mCachedIsDeepDark = deepDark
         return scheme
     }
 
     override val drawerBackgroundColor: Int
-        get() = getVibrantColorScheme().surfaceContainerLow.toArgb()
+        get() = getTonalSpotColorScheme().surfaceContainerLow.toArgb()
 
     override val drawerIconColor: Int
-        get() = getVibrantColorScheme().onSurfaceVariant.toArgb()
+        get() = getTonalSpotColorScheme().onSurfaceVariant.toArgb()
 
     override val drawerSelectedIconColor: Int
-        get() = getVibrantColorScheme().onSecondaryContainer.toArgb()
+        get() = getTonalSpotColorScheme().onSecondaryContainer.toArgb()
 
     override val drawerTextColor: Int
-        get() = getVibrantColorScheme().onSurfaceVariant.toArgb()
+        get() = getTonalSpotColorScheme().onSurfaceVariant.toArgb()
 
     override val drawerSelectedTextColor: Int
-        get() = getVibrantColorScheme().onSecondaryContainer.toArgb()
+        get() = getTonalSpotColorScheme().onSecondaryContainer.toArgb()
 
     override val drawerSelectedItemColor: Int
-        get() = getVibrantColorScheme().secondaryContainer.toArgb()
+        get() = getTonalSpotColorScheme().secondaryContainer.toArgb()
 
     override val drawerHeaderTextColor: Int
-        get() = getVibrantColorScheme().onSurface.toArgb()
+        get() = getTonalSpotColorScheme().onSurface.toArgb()
 
     override val drawerSubtitleColor: Int
-        get() = getVibrantColorScheme().onSurfaceVariant.toArgb()
+        get() = getTonalSpotColorScheme().onSurfaceVariant.toArgb()
 
     override val drawerDividerColor: Int
-        get() = getVibrantColorScheme().outlineVariant.toArgb()
+        get() = getTonalSpotColorScheme().outlineVariant.toArgb()
 
     override fun getBestColor(background: Int): Int {
         return if (Util.isColorLight(background)) Color.BLACK else Color.WHITE
@@ -276,9 +268,9 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         private const val COLOR_ACCENT = "color_accent"
         private const val MODE = "mode"
 
-        private val DEFAULT_COLOR_PRIMARY = Color.parseColor("#4285F4")
-        private val DEFAULT_COLOR_PRIMARY_DARK = Color.parseColor("#3367D6")
-        private val DEFAULT_COLOR_ACCENT = Color.parseColor("#EA4335")
+        private const val DEFAULT_COLOR_PRIMARY = AMBER_SEED_COLOR_ARGB
+        private val DEFAULT_COLOR_PRIMARY_DARK = Color.parseColor("#FFA000")
+        private const val DEFAULT_COLOR_ACCENT = AMBER_SEED_COLOR_ARGB
         private val DEFAULT_MODE = Mode.SYSTEM_DEFAULT
 
         private val DEFAULT_TEXT_COLOR_PRIMARY = intArrayOf(
@@ -434,7 +426,7 @@ class ThemeEngine private constructor(context: Context) : ITheme {
             val instance = sInstance
             if (instance != null && mode != null) {
                 if (mode != instance.mode) {
-                    instance.mCachedVibrantScheme = null
+                    instance.mCachedColorScheme = null
                     instance.mPreferences.edit().putInt(MODE, mode.index).apply()
                     notifyObservers()
                 }
