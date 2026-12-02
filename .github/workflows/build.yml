@@ -42,13 +42,18 @@ jobs:
           TARGET_BRANCH="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
           BRANCH_SLUG=$(printf '%s' "$BRANCH_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//')
           BRANCH_SLUG="${BRANCH_SLUG:-branch}"
-          COMMIT_SHORT=$(git rev-parse --short HEAD)
+          TARGET_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          if ! git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
+            git fetch origin "$TARGET_SHA"
+          fi
+          COMMIT_SHORT=$(git rev-parse --short "$TARGET_SHA")
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
           {
             echo "BUILD_BRANCH=$BRANCH_NAME"
             echo "BUILD_TARGET_BRANCH=$TARGET_BRANCH"
             echo "BUILD_BRANCH_SLUG=$BRANCH_SLUG"
+            echo "BUILD_COMMIT_SHA=$TARGET_SHA"
             echo "COMMIT_SHORT=$COMMIT_SHORT"
             echo "BUILD_RUN_URL=$RUN_URL"
           } >> "$GITHUB_ENV"
@@ -61,7 +66,7 @@ jobs:
               echo "- **Target Branch:** \`${TARGET_BRANCH}\`"
               echo "- **Pull Request:** #${{ github.event.pull_request.number }}"
             fi
-            echo "- **Commit:** \`${COMMIT_SHORT}\` (\`${{ github.sha }}\`)"
+            echo "- **Commit:** \`${COMMIT_SHORT}\` (\`${TARGET_SHA}\`)"
             echo "- **Build Run:** [Run #${{ github.run_number }}](${RUN_URL})"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -153,7 +158,7 @@ jobs:
           path: staging
 
       - name: Prepare SemVer Pre-Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           git fetch --tags --force
 
@@ -232,7 +237,7 @@ jobs:
               NEXT_NUM=$((NEXT_NUM + 1))
               continue
             fi
-            git tag -a "$TAG_NAME" "${GITHUB_SHA}" -m "Pre-release ${TAG_NAME} (${BRANCH_NAME})"
+            git tag -a "$TAG_NAME" "${BUILD_COMMIT_SHA}" -m "Pre-release ${TAG_NAME} (${BRANCH_NAME})"
             if git push origin "refs/tags/${TAG_NAME}"; then
               break
             fi
@@ -242,7 +247,12 @@ jobs:
           done
 
           DATE=$(date -u +'%Y-%m-%d')
-          COMMIT_URL="${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
+          COMMIT_URL="${{ github.server_url }}/${{ github.repository }}/commit/${BUILD_COMMIT_SHA}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RELEASE_TITLE="${TAG_NAME} (${BRANCH_NAME} · PR #${{ github.event.pull_request.number }} · ${DATE})"
+          else
+            RELEASE_TITLE="${TAG_NAME} (${BRANCH_NAME} · ${DATE})"
+          fi
 
           # Rename debug APK to carry the exact SemVer pre-release tag, branch slug, and commit hash
           for apk in staging/debug/cashledger-*-debug.apk; do
@@ -253,14 +263,14 @@ jobs:
           done
 
           # 5. Build structured release notes since the previous reachable tag
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
-          NOTES_RANGE="HEAD~1..HEAD"
+          PREV_TAG=$(git describe --tags --abbrev=0 "${BUILD_COMMIT_SHA}^" 2>/dev/null || true)
+          NOTES_RANGE="${BUILD_COMMIT_SHA}~1..${BUILD_COMMIT_SHA}"
           if [ -n "$PREV_TAG" ] && git rev-parse -q --verify "refs/tags/${PREV_TAG}" >/dev/null; then
-            NOTES_RANGE="${PREV_TAG}..HEAD"
+            NOTES_RANGE="${PREV_TAG}..${BUILD_COMMIT_SHA}"
           fi
           CHANGES=$(git log "$NOTES_RANGE" --no-merges --pretty=format:"* %s ([\`%h\`](${{ github.server_url }}/${{ github.repository }}/commit/%H))" || true)
           if [ -z "$CHANGES" ]; then
-            CHANGES=$(git log -1 --pretty=format:"* %s ([\`%h\`](${{ github.server_url }}/${{ github.repository }}/commit/%H))")
+            CHANGES=$(git log -1 "$BUILD_COMMIT_SHA" --pretty=format:"* %s ([\`%h\`](${{ github.server_url }}/${{ github.repository }}/commit/%H))")
           fi
 
           {
@@ -268,6 +278,9 @@ jobs:
             echo ""
             echo "- **Branch:** \`${BRANCH_NAME}\`"
             echo "- **Action:** \`${{ github.event_name }}\`"
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo "- **Pull Request:** #${{ github.event.pull_request.number }} (\`${BRANCH_NAME}\` -> \`${BUILD_TARGET_BRANCH}\`)"
+            fi
             echo "- **Build Run:** [Run #${{ github.run_number }}](${BUILD_RUN_URL})"
             echo "- **Target Version:** \`v${NEXT_VERSION}\` (\`${BUMP}\` bump from \`${BASE_VERSION}\`)"
             echo "- **Commit:** [\`${COMMIT_SHORT}\`](${COMMIT_URL})"
@@ -276,16 +289,19 @@ jobs:
             echo "$CHANGES"
           } > release_notes.md
 
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          echo "DATE=$DATE" >> "$GITHUB_ENV"
+          {
+            echo "TAG_NAME=$TAG_NAME"
+            echo "DATE=$DATE"
+            echo "RELEASE_TITLE=$RELEASE_TITLE"
+          } >> "$GITHUB_ENV"
 
       - name: Create Dev Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG_NAME }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ env.TAG_NAME }} (${{ env.BUILD_BRANCH }} · ${{ env.DATE }})
+          target_commitish: ${{ env.BUILD_COMMIT_SHA }}
+          name: ${{ env.RELEASE_TITLE }}
           body_path: release_notes.md
           prerelease: true
           make_latest: false
