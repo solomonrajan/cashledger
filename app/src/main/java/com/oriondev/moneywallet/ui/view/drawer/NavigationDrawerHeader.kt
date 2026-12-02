@@ -20,139 +20,86 @@
 
 package com.oriondev.moneywallet.ui.view.drawer
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.ui.view.theme.ITheme
-
-private val GoogleSansFontFamily = FontFamily(Font(R.font.google_sans))
+import com.oriondev.moneywallet.ui.theme.GoogleSansFontFamily
 
 /**
- * Material 3 Jetpack Compose Navigation Drawer Header.
- * Displays the current active wallet name, balance, and an expand chevron to toggle the wallet list.
- * Integrates Material Design 3 MotionScheme for fluid physics-based spatial (chevron rotation)
- * and effects (color transitions) spring animations.
+ * Material 3 Jetpack Compose Navigation Drawer Brand Header.
+ * Displays the clean Cash Ledger app logo alongside the app title rendered in Google Sans.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NavigationDrawerHeader(
-    walletName: String,
-    walletMoney: String,
-    isExpanded: Boolean,
-    theme: ITheme,
-    onHeaderClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    motionScheme: MotionScheme = MaterialTheme.motionScheme
+    modifier: Modifier = Modifier
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = motionScheme.fastSpatialSpec(),
-        label = "ChevronRotation"
-    )
-
-    val headerTextColor by animateColorAsState(
-        targetValue = Color(theme.drawerHeaderTextColor),
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "HeaderTextColor"
-    )
-
-    val subtitleColor by animateColorAsState(
-        targetValue = Color(theme.drawerSubtitleColor),
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "SubtitleColor"
-    )
-
-    val iconColor by animateColorAsState(
-        targetValue = Color(theme.drawerIconColor),
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "IconColor"
-    )
-
-    val dividerColor by animateColorAsState(
-        targetValue = Color(theme.drawerDividerColor),
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "DividerColor"
-    )
-
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onHeaderClick)
+            .testTag("navigation_drawer_header")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(start = 28.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp)
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White
             ) {
-                Text(
-                    text = walletName,
-                    fontFamily = GoogleSansFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = headerTextColor
-                )
-                Text(
-                    text = walletMoney,
-                    fontFamily = GoogleSansFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = subtitleColor,
-                    modifier = Modifier.padding(top = 2.dp)
+                Image(
+                    painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+                    contentDescription = stringResource(id = R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.38f
+                            scaleY = 1.38f
+                        }
                 )
             }
 
-            Icon(
-                painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
-                contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
-                tint = iconColor,
-                modifier = Modifier
-                    .size(24.dp)
-                    .rotate(rotation)
+            Text(
+                text = stringResource(id = R.string.app_name),
+                fontFamily = GoogleSansFontFamily,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 28.dp),
-            thickness = 1.dp,
-            color = dividerColor
+            color = MaterialTheme.colorScheme.outlineVariant
         )
     }
 }

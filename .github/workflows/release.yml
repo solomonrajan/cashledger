@@ -9,11 +9,20 @@ permissions:
 
 jobs:
   build-and-release:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate SemVer Tag
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag '$TAG' is not a valid stable SemVer 2.0.0 tag (expected vMAJOR.MINOR.PATCH)."
+            exit 1
+          fi
 
       - uses: actions/setup-java@v5
         with:
@@ -28,15 +37,19 @@ jobs:
       - name: Rename APKs
         run: |
           cd app/build/outputs/apk/flossOsm/release/
-          VERSION=${{ github.ref_name }}
-          # Ensure version starts with 'v' if it doesn't already
-          if [[ $VERSION != v* ]]; then
-            VERSION="v$VERSION"
+          VERSION="${{ github.ref_name }}"
+          if [[ "$VERSION" != v* ]]; then
+            VERSION="v${VERSION}"
           fi
-          # Rename the file
-          mv app-floss-osm-release.apk "cashledger-${VERSION}.apk"
+          APK_FILE=$(find . -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "::error::No release APK found."
+            exit 1
+          fi
+          mv "$APK_FILE" "cashledger-${VERSION}.apk"
 
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
+          make_latest: true
           files: app/build/outputs/apk/flossOsm/release/cashledger-*.apk

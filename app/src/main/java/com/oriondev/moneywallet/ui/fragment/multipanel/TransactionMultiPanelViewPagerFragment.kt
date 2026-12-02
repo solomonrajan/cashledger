@@ -51,6 +51,7 @@ import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Attachment
 import com.oriondev.moneywallet.model.Category
 import com.oriondev.moneywallet.model.Group
+import com.oriondev.moneywallet.model.Money
 import com.oriondev.moneywallet.model.Wallet
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
@@ -74,6 +75,7 @@ import com.oriondev.moneywallet.ui.screen.HomeDetailTarget
 import com.oriondev.moneywallet.ui.screen.HomeDialogState
 import com.oriondev.moneywallet.ui.screen.HomeTransactionsScreen
 import com.oriondev.moneywallet.ui.screen.HomeTransactionsUiState
+import com.oriondev.moneywallet.ui.screen.HomeWalletLedgerResult
 import com.oriondev.moneywallet.ui.screen.ObservingAsyncLoader
 import com.oriondev.moneywallet.ui.screen.TransactionComposeData
 import com.oriondev.moneywallet.ui.screen.TransactionDetailUi
@@ -144,6 +146,7 @@ class TransactionMultiPanelViewPagerFragment :
     private var mTransferDetail by mutableStateOf<TransferDetailUi?>(null)
     private var mIsDetailLoading by mutableStateOf(false)
     private var mWallets by mutableStateOf<List<Wallet>>(emptyList())
+    private var mTotalWalletMoney by mutableStateOf<Money?>(null)
     private var mDialogState by mutableStateOf<HomeDialogState>(HomeDialogState.None)
     private var mDeletingTransactionId: Long? = null
     private var mDeletingTransferId: Long? = null
@@ -318,7 +321,8 @@ class TransactionMultiPanelViewPagerFragment :
                         transactionDetail = mTransactionDetail,
                         transferDetail = mTransferDetail,
                         isDetailLoading = mIsDetailLoading,
-                        wallets = mWallets
+                        wallets = mWallets,
+                        totalWalletMoney = mTotalWalletMoney
                     )
                     HomeTransactionsScreen(
                         uiState = uiState,
@@ -939,17 +943,19 @@ class TransactionMultiPanelViewPagerFragment :
         }
     }
 
-    private val mWalletsCallbacks = object : LoaderManager.LoaderCallbacks<List<Wallet>> {
-        override fun onCreateLoader(id: Int, args: Bundle?): Loader<List<Wallet>> {
-            return ActiveWalletsLoader(requireContext())
+    private val mWalletsCallbacks = object : LoaderManager.LoaderCallbacks<HomeWalletLedgerResult> {
+        override fun onCreateLoader(id: Int, args: Bundle?): Loader<HomeWalletLedgerResult> {
+            return WalletLedgerLoader(requireContext())
         }
 
-        override fun onLoadFinished(loader: Loader<List<Wallet>>, data: List<Wallet>?) {
-            mWallets = data ?: emptyList()
+        override fun onLoadFinished(loader: Loader<HomeWalletLedgerResult>, data: HomeWalletLedgerResult?) {
+            mWallets = data?.wallets ?: emptyList()
+            mTotalWalletMoney = data?.totalMoney
         }
 
-        override fun onLoaderReset(loader: Loader<List<Wallet>>) {
+        override fun onLoaderReset(loader: Loader<HomeWalletLedgerResult>) {
             mWallets = emptyList()
+            mTotalWalletMoney = null
         }
     }
 
@@ -1055,10 +1061,10 @@ class TransactionMultiPanelViewPagerFragment :
         }
     }
 
-    private class ActiveWalletsLoader(context: Context) : ObservingAsyncLoader<List<Wallet>>(context) {
+    private class WalletLedgerLoader(context: Context) : ObservingAsyncLoader<HomeWalletLedgerResult>(context) {
 
-        override fun loadInBackground(): List<Wallet> {
-            return TransactionComposeData.loadActiveWallets(context.contentResolver)
+        override fun loadInBackground(): HomeWalletLedgerResult {
+            return TransactionComposeData.loadWalletLedger(context.contentResolver)
         }
     }
 

@@ -39,9 +39,11 @@ import com.oriondev.moneywallet.storage.database.TransferContentValuesBuilder
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.MainActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
+import com.oriondev.moneywallet.ui.screen.TransactionComposeData
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.DateUtils
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -156,18 +158,53 @@ class TransactionMultiPanelViewPagerFragmentTest {
         }
     }
 
+    @Test
+    fun loadWalletLedgerExcludesArchivedWalletsFromListAndComputesTotalRespectingCountInTotal() {
+        insertWallet("Archived", 2, startMoney = 50000L, countInTotal = true, archived = true)
+        insertWallet("Side", 3, startMoney = 70000L, countInTotal = false, archived = false)
+
+        val ledger = TransactionComposeData.loadWalletLedger(mResolver)
+        assertEquals(listOf("Cash", "Bank", "Side"), ledger.wallets.map { it.name })
+        // From setUp(): Cash (0) - 1250 bread - 500 transfer = -1750; Bank (0) + 500 transfer = +500;
+        // plus Archived (+50000, countInTotal = true); Side excluded (countInTotal = false) -> 48750L EUR
+        val total = ledger.totalMoney
+        assertNotNull(total)
+        assertEquals(1, total?.numberOfCurrencies)
+        assertEquals(48750L, total?.getMoney("EUR"))
+    }
+
+    @Test
+    fun loadWalletLedgerReturnsNullTotalWhenNoWalletsCountInTotal() {
+        val values = ContentValues().apply {
+            put(Contract.Wallet.COUNT_IN_TOTAL, false)
+        }
+        for (id in longArrayOf(mWalletId, mSecondWalletId)) {
+            mResolver.update(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, id), values, null, null)
+        }
+
+        val ledger = TransactionComposeData.loadWalletLedger(mResolver)
+        assertEquals(listOf("Cash", "Bank"), ledger.wallets.map { it.name })
+        assertNull(ledger.totalMoney)
+    }
+
     private fun idleMainLooper() {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun insertWallet(name: String, index: Int): Long {
+    private fun insertWallet(
+        name: String,
+        index: Int,
+        startMoney: Long = 0L,
+        countInTotal: Boolean = true,
+        archived: Boolean = false
+    ): Long {
         val values = ContentValues().apply {
             put(Contract.Wallet.NAME, name)
             put(Contract.Wallet.ICON, ICON)
             put(Contract.Wallet.CURRENCY, "EUR")
-            put(Contract.Wallet.START_MONEY, 0L)
-            put(Contract.Wallet.COUNT_IN_TOTAL, true)
-            put(Contract.Wallet.ARCHIVED, false)
+            put(Contract.Wallet.START_MONEY, startMoney)
+            put(Contract.Wallet.COUNT_IN_TOTAL, countInTotal)
+            put(Contract.Wallet.ARCHIVED, archived)
             put(Contract.Wallet.INDEX, index)
         }
         val uri = mResolver.insert(DataContentProvider.CONTENT_WALLETS, values)

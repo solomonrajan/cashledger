@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Attachment
+import com.oriondev.moneywallet.model.Money
 import com.oriondev.moneywallet.model.Wallet
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
@@ -168,7 +169,8 @@ data class HomeTransactionsUiState(
     val transactionDetail: TransactionDetailUi?,
     val transferDetail: TransferDetailUi?,
     val isDetailLoading: Boolean,
-    val wallets: List<Wallet>
+    val wallets: List<Wallet>,
+    val totalWalletMoney: Money? = null
 )
 
 private enum class HomeTopBarMode {
@@ -510,6 +512,7 @@ fun HomeTransactionsScreen(
             dialogState = dialogState,
             currentWalletId = uiState.currentWalletId,
             wallets = uiState.wallets,
+            totalWalletMoney = uiState.totalWalletMoney,
             moneyFormatter = moneyFormatter,
             theme = theme,
             onDismiss = onDismissDialog,
@@ -1398,6 +1401,7 @@ private fun HomeDialogs(
     dialogState: HomeDialogState,
     currentWalletId: Long,
     wallets: List<Wallet>,
+    totalWalletMoney: Money?,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
     onDismiss: () -> Unit,
@@ -1415,6 +1419,7 @@ private fun HomeDialogs(
             HomeWalletSelectorSheet(
                 currentWalletId = currentWalletId,
                 wallets = wallets,
+                totalWalletMoney = totalWalletMoney,
                 moneyFormatter = moneyFormatter,
                 theme = theme,
                 onDismiss = onDismiss,
@@ -1459,6 +1464,7 @@ private fun HomeDialogs(
 private fun HomeWalletSelectorSheet(
     currentWalletId: Long,
     wallets: List<Wallet>,
+    totalWalletMoney: Money?,
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
     onDismiss: () -> Unit,
@@ -1467,9 +1473,32 @@ private fun HomeWalletSelectorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+    val selectedCardColor = MaterialTheme.colorScheme.secondaryContainer
     val totalName = stringResource(id = R.string.total_wallet_name)
-    val showTotalEntry = wallets.isNotEmpty()
-    val totalItemCount = wallets.size + if (showTotalEntry) 1 else 0
+    val showTotalEntry = wallets.isNotEmpty() && totalWalletMoney != null && totalWalletMoney.numberOfCurrencies > 0
+
+    val rawIncomeColor = theme.getVisibleColor(
+        PreferenceManager.getCurrentIncomeColor(),
+        PreferenceManager.getDefaultColorIncome()
+    )
+    val rawExpenseColor = theme.getVisibleColor(
+        PreferenceManager.getCurrentExpenseColor(),
+        PreferenceManager.getDefaultColorExpense()
+    )
+    val incomeDefaultColor = remember(rawIncomeColor, cardColor) {
+        ensureReadableColor(Color(rawIncomeColor), cardColor, isIncome = true)
+    }
+    val expenseDefaultColor = remember(rawExpenseColor, cardColor) {
+        ensureReadableColor(Color(rawExpenseColor), cardColor, isIncome = false)
+    }
+    val incomeSelectedColor = remember(rawIncomeColor, selectedCardColor) {
+        ensureReadableColor(Color(rawIncomeColor), selectedCardColor, isIncome = true)
+    }
+    val expenseSelectedColor = remember(rawExpenseColor, selectedCardColor) {
+        ensureReadableColor(Color(rawExpenseColor), selectedCardColor, isIncome = false)
+    }
+    val neutralDefaultColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val neutralSelectedColor = MaterialTheme.colorScheme.onSecondaryContainer
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1501,7 +1530,7 @@ private fun HomeWalletSelectorSheet(
                 }
             }
 
-            if (totalItemCount == 0) {
+            if (wallets.isEmpty()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -1529,18 +1558,26 @@ private fun HomeWalletSelectorSheet(
                         val isSelected = wallet.id == currentWalletId
                         val shape = rememberSegmentedItemShape(
                             index = index,
-                            count = totalItemCount,
+                            count = wallets.size,
                             isSelected = isSelected,
                             animateShape = false
                         )
-                        val rowColor = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            cardColor
+                        val rowColor = if (isSelected) selectedCardColor else cardColor
+                        val netBalance = wallet.startMoney + wallet.totalMoney
+                        val balanceText = remember(wallet.currency, netBalance, moneyFormatter) {
+                            moneyFormatter.getNotTintedString(wallet.currency, netBalance)
                         }
-                        val balanceText = remember(wallet.currency, wallet.startMoney, wallet.totalMoney, moneyFormatter) {
-                            moneyFormatter.getNotTintedString(wallet.currency, wallet.startMoney + wallet.totalMoney)
-                        }
+                        val balanceColor = resolveLedgerAmountColor(
+                            amount = netBalance,
+                            isSelected = isSelected,
+                            incomeDefault = incomeDefaultColor,
+                            expenseDefault = expenseDefaultColor,
+                            neutralDefault = neutralDefaultColor,
+                            incomeSelected = incomeSelectedColor,
+                            expenseSelected = expenseSelectedColor,
+                            neutralSelected = neutralSelectedColor
+                        )
+                        val textWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = shape,
@@ -1562,16 +1599,17 @@ private fun HomeWalletSelectorSheet(
                                     Text(
                                         text = wallet.name.orEmpty(),
                                         style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = textWeight,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = balanceText,
                                         fontFamily = GoogleSansCodeFontFamily,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = textWeight,
+                                        color = balanceColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1588,23 +1626,34 @@ private fun HomeWalletSelectorSheet(
                         }
                     }
 
-                    if (showTotalEntry) {
+                    if (showTotalEntry && totalWalletMoney != null) {
+                        item(key = "wallet_pick_total_divider") {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
+
                         item(key = "wallet_pick_total") {
                             val isSelected = currentWalletId == PreferenceManager.TOTAL_WALLET_ID
-                            val shape = rememberSegmentedItemShape(
-                                index = totalItemCount - 1,
-                                count = totalItemCount,
-                                isSelected = isSelected,
-                                animateShape = false
-                            )
-                            val rowColor = if (isSelected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                cardColor
+                            val rowColor = if (isSelected) selectedCardColor else cardColor
+                            val totalNet = totalWalletMoney.currencyMoneys.values.sum()
+                            val totalBalanceText = remember(totalWalletMoney, moneyFormatter) {
+                                moneyFormatter.getNotTintedString(totalWalletMoney)
                             }
+                            val totalBalanceColor = resolveLedgerAmountColor(
+                                amount = totalNet,
+                                isSelected = isSelected,
+                                incomeDefault = incomeDefaultColor,
+                                expenseDefault = expenseDefaultColor,
+                                neutralDefault = neutralDefaultColor,
+                                incomeSelected = incomeSelectedColor,
+                                expenseSelected = expenseSelectedColor,
+                                neutralSelected = neutralSelectedColor
+                            )
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = shape,
+                                shape = RoundedCornerShape(20.dp),
                                 color = rowColor
                             ) {
                                 Row(
@@ -1629,15 +1678,28 @@ private fun HomeWalletSelectorSheet(
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
-                                    Text(
-                                        text = totalName,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = totalName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = totalBalanceText,
+                                            fontFamily = GoogleSansCodeFontFamily,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = totalBalanceColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     if (isSelected) {
                                         Icon(
                                             painter = painterResource(id = R.drawable.ic_check_black_24dp),
@@ -1653,5 +1715,22 @@ private fun HomeWalletSelectorSheet(
                 }
             }
         }
+    }
+}
+
+private fun resolveLedgerAmountColor(
+    amount: Long,
+    isSelected: Boolean,
+    incomeDefault: Color,
+    expenseDefault: Color,
+    neutralDefault: Color,
+    incomeSelected: Color,
+    expenseSelected: Color,
+    neutralSelected: Color
+): Color {
+    return when {
+        amount > 0L -> if (isSelected) incomeSelected else incomeDefault
+        amount < 0L -> if (isSelected) expenseSelected else expenseDefault
+        else -> if (isSelected) neutralSelected else neutralDefault
     }
 }
