@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -77,7 +78,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -372,7 +373,8 @@ fun HomeTransactionsScreen(
                             containerColor = canvasColor,
                             onSelectTab = { index ->
                                 coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                            }
+                            },
+                            onCalendarClick = onCalendarClick
                         )
                         HomePagerContent(
                             pagerState = pagerState,
@@ -382,7 +384,6 @@ fun HomeTransactionsScreen(
                             highlightActiveRow = true,
                             maxContentWidth = Dp.Unspecified,
                             bottomInsetPadding = bottomInsetPadding,
-                            onCalendarClick = onCalendarClick,
                             onRefreshTransactions = onRefreshTransactions,
                             onRefreshTransfers = onRefreshTransfers,
                             onTogglePeriod = onTogglePeriod,
@@ -484,7 +485,8 @@ fun HomeTransactionsScreen(
                                 containerColor = canvasColor,
                                 onSelectTab = { index ->
                                     coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                                }
+                                },
+                                onCalendarClick = onCalendarClick
                             )
                             HomePagerContent(
                                 pagerState = pagerState,
@@ -494,7 +496,6 @@ fun HomeTransactionsScreen(
                                 highlightActiveRow = false,
                                 maxContentWidth = maxContentWidth,
                                 bottomInsetPadding = bottomInsetPadding,
-                                onCalendarClick = onCalendarClick,
                                 onRefreshTransactions = onRefreshTransactions,
                                 onRefreshTransfers = onRefreshTransfers,
                                 onTogglePeriod = onTogglePeriod,
@@ -740,34 +741,55 @@ private fun MarqueeFadingWalletTitle(
 private fun HomeTabRow(
     selectedTabIndex: Int,
     containerColor: Color,
-    onSelectTab: (Int) -> Unit
+    onSelectTab: (Int) -> Unit,
+    onCalendarClick: () -> Unit
 ) {
-    PrimaryTabRow(
-        selectedTabIndex = selectedTabIndex,
-        containerColor = containerColor
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(containerColor)
     ) {
-        Tab(
-            selected = selectedTabIndex == 0,
-            onClick = { onSelectTab(0) },
-            text = {
-                Text(
-                    text = stringResource(id = R.string.menu_transaction_tab_transactions),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTabIndex,
+                modifier = Modifier.weight(1f),
+                containerColor = containerColor,
+                edgePadding = 16.dp,
+                minTabWidth = 0.dp,
+                divider = {}
+            ) {
+                Tab(
+                    selected = selectedTabIndex == 0,
+                    onClick = { onSelectTab(0) },
+                    text = {
+                        Text(
+                            text = stringResource(id = R.string.menu_transaction_tab_transactions),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+                Tab(
+                    selected = selectedTabIndex == 1,
+                    onClick = { onSelectTab(1) },
+                    text = {
+                        Text(
+                            text = stringResource(id = R.string.menu_transaction_tab_transfers),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 )
             }
-        )
-        Tab(
-            selected = selectedTabIndex == 1,
-            onClick = { onSelectTab(1) },
-            text = {
-                Text(
-                    text = stringResource(id = R.string.menu_transaction_tab_transfers),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        )
+            Spacer(modifier = Modifier.width(8.dp))
+            CompactCalendarChip(onClick = onCalendarClick)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -781,7 +803,6 @@ private fun HomePagerContent(
     highlightActiveRow: Boolean,
     maxContentWidth: Dp,
     bottomInsetPadding: Dp,
-    onCalendarClick: () -> Unit,
     onRefreshTransactions: () -> Unit,
     onRefreshTransfers: () -> Unit,
     onTogglePeriod: (String) -> Unit,
@@ -824,8 +845,7 @@ private fun HomePagerContent(
                 onTransactionLongClick = onTransactionLongClick,
                 bottomContentPadding = 96.dp + bottomInsetPadding,
                 emptyBottomPadding = bottomInsetPadding,
-                onHeaderReportClick = onPeriodReportClick,
-                onCalendarClick = onCalendarClick
+                onHeaderReportClick = onPeriodReportClick
             )
         } else {
             val activeTransferId = (uiState.detailTarget as? HomeDetailTarget.Transfer)?.id ?: 0L
@@ -842,8 +862,7 @@ private fun HomePagerContent(
                 onRefresh = onRefreshTransfers,
                 onTransferClick = onTransferClick,
                 bottomContentPadding = 96.dp + bottomInsetPadding,
-                emptyBottomPadding = bottomInsetPadding,
-                onCalendarClick = onCalendarClick
+                emptyBottomPadding = bottomInsetPadding
             )
         }
     }
@@ -934,8 +953,7 @@ private fun TransferListPane(
     onRefresh: () -> Unit,
     onTransferClick: (TransferRowItem) -> Unit,
     bottomContentPadding: Dp = 96.dp,
-    emptyBottomPadding: Dp = 0.dp,
-    onCalendarClick: (() -> Unit)? = null
+    emptyBottomPadding: Dp = 0.dp
 ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -986,9 +1004,6 @@ private fun TransferListPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        if (onCalendarClick != null) {
-                            CompactCalendarChip(onClick = onCalendarClick)
-                        }
                     }
                 }
             }
@@ -1014,15 +1029,14 @@ private fun TransferListPane(
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        groups.forEachIndexed { groupIndex, group ->
+                        groups.forEach { group ->
                             item(
                                 key = "transfer_header_${group.key}",
                                 contentType = "transfer_header"
                             ) {
                                 TransferPeriodHeaderCard(
                                     startDate = group.startDate,
-                                    endDate = group.endDate,
-                                    onCalendarClick = if (groupIndex == 0) onCalendarClick else null
+                                    endDate = group.endDate
                                 )
                             }
                             val groupSize = group.transfers.size
@@ -1060,35 +1074,23 @@ private fun TransferListPane(
 @Composable
 private fun TransferPeriodHeaderCard(
     startDate: Date,
-    endDate: Date,
-    onCalendarClick: (() -> Unit)? = null
+    endDate: Date
 ) {
     val context = LocalContext.current
     val dateRangeText = remember(startDate, endDate) {
         DateFormatter.getDateRange(context, startDate, endDate)
     }
-    Row(
+    Text(
+        text = dateRangeText,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = dateRangeText,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-        )
-        if (onCalendarClick != null) {
-            CompactCalendarChip(onClick = onCalendarClick)
-        }
-    }
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

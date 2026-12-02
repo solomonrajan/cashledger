@@ -743,8 +743,7 @@ internal fun TransactionListPane(
     onTransactionLongClick: (TransactionRowItem) -> Unit,
     bottomContentPadding: Dp = 24.dp,
     emptyBottomPadding: Dp = 0.dp,
-    onHeaderReportClick: ((Date, Date) -> Unit)? = null,
-    onCalendarClick: (() -> Unit)? = null
+    onHeaderReportClick: ((Date, Date) -> Unit)? = null
 ) {
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -795,9 +794,6 @@ internal fun TransactionListPane(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        if (onCalendarClick != null) {
-                            CompactCalendarChip(onClick = onCalendarClick)
-                        }
                     }
                 }
             }
@@ -851,7 +847,7 @@ internal fun TransactionListPane(
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        uiState.groups.forEachIndexed { groupIndex, group ->
+                        uiState.groups.forEach { group ->
                             val isCollapsed = uiState.collapsedPeriods.contains(group.header.key)
                             item(
                                 key = "header_${group.header.key}",
@@ -867,8 +863,7 @@ internal fun TransactionListPane(
                                         { onHeaderReportClick(group.header.startDate, group.header.endDate) }
                                     } else {
                                         null
-                                    },
-                                    onCalendarClick = if (groupIndex == 0) onCalendarClick else null
+                                    }
                                 )
                             }
                             if (!isCollapsed) {
@@ -992,8 +987,8 @@ internal fun CompactCalendarChip(
         FilterChip(
             selected = false,
             onClick = onClick,
-            modifier = modifier.height(30.dp),
-            shape = CircleShape,
+            modifier = modifier.height(32.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1117,8 +1112,7 @@ internal fun PeriodHeaderCard(
     moneyFormatter: MoneyFormatter,
     theme: ITheme,
     onToggleCollapse: () -> Unit,
-    onHeaderClick: (() -> Unit)? = null,
-    onCalendarClick: (() -> Unit)? = null
+    onHeaderClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val motionScheme = MaterialTheme.motionScheme
@@ -1162,88 +1156,40 @@ internal fun PeriodHeaderCard(
         shape = RoundedCornerShape(12.dp),
         color = Color.Transparent
     ) {
-        if (onCalendarClick != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PeriodDateRangeSelector(
-                        dateRangeText = dateRangeText,
-                        chevronRotation = chevronRotation,
-                        onToggleCollapse = onToggleCollapse,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(end = 8.dp)
-                    )
-                    CompactCalendarChip(onClick = onCalendarClick)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = netText,
-                        fontFamily = GoogleSansCodeFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 2.dp, end = 12.dp)
-                    )
-                    PeriodIncomeExpenseColumn(
-                        incomeText = incomeText,
-                        expenseText = expenseText
-                    )
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    PeriodDateRangeSelector(
-                        dateRangeText = dateRangeText,
-                        chevronRotation = chevronRotation,
-                        onToggleCollapse = onToggleCollapse
-                    )
-                    Text(
-                        text = netText,
-                        fontFamily = GoogleSansCodeFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    )
-                }
-                PeriodIncomeExpenseColumn(
-                    incomeText = incomeText,
-                    expenseText = expenseText
+                PeriodDateRangeSelector(
+                    dateRangeText = dateRangeText,
+                    chevronRotation = chevronRotation,
+                    onToggleCollapse = onToggleCollapse
+                )
+                Text(
+                    text = netText,
+                    fontFamily = GoogleSansCodeFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp)
                 )
             }
+            PeriodIncomeExpenseColumn(
+                incomeText = incomeText,
+                expenseText = expenseText
+            )
         }
     }
 }
