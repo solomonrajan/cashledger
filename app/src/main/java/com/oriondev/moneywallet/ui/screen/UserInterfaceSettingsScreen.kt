@@ -413,12 +413,14 @@ private fun AppThemeModeCard(
                         selected = selectedMode == mode,
                         onClick = { onModeSelected(mode) },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.testTag("theme_mode_${mode.storageKey}"),
                         label = {
                             Text(
                                 text = stringResource(id = mode.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -493,7 +495,7 @@ private fun ColorPalettePickerCard(
     val activeSummary = if (dynamicColorActive) {
         stringResource(id = R.string.setting_summary_ui_color_palette_dynamic)
     } else {
-        "${stringResource(id = selectedPalette.titleRes)} · ${stringResource(id = selectedPalette.descriptionRes)}"
+        stringResource(id = selectedPalette.titleRes)
     }
 
     Surface(
@@ -580,11 +582,6 @@ private fun PaletteSwatchOption(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
 
     Column(
         modifier = modifier
@@ -667,28 +664,16 @@ private fun PaletteSwatchOption(
             }
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = stringResource(id = palette.titleRes),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                color = titleColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = stringResource(id = palette.descriptionRes),
-                style = MaterialTheme.typography.labelSmall,
-                color = subtitleColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = stringResource(id = palette.titleRes),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+            color = titleColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

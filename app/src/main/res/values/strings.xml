@@ -194,10 +194,10 @@
     <string name="hint_symbol">"Symbol"</string>
     <string name="hint_decimals">"Number Of Decimals"</string>
 
-    <string name="hint_show_currency_symbol">"Show Currency Symbol"</string>
-    <string name="hint_group_digits">"Group Digits"</string>
-    <string name="hint_round_decimals">"Round Decimals"</string>
-    <string name="hint_show_always_plus_minus">"Always Show +/- Symbols"</string>
+    <string name="hint_show_currency_symbol">"Show currency symbol"</string>
+    <string name="hint_group_digits">"Group digits"</string>
+    <string name="hint_round_decimals">"Round decimals"</string>
+    <string name="hint_show_always_plus_minus">"Always show +/- symbols"</string>
     <string name="hint_auto_backup_enabled">"Service Enabled"</string>
     <string name="hint_auto_backup_wifi_only">"Only On Wifi Network"</string>
     <string name="hint_auto_backup_only_if_data_changed">"Only If Data Is Changed"</string>
@@ -569,39 +569,36 @@
     <string name="service_backup_storage_access_framework" translatable="false">"Local folder"</string>
     <string name="service_backup_webdav" translatable="false">"WebDAV"</string>
 
-    <string name="setting_title_user_interface">"User Interface"</string>
+    <string name="setting_title_user_interface">"User interface"</string>
     <string name="setting_title_utility">"Utilities"</string>
     <string name="setting_title_database">"Database"</string>
     <string name="setting_title_about">"About"</string>
 
     <string name="setting_category_ui_appearance">"Appearance"</string>
     <string name="setting_category_ui_theme">"Theme"</string>
-    <string name="setting_title_ui_income_color">"Income Color"</string>
-    <string name="setting_title_ui_expense_color">"Expense Color"</string>
-    <string name="setting_title_ui_custom_digits">"Display Style Of Digits"</string>
-    <string name="setting_summary_ui_custom_digits">"Personalize The Display Style Of Digits"</string>
-    <string name="setting_title_ui_date_format">"Date Format"</string>
-    <string name="setting_title_ui_time_format">"Time Format"</string>
-    <string name="setting_summary_ui_time_format">"%1$s, Set In Your Device Settings"</string>
-    <string name="setting_title_ui_first_day_week">"First Day Of Week"</string>
-    <string name="setting_title_ui_first_day_month">"First Day Of Month"</string>
+    <string name="setting_title_ui_income_color">"Income color"</string>
+    <string name="setting_title_ui_expense_color">"Expense color"</string>
+    <string name="setting_title_ui_custom_digits">"Display style of digits"</string>
+    <string name="setting_summary_ui_custom_digits">"Personalize how numbers appear"</string>
+    <string name="setting_title_ui_date_format">"Date format"</string>
+    <string name="setting_title_ui_time_format">"Time format"</string>
+    <string name="setting_summary_ui_time_format">"%1$s, set in your device settings"</string>
+    <string name="setting_title_ui_first_day_week">"First day of week"</string>
+    <string name="setting_title_ui_first_day_month">"First day of month"</string>
     <string name="setting_title_ui_group_type">"Grouping"</string>
-    <string name="setting_title_ui_theme_color_primary">"Color Primary"</string>
-    <string name="setting_title_ui_theme_color_accent">"Color Accent"</string>
+    <string name="setting_title_ui_theme_color_primary">"Color primary"</string>
+    <string name="setting_title_ui_theme_color_accent">"Color accent"</string>
     <string name="setting_title_ui_theme_type">"Type"</string>
-    <string name="setting_title_ui_app_theme">"App Theme"</string>
+    <string name="setting_title_ui_app_theme">"App theme"</string>
     <string name="setting_summary_ui_app_theme">"Light, dark, or match your system"</string>
-    <string name="setting_title_ui_dynamic_color">"Dynamic Color (Material You)"</string>
+    <string name="setting_title_ui_dynamic_color">"Dynamic color (Material You)"</string>
     <string name="setting_summary_ui_dynamic_color">"Use colors adapted from your wallpaper"</string>
-    <string name="setting_title_ui_color_palette">"Color Palette"</string>
-    <string name="setting_summary_ui_color_palette_dynamic">"Turn off Dynamic Color to choose a preset palette"</string>
-    <string name="palette_cool_blue_slate_title">"Cool Blue / Slate"</string>
-    <string name="palette_cool_blue_slate_subtitle">"Trust &amp; Clarity"</string>
-    <string name="palette_warm_amber_sand_title">"Warm Amber / Sand"</string>
-    <string name="palette_warm_amber_sand_subtitle">"Approachable &amp; Modern"</string>
-    <string name="palette_forest_sage_green_title">"Forest / Sage Green"</string>
-    <string name="palette_forest_sage_green_subtitle">"Wealth &amp; Growth"</string>
-    <string name="setting_title_ui_semantic_colors">"Ledger Semantic Colors"</string>
+    <string name="setting_title_ui_color_palette">"Color palette"</string>
+    <string name="setting_summary_ui_color_palette_dynamic">"Turn off dynamic color to choose a preset palette"</string>
+    <string name="palette_cool_blue_slate_title">"Cool Blue"</string>
+    <string name="palette_warm_amber_sand_title">"Warm Amber"</string>
+    <string name="palette_forest_sage_green_title">"Forest Green"</string>
+    <string name="setting_title_ui_semantic_colors">"Ledger semantic colors"</string>
     <string name="setting_summary_ui_semantic_colors">"High-contrast green and red stay independent of theme"</string>
     <string name="setting_label_ui_income_sample">"Income"</string>
     <string name="setting_label_ui_expense_sample">"Expense"</string>
@@ -623,10 +620,10 @@
     <string name="setting_summary_currency_management">"Add Custom Currencies"</string>
     <string name="setting_title_category_rules">"Automatic Categories"</string>
     <string name="setting_summary_category_rules">"Set A Category From The Description"</string>
-    <string name="setting_subtitle_user_interface">"Personalize It As You Want"</string>
-    <string name="setting_subtitle_utility">"Setup The Available Tools"</string>
-    <string name="setting_subtitle_database">"Manage Your Data"</string>
-    <string name="setting_subtitle_about">"Credits And Licences"</string>
+    <string name="setting_subtitle_user_interface">"Personalize theme and display options"</string>
+    <string name="setting_subtitle_utility">"Set up available tools"</string>
+    <string name="setting_subtitle_database">"Manage your data"</string>
+    <string name="setting_subtitle_about">"Credits and licenses"</string>
     <string name="setting_item_daily_reminder_none">"Disabled"</string>
     <string name="setting_item_security_none">"Disabled"</string>
     <string name="setting_item_security_pin">"Pin Code"</string>
@@ -639,7 +636,8 @@
     <string name="setting_item_ui_theme_type_light">"Light"</string>
     <string name="setting_item_ui_theme_type_dark">"Dark"</string>
     <string name="setting_item_ui_theme_type_deep_dark">"Amoled"</string>
-    <string name="setting_item_ui_theme_type_system_default">"System Default"</string>
+    <string name="setting_item_ui_theme_type_system">"System"</string>
+    <string name="setting_item_ui_theme_type_system_default">"System default"</string>
 
     <string name="setting_category_database_backup">"Backup"</string>
     <string name="setting_title_database_backup_services">"Backup Services"</string>

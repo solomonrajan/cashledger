@@ -369,7 +369,9 @@ class MainActivity : BaseActivity(),
         if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
             return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
         }
-        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
+        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment ||
+            mCurrentFragment is SettingMultiPanelFragment
+        ) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindStatusBar(theme)
@@ -379,7 +381,9 @@ class MainActivity : BaseActivity(),
         if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
             return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
         }
-        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment) {
+        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment ||
+            mCurrentFragment is SettingMultiPanelFragment
+        ) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindNavigationBar(theme)

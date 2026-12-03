@@ -29,6 +29,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.SchemeTonalSpot
+import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.ui.activity.MainActivity
+import com.oriondev.moneywallet.ui.fragment.multipanel.SettingMultiPanelFragment
 import com.oriondev.moneywallet.ui.fragment.secondary.UserInterfaceSettingFragment
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import kotlinx.coroutines.runBlocking
@@ -288,5 +291,40 @@ class CashLedgerThemingSystemTest {
         } finally {
             controller.close()
         }
+    }
+
+    @Test
+    fun settingMultiPanelFragmentUsesSurfaceTopAppBarAndMatchesCanvasSystemBars() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            activity.onDrawerSectionSelected(MainActivity.ID_SECTION_SETTING)
+            activity.supportFragmentManager.executePendingTransactions()
+
+            val settingsFragment = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+            assertTrue(settingsFragment is SettingMultiPanelFragment)
+            assertTrue(
+                "SettingMultiPanelFragment must render a ComposeView root with surface-matched M3 TopAppBar",
+                settingsFragment?.view is ComposeView
+            )
+
+            val theme = ThemeEngine.getTheme()
+            val expectedCanvas = segmentedListCanvasColor(buildM3ColorScheme(activity, theme), theme.isDark).toArgb()
+            assertEquals(expectedCanvas, activity.resolveColorBehindStatusBar(theme))
+            assertEquals(expectedCanvas, activity.resolveColorBehindNavigationBar(theme))
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun conciseThemeModeAndPaletteLabelsResolveCleanly() {
+        assertEquals("System", mContext.getString(AppThemeMode.SYSTEM_DEFAULT.labelRes))
+        assertEquals("Light", mContext.getString(AppThemeMode.LIGHT.labelRes))
+        assertEquals("Dark", mContext.getString(AppThemeMode.DARK.labelRes))
+
+        assertEquals("Cool Blue", mContext.getString(ThemePalette.COOL_BLUE_SLATE.titleRes))
+        assertEquals("Warm Amber", mContext.getString(ThemePalette.WARM_AMBER_SAND.titleRes))
+        assertEquals("Forest Green", mContext.getString(ThemePalette.FOREST_SAGE_GREEN.titleRes))
     }
 }

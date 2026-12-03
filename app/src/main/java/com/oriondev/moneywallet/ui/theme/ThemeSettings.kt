@@ -52,7 +52,7 @@ enum class AppThemeMode(
 ) {
     SYSTEM_DEFAULT(
         storageKey = "system_default",
-        labelRes = R.string.setting_item_ui_theme_type_system_default
+        labelRes = R.string.setting_item_ui_theme_type_system
     ),
     LIGHT(
         storageKey = "light",
@@ -93,26 +93,22 @@ enum class AppThemeMode(
 enum class ThemePalette(
     val storageKey: String,
     val seedColorArgb: Int,
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int
+    @StringRes val titleRes: Int
 ) {
     COOL_BLUE_SLATE(
         storageKey = "cool_blue_slate",
         seedColorArgb = 0xFF336799.toInt(),
-        titleRes = R.string.palette_cool_blue_slate_title,
-        descriptionRes = R.string.palette_cool_blue_slate_subtitle
+        titleRes = R.string.palette_cool_blue_slate_title
     ),
     WARM_AMBER_SAND(
         storageKey = "warm_amber_sand",
         seedColorArgb = AMBER_SEED_COLOR_ARGB,
-        titleRes = R.string.palette_warm_amber_sand_title,
-        descriptionRes = R.string.palette_warm_amber_sand_subtitle
+        titleRes = R.string.palette_warm_amber_sand_title
     ),
     FOREST_SAGE_GREEN(
         storageKey = "forest_sage_green",
         seedColorArgb = 0xFF2E6B4F.toInt(),
-        titleRes = R.string.palette_forest_sage_green_title,
-        descriptionRes = R.string.palette_forest_sage_green_subtitle
+        titleRes = R.string.palette_forest_sage_green_title
     );
 
     companion object {
