@@ -139,6 +139,7 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.adapter.recycler.TransactionCursorAdapter
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
+import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
@@ -799,32 +800,45 @@ internal fun TransactionListPane(
             }
             else -> {
                 val colorScheme = MaterialTheme.colorScheme
+                val semanticColors = LocalCashLedgerColors.current
                 val isDark = theme.isDark
                 val showPlusMinus = remember(moneyFormatter) { moneyFormatter.isShowSymbolEnabled }
-                val palette = remember(colorScheme, isDark) {
+                val palette = remember(colorScheme, semanticColors, isDark) {
                     val canvasColor = segmentedListCanvasColor(colorScheme, isDark)
                     val defaultItemColor = segmentedListItemColor(colorScheme, isDark)
                     val selectedItemColor = colorScheme.secondaryContainer
                     val activeItemColor = colorScheme.surfaceContainerHigh
-                    val rawIncome = theme.getVisibleColor(
-                        PreferenceManager.getCurrentIncomeColor(),
-                        PreferenceManager.getDefaultColorIncome()
-                    )
-                    val rawExpense = theme.getVisibleColor(
-                        PreferenceManager.getCurrentExpenseColor(),
-                        PreferenceManager.getDefaultColorExpense()
-                    )
+                    val rawIncome = if (PreferenceManager.hasCustomIncomeColor()) {
+                        Color(
+                            theme.getVisibleColor(
+                                PreferenceManager.getCurrentIncomeColor(),
+                                semanticColors.incomeColor.toArgb()
+                            )
+                        )
+                    } else {
+                        semanticColors.incomeColor
+                    }
+                    val rawExpense = if (PreferenceManager.hasCustomExpenseColor()) {
+                        Color(
+                            theme.getVisibleColor(
+                                PreferenceManager.getCurrentExpenseColor(),
+                                semanticColors.expenseColor.toArgb()
+                            )
+                        )
+                    } else {
+                        semanticColors.expenseColor
+                    }
                     TransactionRowPalette(
                         canvasColor = canvasColor,
                         defaultItemColor = defaultItemColor,
                         selectedItemColor = selectedItemColor,
                         activeItemColor = activeItemColor,
-                        incomeDefault = ensureReadableColor(Color(rawIncome), defaultItemColor, isIncome = true),
-                        expenseDefault = ensureReadableColor(Color(rawExpense), defaultItemColor, isIncome = false),
-                        incomeSelected = ensureReadableColor(Color(rawIncome), selectedItemColor, isIncome = true),
-                        expenseSelected = ensureReadableColor(Color(rawExpense), selectedItemColor, isIncome = false),
-                        incomeActive = ensureReadableColor(Color(rawIncome), activeItemColor, isIncome = true),
-                        expenseActive = ensureReadableColor(Color(rawExpense), activeItemColor, isIncome = false)
+                        incomeDefault = ensureReadableColor(rawIncome, defaultItemColor, isIncome = true),
+                        expenseDefault = ensureReadableColor(rawExpense, defaultItemColor, isIncome = false),
+                        incomeSelected = ensureReadableColor(rawIncome, selectedItemColor, isIncome = true),
+                        expenseSelected = ensureReadableColor(rawExpense, selectedItemColor, isIncome = false),
+                        incomeActive = ensureReadableColor(rawIncome, activeItemColor, isIncome = true),
+                        expenseActive = ensureReadableColor(rawExpense, activeItemColor, isIncome = false)
                     )
                 }
                 val selectionActive = uiState.selectedIds.isNotEmpty()
@@ -1127,21 +1141,22 @@ internal fun PeriodHeaderCard(
     val netText = remember(header.netMoney, moneyFormatter) {
         moneyFormatter.getNotTintedString(header.netMoney)
     }
+    val semanticColors = LocalCashLedgerColors.current
     val headerBackgroundColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
-    val incomeText = remember(header.incomeMoney, header.netMoney, moneyFormatter, theme, headerBackgroundColor) {
+    val incomeText = remember(header.incomeMoney, header.netMoney, moneyFormatter, theme, semanticColors, headerBackgroundColor) {
         val income = TransactionCursorAdapter.orZero(header.incomeMoney, header.netMoney)
         moneyToAnnotatedString(
             spanned = moneyFormatter.getTintedString(income, MoneyFormatter.TintMode.INCOME),
-            fallbackColor = Color(theme.textColorPrimary),
+            fallbackColor = semanticColors.incomeColor,
             surfaceColor = headerBackgroundColor,
             isIncome = true
         )
     }
-    val expenseText = remember(header.expenseMoney, header.netMoney, moneyFormatter, theme, headerBackgroundColor) {
+    val expenseText = remember(header.expenseMoney, header.netMoney, moneyFormatter, theme, semanticColors, headerBackgroundColor) {
         val expense = TransactionCursorAdapter.orZero(header.expenseMoney, header.netMoney)
         moneyToAnnotatedString(
             spanned = moneyFormatter.getTintedString(expense, MoneyFormatter.TintMode.EXPENSE),
-            fallbackColor = Color(theme.textColorPrimary),
+            fallbackColor = semanticColors.expenseColor,
             surfaceColor = headerBackgroundColor,
             isIncome = false
         )
@@ -1528,6 +1543,7 @@ internal fun TransactionDetailContent(
     val context = LocalContext.current
     val isIncome = detail.direction == Contract.Direction.INCOME
     val heroContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val semanticColors = LocalCashLedgerColors.current
     val amountString = remember(detail.currency, detail.money, moneyFormatter) {
         moneyFormatter.getNotTintedString(
             detail.currency,
@@ -1535,19 +1551,16 @@ internal fun TransactionDetailContent(
             MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN
         )
     }
-    val amountColor = remember(detail.direction, theme, heroContainerColor) {
-        val rawColor = if (isIncome) {
-            theme.getVisibleColor(
-                PreferenceManager.getCurrentIncomeColor(),
-                PreferenceManager.getDefaultColorIncome()
-            )
+    val amountColor = remember(detail.direction, theme, semanticColors, heroContainerColor) {
+        val semantic = if (isIncome) semanticColors.incomeColor else semanticColors.expenseColor
+        val rawColor = if (isIncome && PreferenceManager.hasCustomIncomeColor()) {
+            Color(theme.getVisibleColor(PreferenceManager.getCurrentIncomeColor(), semantic.toArgb()))
+        } else if (!isIncome && PreferenceManager.hasCustomExpenseColor()) {
+            Color(theme.getVisibleColor(PreferenceManager.getCurrentExpenseColor(), semantic.toArgb()))
         } else {
-            theme.getVisibleColor(
-                PreferenceManager.getCurrentExpenseColor(),
-                PreferenceManager.getDefaultColorExpense()
-            )
+            semantic
         }
-        ensureReadableColor(Color(rawColor), heroContainerColor, isIncome)
+        ensureReadableColor(rawColor, heroContainerColor, isIncome)
     }
     val splitText = remember(detail, moneyFormatter) {
         buildSplitSummaryText(context, detail, moneyFormatter)
@@ -2123,22 +2136,22 @@ private fun moneyToAnnotatedString(
 
 internal fun ensureReadableColor(color: Color, background: Color, isIncome: Boolean): Color {
     val contrast = ColorUtils.calculateContrast(color.toArgb(), background.toArgb())
-    if (contrast >= 3.0) {
+    if (contrast >= 7.0) {
         return color
     }
-    val fallback = if (isIncome) {
-        Color(PreferenceManager.getDefaultColorIncome())
-    } else {
-        Color(PreferenceManager.getDefaultColorExpense())
-    }
-    if (ColorUtils.calculateContrast(fallback.toArgb(), background.toArgb()) >= 3.0) {
-        return fallback
-    }
     val isDarkBg = ColorUtils.calculateLuminance(background.toArgb()) < 0.5
+    val modeDefault = Color(PreferenceManager.getDefaultColorIncome(isDarkBg))
+        .let { if (isIncome) it else Color(PreferenceManager.getDefaultColorExpense(isDarkBg)) }
+    if (ColorUtils.calculateContrast(modeDefault.toArgb(), background.toArgb()) >= 7.0) {
+        return modeDefault
+    }
+    if (contrast >= 4.5) {
+        return color
+    }
     return if (isDarkBg) {
-        if (isIncome) Color(0xFF81C784) else Color(0xFFE57373)
+        if (isIncome) Color(0xFFA5E6B7) else Color(0xFFFFB4AB)
     } else {
-        if (isIncome) Color(0xFF1B5E20) else Color(0xFFB71C1C)
+        if (isIncome) Color(0xFF0A4721) else Color(0xFF6E0E0E)
     }
 }
 

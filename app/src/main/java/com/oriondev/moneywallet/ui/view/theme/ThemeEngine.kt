@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.UiThread
@@ -31,8 +32,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.oriondev.moneywallet.ui.theme.AMBER_SEED_COLOR_ARGB
+import com.oriondev.moneywallet.ui.theme.AppThemeMode
 import com.oriondev.moneywallet.ui.theme.HIGH_CONTRAST_LEVEL
+import com.oriondev.moneywallet.ui.theme.ThemePalette
+import com.oriondev.moneywallet.ui.theme.ThemePreferencesStore
+import com.oriondev.moneywallet.ui.theme.ThemeSettingsState
 import com.oriondev.moneywallet.ui.theme.buildTonalSpotM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.resolveDynamicSeedColor
 
 /**
  * This class is responsible to dynamically theme the user interface at runtime.
@@ -68,6 +74,13 @@ class ThemeEngine private constructor(context: Context) : ITheme {
             return if (preview != null) noAlpha(preview) else getStoredColorAccent()
         }
 
+    val isDynamicColorEnabled: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            mPreferences.getBoolean(DYNAMIC_COLOR, false)
+
+    val palette: ThemePalette
+        get() = ThemePalette.fromStorageKey(mPreferences.getString(COLOR_PALETTE, null))
+
     private fun getStoredColorPrimary(): Int {
         if (mPreferences.contains(COLOR_PRIMARY)) {
             return noAlpha(mPreferences.getInt(COLOR_PRIMARY, DEFAULT_COLOR_PRIMARY))
@@ -84,15 +97,21 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         return noAlpha(getTonalSpotColorScheme().primary.toArgb())
     }
 
-    internal fun resolveSeedColor(): Int {
+    internal fun resolveSeedColor(
+        context: Context = mContext,
+        isDarkOverride: Boolean = isDark
+    ): Int {
         val preview = sPreviewColorPrimary
         if (preview != null) {
             return noAlpha(preview)
         }
+        if (isDynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return noAlpha(resolveDynamicSeedColor(context, isDarkOverride))
+        }
         if (mPreferences.contains(COLOR_PRIMARY)) {
             return noAlpha(mPreferences.getInt(COLOR_PRIMARY, DEFAULT_COLOR_PRIMARY))
         }
-        return DEFAULT_COLOR_PRIMARY
+        return palette.seedColorArgb
     }
 
     private fun noAlpha(color: Int): Int {
@@ -169,8 +188,12 @@ class ThemeEngine private constructor(context: Context) : ITheme {
     private var mCachedSeed: Int? = null
     private var mCachedIsDark: Boolean? = null
     private var mCachedIsDeepDark: Boolean? = null
+    private var mCachedDynamicColor: Boolean? = null
+    private var mCachedPalette: ThemePalette? = null
 
     private fun getTonalSpotColorScheme(): ColorScheme {
+        val dynamicEnabled = isDynamicColorEnabled
+        val activePalette = palette
         val seed = resolveSeedColor()
         val dark = isDark
         val deepDark = mode == Mode.DEEP_DARK
@@ -178,7 +201,9 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         if (cached != null &&
             mCachedSeed == seed &&
             mCachedIsDark == dark &&
-            mCachedIsDeepDark == deepDark
+            mCachedIsDeepDark == deepDark &&
+            mCachedDynamicColor == dynamicEnabled &&
+            mCachedPalette == activePalette
         ) {
             return cached
         }
@@ -192,6 +217,8 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         mCachedSeed = seed
         mCachedIsDark = dark
         mCachedIsDeepDark = deepDark
+        mCachedDynamicColor = dynamicEnabled
+        mCachedPalette = activePalette
         return scheme
     }
 
@@ -267,6 +294,8 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         private const val COLOR_PRIMARY_DARK = "color_primary_dark"
         private const val COLOR_ACCENT = "color_accent"
         private const val MODE = "mode"
+        private const val DYNAMIC_COLOR = "dynamic_color"
+        private const val COLOR_PALETTE = "color_palette"
 
         private const val DEFAULT_COLOR_PRIMARY = AMBER_SEED_COLOR_ARGB
         private val DEFAULT_COLOR_PRIMARY_DARK = Color.parseColor("#FFA000")
@@ -324,7 +353,16 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         @JvmStatic
         fun initialize(context: Context) {
             if (sInstance == null) {
-                sInstance = ThemeEngine(context)
+                val instance = ThemeEngine(context)
+                sInstance = instance
+                ThemePreferencesStore.initialize(
+                    context = context,
+                    initial = ThemeSettingsState(
+                        mode = AppThemeMode.fromThemeEngineMode(instance.mode),
+                        useDynamicColor = instance.isDynamicColorEnabled,
+                        palette = instance.palette
+                    )
+                )
             }
         }
 
@@ -428,11 +466,41 @@ class ThemeEngine private constructor(context: Context) : ITheme {
                 if (mode != instance.mode) {
                     instance.mCachedColorScheme = null
                     instance.mPreferences.edit().putInt(MODE, mode.index).apply()
+                    ThemePreferencesStore.syncModeFromThemeEngine(mode)
                     notifyObservers()
                 }
             } else {
                 throw RuntimeException("ThemeEngine not initialized!")
             }
+        }
+
+        @UiThread
+        internal fun applyPersistedSettings(
+            mode: AppThemeMode,
+            dynamicColorEnabled: Boolean,
+            palette: ThemePalette
+        ) {
+            val instance = sInstance ?: return
+            val targetMode = mode.toThemeEngineMode()
+            val effectiveDynamic = dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val changed = targetMode != instance.mode ||
+                effectiveDynamic != instance.isDynamicColorEnabled ||
+                palette != instance.palette ||
+                instance.mPreferences.contains(COLOR_PRIMARY) ||
+                instance.mPreferences.contains(COLOR_ACCENT)
+            if (!changed) {
+                return
+            }
+            instance.mCachedColorScheme = null
+            instance.mPreferences.edit()
+                .putInt(MODE, targetMode.index)
+                .putBoolean(DYNAMIC_COLOR, effectiveDynamic)
+                .putString(COLOR_PALETTE, palette.storageKey)
+                .remove(COLOR_PRIMARY)
+                .remove(COLOR_PRIMARY_DARK)
+                .remove(COLOR_ACCENT)
+                .apply()
+            notifyObservers()
         }
 
         @UiThread

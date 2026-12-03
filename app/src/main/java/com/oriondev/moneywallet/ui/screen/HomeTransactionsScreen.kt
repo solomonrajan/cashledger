@@ -108,6 +108,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -130,6 +131,7 @@ import com.oriondev.moneywallet.model.Wallet
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
+import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
@@ -1480,25 +1482,38 @@ private fun HomeWalletSelectorSheet(
     val totalName = stringResource(id = R.string.total_wallet_name)
     val showTotalEntry = wallets.isNotEmpty() && totalWalletMoney != null && totalWalletMoney.numberOfCurrencies > 0
 
-    val rawIncomeColor = theme.getVisibleColor(
-        PreferenceManager.getCurrentIncomeColor(),
-        PreferenceManager.getDefaultColorIncome()
-    )
-    val rawExpenseColor = theme.getVisibleColor(
-        PreferenceManager.getCurrentExpenseColor(),
-        PreferenceManager.getDefaultColorExpense()
-    )
+    val semanticColors = LocalCashLedgerColors.current
+    val rawIncomeColor = if (PreferenceManager.hasCustomIncomeColor()) {
+        Color(
+            theme.getVisibleColor(
+                PreferenceManager.getCurrentIncomeColor(),
+                semanticColors.incomeColor.toArgb()
+            )
+        )
+    } else {
+        semanticColors.incomeColor
+    }
+    val rawExpenseColor = if (PreferenceManager.hasCustomExpenseColor()) {
+        Color(
+            theme.getVisibleColor(
+                PreferenceManager.getCurrentExpenseColor(),
+                semanticColors.expenseColor.toArgb()
+            )
+        )
+    } else {
+        semanticColors.expenseColor
+    }
     val incomeDefaultColor = remember(rawIncomeColor, cardColor) {
-        ensureReadableColor(Color(rawIncomeColor), cardColor, isIncome = true)
+        ensureReadableColor(rawIncomeColor, cardColor, isIncome = true)
     }
     val expenseDefaultColor = remember(rawExpenseColor, cardColor) {
-        ensureReadableColor(Color(rawExpenseColor), cardColor, isIncome = false)
+        ensureReadableColor(rawExpenseColor, cardColor, isIncome = false)
     }
     val incomeSelectedColor = remember(rawIncomeColor, selectedCardColor) {
-        ensureReadableColor(Color(rawIncomeColor), selectedCardColor, isIncome = true)
+        ensureReadableColor(rawIncomeColor, selectedCardColor, isIncome = true)
     }
     val expenseSelectedColor = remember(rawExpenseColor, selectedCardColor) {
-        ensureReadableColor(Color(rawExpenseColor), selectedCardColor, isIncome = false)
+        ensureReadableColor(rawExpenseColor, selectedCardColor, isIncome = false)
     }
     val neutralDefaultColor = MaterialTheme.colorScheme.onSurfaceVariant
     val neutralSelectedColor = MaterialTheme.colorScheme.onSecondaryContainer

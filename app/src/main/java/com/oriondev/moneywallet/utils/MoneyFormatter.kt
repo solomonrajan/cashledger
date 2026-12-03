@@ -67,17 +67,25 @@ class MoneyFormatter private constructor() {
     }
 
     private fun colorIn(): Int {
-        return ThemeEngine.getTheme().getVisibleColor(
-            PreferenceManager.getCurrentIncomeColor(),
-            PreferenceManager.getDefaultColorIncome()
-        )
+        val theme = ThemeEngine.getTheme()
+        val fallback = PreferenceManager.getDefaultColorIncome(theme.isDark)
+        val preferred = if (PreferenceManager.hasCustomIncomeColor()) {
+            PreferenceManager.getCurrentIncomeColor()
+        } else {
+            fallback
+        }
+        return theme.getVisibleColor(preferred, fallback)
     }
 
     private fun colorOut(): Int {
-        return ThemeEngine.getTheme().getVisibleColor(
-            PreferenceManager.getCurrentExpenseColor(),
-            PreferenceManager.getDefaultColorExpense()
-        )
+        val theme = ThemeEngine.getTheme()
+        val fallback = PreferenceManager.getDefaultColorExpense(theme.isDark)
+        val preferred = if (PreferenceManager.hasCustomExpenseColor()) {
+            PreferenceManager.getCurrentExpenseColor()
+        } else {
+            fallback
+        }
+        return theme.getVisibleColor(preferred, fallback)
     }
 
     fun getNotTintedString(money: Money): String {

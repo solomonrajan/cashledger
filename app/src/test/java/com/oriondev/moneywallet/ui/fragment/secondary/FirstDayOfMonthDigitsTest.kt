@@ -19,28 +19,21 @@
 
 package com.oriondev.moneywallet.ui.fragment.secondary
 
-import android.os.Looper
-import android.widget.ListAdapter
-import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ActivityScenario
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.BackupListActivity
-import com.oriondev.moneywallet.ui.preference.ThemedListPreference
+import com.oriondev.moneywallet.ui.screen.SelectionOption
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
 
 /**
  * The first day of month setting writes its day numbers in the digits of the app's language,
- * while the values it stores stay ASCII, since they are read back with Integer.parseInt. The
- * preference keeps its entries private, so they are read off the list its dialog shows.
+ * while the values it stores stay ASCII, since they are read back with Integer.parseInt.
  */
 @RunWith(RobolectricTestRunner::class)
 class FirstDayOfMonthDigitsTest {
@@ -51,7 +44,7 @@ class FirstDayOfMonthDigitsTest {
         private const val PERSIAN_ZERO = 0x06F0
         private const val PERSIAN_NINE = 0x06F9
 
-        private fun onSetting(storedDay: Int, check: (ThemedListPreference, AlertDialog) -> Unit) {
+        private fun onSetting(storedDay: Int, check: (UserInterfaceSettingFragment, List<SelectionOption>) -> Unit) {
             PreferenceManager.setCurrentFirstDayOfMonth(storedDay)
             ActivityScenario.launch(BackupListActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
@@ -60,23 +53,9 @@ class FirstDayOfMonthDigitsTest {
                         .beginTransaction()
                         .add(android.R.id.content, fragment, TAG_FRAGMENT)
                         .commitNow()
-                    val preference = fragment.findPreference<ThemedListPreference>("first_day_month")
-                    assertNotNull("the settings screen has no first day of month row", preference)
-                    val pref = preference ?: return@onActivity
-                    pref.performClick()
-                    shadowOf(Looper.getMainLooper()).idle()
-                    val dialog = ShadowDialog.getLatestDialog() as? AlertDialog
-                    assertNotNull("tapping the row opened no dialog", dialog)
-                    val dlg = dialog ?: return@onActivity
-                    check(pref, dlg)
+                    check(fragment, fragment.buildFirstDayOfMonthOptions())
                 }
             }
-        }
-
-        private fun choose(dialog: AlertDialog, position: Int) {
-            dialog.listView.performItemClick(null, position, position.toLong())
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
         }
 
         private fun assertDigitsIn(where: String, text: CharSequence, zero: Char, nine: Char) {
@@ -90,13 +69,16 @@ class FirstDayOfMonthDigitsTest {
             }
         }
 
-        private fun assertEntries(dialog: AlertDialog, zero: Char, nine: Char) {
-            val list: ListAdapter = dialog.listView.adapter
-            assertEquals("the list does not offer the 28 days", 28, list.count)
-            for (position in 0 until list.count) {
+        private fun assertEntries(options: List<SelectionOption>, zero: Char, nine: Char) {
+            assertEquals("the list does not offer the 28 days", 28, options.size)
+            for (position in options.indices) {
+                val option = options[position]
+                assertEquals((position + 1).toString(), option.value)
                 assertDigitsIn(
                     "the entry for day " + (position + 1),
-                    list.getItem(position).toString(), zero, nine
+                    option.label,
+                    zero,
+                    nine
                 )
             }
         }
@@ -109,27 +91,24 @@ class FirstDayOfMonthDigitsTest {
             "the qualifier did not reach the default locale, so nothing below is a check",
             "fa", Locale.getDefault().language
         )
-        onSetting(12) { preference, dialog ->
-            assertEntries(dialog, PERSIAN_ZERO.toChar(), PERSIAN_NINE.toChar())
-            assertEquals("۱۲", preference.summary?.toString().orEmpty())
-            assertEquals("12", preference.getValue())
-            choose(dialog, 14)
+        onSetting(12) { fragment, options ->
+            assertEntries(options, PERSIAN_ZERO.toChar(), PERSIAN_NINE.toChar())
+            assertEquals("۱۲", fragment.currentFirstDayOfMonthSummary)
+            fragment.selectFirstDayOfMonth(15)
             assertEquals(15, PreferenceManager.getFirstDayOfMonth())
-            assertEquals("15", preference.getValue())
-            assertEquals("۱۵", preference.summary?.toString().orEmpty())
+            assertEquals("۱۵", fragment.currentFirstDayOfMonthSummary)
         }
     }
 
     @Test
     @Config(qualifiers = "en")
     fun theDaysStayAsciiInEnglish() {
-        onSetting(12) { preference, dialog ->
-            assertEntries(dialog, '0', '9')
-            assertEquals("12", preference.summary?.toString().orEmpty())
-            assertEquals("12", preference.getValue())
-            choose(dialog, 14)
+        onSetting(12) { fragment, options ->
+            assertEntries(options, '0', '9')
+            assertEquals("12", fragment.currentFirstDayOfMonthSummary)
+            fragment.selectFirstDayOfMonth(15)
             assertEquals(15, PreferenceManager.getFirstDayOfMonth())
-            assertEquals("15", preference.summary?.toString().orEmpty())
+            assertEquals("15", fragment.currentFirstDayOfMonthSummary)
         }
     }
 }

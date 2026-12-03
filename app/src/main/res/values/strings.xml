@@ -589,6 +589,22 @@
     <string name="setting_title_ui_theme_color_primary">"Color Primary"</string>
     <string name="setting_title_ui_theme_color_accent">"Color Accent"</string>
     <string name="setting_title_ui_theme_type">"Type"</string>
+    <string name="setting_title_ui_app_theme">"App Theme"</string>
+    <string name="setting_summary_ui_app_theme">"Light, dark, or match your system"</string>
+    <string name="setting_title_ui_dynamic_color">"Dynamic Color (Material You)"</string>
+    <string name="setting_summary_ui_dynamic_color">"Use colors adapted from your wallpaper"</string>
+    <string name="setting_title_ui_color_palette">"Color Palette"</string>
+    <string name="setting_summary_ui_color_palette_dynamic">"Turn off Dynamic Color to choose a preset palette"</string>
+    <string name="palette_cool_blue_slate_title">"Cool Blue / Slate"</string>
+    <string name="palette_cool_blue_slate_subtitle">"Trust &amp; Clarity"</string>
+    <string name="palette_warm_amber_sand_title">"Warm Amber / Sand"</string>
+    <string name="palette_warm_amber_sand_subtitle">"Approachable &amp; Modern"</string>
+    <string name="palette_forest_sage_green_title">"Forest / Sage Green"</string>
+    <string name="palette_forest_sage_green_subtitle">"Wealth &amp; Growth"</string>
+    <string name="setting_title_ui_semantic_colors">"Ledger Semantic Colors"</string>
+    <string name="setting_summary_ui_semantic_colors">"High-contrast green and red stay independent of theme"</string>
+    <string name="setting_label_ui_income_sample">"Income"</string>
+    <string name="setting_label_ui_expense_sample">"Expense"</string>
 
     <string name="setting_category_utility_notification">"Notification"</string>
     <string name="setting_category_utility_security">"Security"</string>

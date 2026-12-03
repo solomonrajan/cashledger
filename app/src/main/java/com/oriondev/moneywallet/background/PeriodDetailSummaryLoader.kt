@@ -112,13 +112,15 @@ class PeriodDetailSummaryLoader(
         val barDataList = ArrayList<BarData>()
         val barDataCurrencies = ArrayList<CurrencyUnit?>()
         val theme = ThemeEngine.getTheme()
+        val defaultIncome = PreferenceManager.getDefaultColorIncome(theme.isDark)
+        val defaultExpense = PreferenceManager.getDefaultColorExpense(theme.isDark)
         val incomeColor = theme.getVisibleColor(
-            PreferenceManager.getCurrentIncomeColor(),
-            PreferenceManager.getDefaultColorIncome()
+            if (PreferenceManager.hasCustomIncomeColor()) PreferenceManager.getCurrentIncomeColor() else defaultIncome,
+            defaultIncome
         )
         val expenseColor = theme.getVisibleColor(
-            PreferenceManager.getCurrentExpenseColor(),
-            PreferenceManager.getDefaultColorExpense()
+            if (PreferenceManager.hasCustomExpenseColor()) PreferenceManager.getCurrentExpenseColor() else defaultExpense,
+            defaultExpense
         )
         for (currency in totalNetIncomes.currencies) {
             // for each currency we have to iterate the period money items and generate

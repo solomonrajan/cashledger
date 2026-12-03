@@ -96,11 +96,12 @@ object PreferenceManager {
     const val NO_CURRENT_WALLET = -1L
     const val TOTAL_WALLET_ID = 0L
 
-    // Color.BLUE is 1.17:1 on a card, unreadable in both dark modes. These two are what a color
-    // that cannot be seen falls back to, and getVisibleColor returns a fallback unchecked, so
-    // each has to clear every surface an amount is drawn on by itself.
-    private const val DEFAULT_COLOR_INCOME = 0xFF388E3C.toInt()
-    private const val DEFAULT_COLOR_EXPENSE = 0xFFD32F2F.toInt()
+    // High-contrast theme-independent semantic tokens: deep green/red in light mode and
+    // softer desaturated sage/coral in dark mode to meet WCAG AAA 7:1+ contrast ratios.
+    private const val DEFAULT_COLOR_INCOME = 0xFF0D5B2B.toInt()
+    private const val DEFAULT_COLOR_EXPENSE = 0xFF8E1919.toInt()
+    private const val DEFAULT_COLOR_INCOME_DARK = 0xFF93D4A5.toInt()
+    private const val DEFAULT_COLOR_EXPENSE_DARK = 0xFFF8B5AF.toInt()
 
     private var mPreferences: SharedPreferences? = null
     private var mApplicationContext: Context? = null
@@ -392,8 +393,28 @@ object PreferenceManager {
     }
 
     @JvmStatic
+    fun getDefaultColorIncome(isDark: Boolean): Int {
+        return if (isDark) DEFAULT_COLOR_INCOME_DARK else DEFAULT_COLOR_INCOME
+    }
+
+    @JvmStatic
     fun getDefaultColorExpense(): Int {
         return DEFAULT_COLOR_EXPENSE
+    }
+
+    @JvmStatic
+    fun getDefaultColorExpense(isDark: Boolean): Int {
+        return if (isDark) DEFAULT_COLOR_EXPENSE_DARK else DEFAULT_COLOR_EXPENSE
+    }
+
+    @JvmStatic
+    fun hasCustomIncomeColor(): Boolean {
+        return prefs.contains(COLOR_INCOME)
+    }
+
+    @JvmStatic
+    fun hasCustomExpenseColor(): Boolean {
+        return prefs.contains(COLOR_EXPENSE)
     }
 
     @JvmStatic

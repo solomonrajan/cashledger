@@ -21,21 +21,36 @@ package com.oriondev.moneywallet.ui.theme
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Resources
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.oriondev.moneywallet.R
@@ -47,6 +62,50 @@ const val AMBER_SEED_COLOR_ARGB: Int = 0xFFFFC107.toInt()
 
 /** Official Material Color Utilities contrast level for High Contrast (WCAG AAA 7:1+ targets). */
 const val HIGH_CONTRAST_LEVEL: Double = 1.0
+
+/** Minimum contrast ratio required for WCAG AAA text and high-contrast boundaries. */
+const val WCAG_AAA_CONTRAST_RATIO: Double = 7.0
+
+/**
+ * Theme-independent semantic financial colors meeting WCAG AAA (7:1+) contrast against both
+ * `surfaceContainerLowest` cards and `surface` backgrounds.
+ */
+val LightIncomeColor: Color = Color(0xFF0D5B2B)
+val LightExpenseColor: Color = Color(0xFF8E1919)
+val DarkIncomeColor: Color = Color(0xFF93D4A5)
+val DarkExpenseColor: Color = Color(0xFFF8B5AF)
+
+@Immutable
+data class CashLedgerSemanticColors(
+    val incomeColor: Color,
+    val expenseColor: Color
+)
+
+val LocalCashLedgerColors = staticCompositionLocalOf {
+    CashLedgerSemanticColors(
+        incomeColor = LightIncomeColor,
+        expenseColor = LightExpenseColor
+    )
+}
+
+val MaterialTheme.semanticColors: CashLedgerSemanticColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalCashLedgerColors.current
+
+fun cashLedgerSemanticColors(isDark: Boolean): CashLedgerSemanticColors {
+    return if (isDark) {
+        CashLedgerSemanticColors(
+            incomeColor = DarkIncomeColor,
+            expenseColor = DarkExpenseColor
+        )
+    } else {
+        CashLedgerSemanticColors(
+            incomeColor = LightIncomeColor,
+            expenseColor = LightExpenseColor
+        )
+    }
+}
 
 val GoogleSansFontFamily = FontFamily(
     Font(R.font.google_sans)
@@ -78,21 +137,54 @@ val CashLedgerTypography = Typography(
 )
 
 /**
- * Resolves a Material Design 3 **Tonal Spot (High Contrast)** [ColorScheme] generated from an
- * Amber seed (`#FFC107`) by default, or from [ThemeEngine]'s custom/preview primary color when
- * explicitly overridden in Settings.
+ * Extracts the wallpaper-derived seed color on Android 12+ so Material You Dynamic Color is
+ * adapted through Tonal Spot High Contrast (`contrastLevel = 1.0`).
  */
-@Suppress("UNUSED_PARAMETER")
-fun buildM3ColorScheme(context: Context, theme: ITheme): ColorScheme {
+@RequiresApi(Build.VERSION_CODES.S)
+fun resolveDynamicSeedColor(
+    context: Context,
+    isDark: Boolean = false
+): Int {
+    val systemSeed = try {
+        ContextCompat.getColor(context, android.R.color.system_accent1_500)
+    } catch (_: Resources.NotFoundException) {
+        0
+    }
+    if (systemSeed != 0) {
+        return systemSeed
+    }
+    return try {
+        val dynamicScheme = if (isDark) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+        dynamicScheme.primary.toArgb()
+    } catch (_: RuntimeException) {
+        AMBER_SEED_COLOR_ARGB
+    }
+}
+
+/**
+ * Resolves a Material Design 3 **Tonal Spot (High Contrast)** [ColorScheme] generated from
+ * Android 12+ Dynamic Color (when enabled), the selected preset palette seed, or [ThemeEngine]'s
+ * custom/preview color.
+ */
+fun buildM3ColorScheme(
+    context: Context,
+    theme: ITheme,
+    isDarkOverride: Boolean? = null
+): ColorScheme {
+    val resolvedDark = isDarkOverride ?: theme.isDark
     val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
     val seedColor = if (theme is ThemeEngine) {
-        theme.resolveSeedColor()
+        theme.resolveSeedColor(context, resolvedDark)
     } else {
         theme.colorPrimary
     }
     return buildTonalSpotM3ColorScheme(
         seedColorArgb = seedColor,
-        isDark = theme.isDark,
+        isDark = resolvedDark,
         isDeepDark = isDeepDark,
         contrastLevel = HIGH_CONTRAST_LEVEL
     )
@@ -101,7 +193,7 @@ fun buildM3ColorScheme(context: Context, theme: ITheme): ColorScheme {
 /**
  * Generates an official Material Design 3 **Tonal Spot** [ColorScheme] (`SchemeTonalSpot`) from
  * [seedColorArgb] at [contrastLevel] (defaulting to [HIGH_CONTRAST_LEVEL] = `1.0`, shifting
- * primary/container roles to higher-contrast tones to meet WCAG AAA 7:1+ contrast ratios).
+ * primary, container, surface, and outline roles to meet WCAG AAA 7:1+ contrast ratios).
  */
 @SuppressLint("RestrictedApi")
 fun buildTonalSpotM3ColorScheme(
@@ -190,7 +282,7 @@ fun buildTonalSpotM3ColorScheme(
             surfaceContainerLowest = Color(scheme.surfaceContainerLowest)
         )
     }
-    return if (isDeepDark) {
+    val surfaceAdjusted = if (isDeepDark) {
         base.copy(
             background = Color.Black,
             surface = Color.Black,
@@ -203,6 +295,74 @@ fun buildTonalSpotM3ColorScheme(
     } else {
         base
     }
+    if (contrastLevel < HIGH_CONTRAST_LEVEL) {
+        return surfaceAdjusted
+    }
+    val primarySurfaces = listOf(
+        surfaceAdjusted.surface,
+        surfaceAdjusted.surfaceContainerLowest,
+        surfaceAdjusted.surfaceContainer
+    )
+    return surfaceAdjusted.copy(
+        onPrimary = ensureAaaForeground(
+            foreground = surfaceAdjusted.onPrimary,
+            backgrounds = listOf(surfaceAdjusted.primary),
+            preferLighter = !isDark
+        ),
+        onPrimaryContainer = ensureAaaForeground(
+            foreground = surfaceAdjusted.onPrimaryContainer,
+            backgrounds = listOf(surfaceAdjusted.primaryContainer),
+            preferLighter = !isDark
+        ),
+        onSurface = ensureAaaForeground(
+            foreground = surfaceAdjusted.onSurface,
+            backgrounds = primarySurfaces,
+            preferLighter = isDark
+        ),
+        outline = ensureAaaForeground(
+            foreground = surfaceAdjusted.outline,
+            backgrounds = primarySurfaces,
+            preferLighter = isDark
+        )
+    )
+}
+
+@SuppressLint("RestrictedApi")
+private fun ensureAaaForeground(
+    foreground: Color,
+    backgrounds: List<Color>,
+    preferLighter: Boolean
+): Color {
+    val fgArgb = foreground.toArgb()
+    if (backgrounds.all { ColorUtils.calculateContrast(fgArgb, it.toArgb()) >= WCAG_AAA_CONTRAST_RATIO }) {
+        return foreground
+    }
+    val hct = Hct.fromInt(fgArgb)
+    var low = if (preferLighter) hct.tone else 0.0
+    var high = if (preferLighter) 100.0 else hct.tone
+    var bestTone = if (preferLighter) 100.0 else 0.0
+    repeat(20) {
+        val mid = (low + high) * 0.5
+        val candidate = Hct.from(hct.hue, hct.chroma, mid).toInt()
+        val passes = backgrounds.all {
+            ColorUtils.calculateContrast(candidate, it.toArgb()) >= WCAG_AAA_CONTRAST_RATIO
+        }
+        if (passes) {
+            bestTone = mid
+            if (preferLighter) {
+                high = mid
+            } else {
+                low = mid
+            }
+        } else {
+            if (preferLighter) {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+    }
+    return Color(Hct.from(hct.hue, hct.chroma, bestTone).toInt())
 }
 
 /**
@@ -221,26 +381,95 @@ fun segmentedListItemColor(colorScheme: ColorScheme, isDark: Boolean): Color {
     return if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest
 }
 
+/**
+ * Pure Jetpack Compose Material Design 3 theme wrapper for Cash Ledger.
+ * Enforces Tonal Spot with High Contrast (`contrastLevel = 1.0`), supports Android 12+
+ * Dynamic Color or curated preset palettes, and exposes theme-independent semantic
+ * financial tokens (`incomeColor`, `expenseColor`) via [CompositionLocalProvider].
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CashLedgerTheme(
-    theme: ITheme = ThemeEngine.getTheme(),
+    darkTheme: Boolean? = null,
+    dynamicColor: Boolean? = null,
+    palette: ThemePalette? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val settings by ThemePreferencesStore.state.collectAsState()
+    val systemDark = isSystemInDarkTheme()
+    val resolvedDark = darkTheme ?: when (settings.mode) {
+        AppThemeMode.SYSTEM_DEFAULT -> systemDark
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
+    val useDynamic = (dynamicColor ?: settings.useDynamicColor) &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val resolvedPalette = palette ?: settings.palette
+    val colorScheme = remember(context, resolvedDark, useDynamic, resolvedPalette) {
+        val seedColor = if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            resolveDynamicSeedColor(context, resolvedDark)
+        } else {
+            resolvedPalette.seedColorArgb
+        }
+        buildTonalSpotM3ColorScheme(
+            seedColorArgb = seedColor,
+            isDark = resolvedDark,
+            contrastLevel = HIGH_CONTRAST_LEVEL
+        )
+    }
+    val semanticColors = remember(resolvedDark) {
+        cashLedgerSemanticColors(isDark = resolvedDark)
+    }
+    CompositionLocalProvider(LocalCashLedgerColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = CashLedgerTypography,
+            motionScheme = MotionScheme.expressive(),
+            content = content
+        )
+    }
+}
+
+/**
+ * Overload driven by [ITheme] / [ThemeEngine] for Activities and Fragments hosting Compose content.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun CashLedgerTheme(
+    theme: ITheme,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val settings by ThemePreferencesStore.state.collectAsState()
+    val resolvedDark = if (theme.mode == ThemeEngine.Mode.SYSTEM_DEFAULT) {
+        systemDark
+    } else {
+        theme.isDark
+    }
+    val dynamicEnabled = (theme as? ThemeEngine)?.isDynamicColorEnabled ?: settings.useDynamicColor
+    val activePalette = (theme as? ThemeEngine)?.palette ?: settings.palette
     val colorScheme = remember(
         context,
         theme.mode,
         theme.colorPrimary,
         theme.colorAccent,
-        theme.isDark
+        resolvedDark,
+        dynamicEnabled,
+        activePalette
     ) {
-        buildM3ColorScheme(context, theme)
+        buildM3ColorScheme(context, theme, isDarkOverride = resolvedDark)
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = CashLedgerTypography,
-        motionScheme = MotionScheme.expressive(),
-        content = content
-    )
+    val semanticColors = remember(resolvedDark) {
+        cashLedgerSemanticColors(isDark = resolvedDark)
+    }
+    CompositionLocalProvider(LocalCashLedgerColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = CashLedgerTypography,
+            motionScheme = MotionScheme.expressive(),
+            content = content
+        )
+    }
 }
