@@ -103,6 +103,7 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
     private var mFilterConfig = FilterConfig(null, 0L, null, null)
     private var mCurrentWalletObserver: BroadcastReceiver? = null
     private var mLastGroupType: Group = PreferenceManager.getCurrentGroupType()
+    private var mLastFormattingSignature: String = TransactionComposeData.currentFormattingSignature()
 
     private var mTheme by mutableStateOf(ThemeEngine.getTheme())
     private var mTitle by mutableStateOf("")
@@ -227,8 +228,10 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
             retainVisibleSelectedIds()
         }
         val groupType = PreferenceManager.getCurrentGroupType()
-        if (groupType != mLastGroupType) {
+        val formattingSig = TransactionComposeData.currentFormattingSignature()
+        if (groupType != mLastGroupType || formattingSig != mLastFormattingSignature) {
             mLastGroupType = groupType
+            mLastFormattingSignature = formattingSig
             refreshTransactions()
         }
     }
@@ -687,7 +690,7 @@ class TransactionListActivity : BaseActivity(), CurrentWalletController {
                         filter.endDate
                     )
                     headerCursor.use { cursor ->
-                        groups = TransactionComposeData.readGroupedTransactions(cursor)
+                        groups = TransactionComposeData.readGroupedTransactions(cursor, context)
                     }
                 }
             }

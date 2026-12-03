@@ -40,11 +40,16 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.storage.wrapper.TransactionHeaderCursor
 import com.oriondev.moneywallet.storage.wrapper.TransferHeaderCursor
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
+import com.oriondev.moneywallet.ui.adapter.recycler.TransactionCursorAdapter
 import com.oriondev.moneywallet.utils.CurrencyManager
+import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
 import com.oriondev.moneywallet.utils.IconLoader
+import com.oriondev.moneywallet.utils.MoneyFormatter
 import com.oriondev.moneywallet.utils.Utils
 import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 
 @Immutable
 data class TransferRowItem(
@@ -55,7 +60,9 @@ data class TransferRowItem(
     val description: String,
     val date: Date?,
     val currency: CurrencyUnit?,
-    val moneyFrom: Long
+    val moneyFrom: Long,
+    val formattedAmount: String? = null,
+    val formattedDate: String? = null
 )
 
 @Immutable
@@ -63,7 +70,8 @@ data class TransferPeriodGroup(
     val key: String,
     val startDate: Date,
     val endDate: Date,
-    val transfers: List<TransferRowItem>
+    val transfers: List<TransferRowItem>,
+    val formattedDateRange: String? = null
 )
 
 @Immutable
@@ -162,7 +170,24 @@ object TransactionComposeData {
         }
     }
 
-    fun readGroupedTransactions(cursor: TransactionHeaderCursor): List<TransactionPeriodGroup> {
+    fun currentFormattingSignature(): String {
+        return buildString {
+            append(PreferenceManager.getCurrentDateFormatIndex()).append('|')
+            append(DateFormatter.is24HourFormat()).append('|')
+            append(Locale.getDefault().toLanguageTag()).append('|')
+            append(PreferenceManager.isCurrencyEnabled()).append('|')
+            append(PreferenceManager.isGroupDigitEnabled()).append('|')
+            append(PreferenceManager.isRoundDecimalsEnabled()).append('|')
+            append(PreferenceManager.isShowPlusMinusSymbolEnabled())
+        }
+    }
+
+    fun readGroupedTransactions(
+        cursor: TransactionHeaderCursor,
+        context: Context? = PreferenceManager.getApplicationContext()
+    ): List<TransactionPeriodGroup> {
+        val formatter = MoneyFormatter.getInstance()
+        val showPlusMinus = formatter.isShowSymbolEnabled
         val outGroups = ArrayList<TransactionPeriodGroup>()
         val idxType = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_ITEM_TYPE)
         val idxStart = cursor.getColumnIndexOrThrow(TransactionHeaderCursor.COLUMN_HEADER_START_DATE)
@@ -196,30 +221,59 @@ object TransactionComposeData {
                 val startString = cursor.getString(idxStart) ?: ""
                 val endString = cursor.getString(idxEnd) ?: ""
                 val groupType = cursor.getInt(idxGroupType)
+                val startDate = if (startString.isNotEmpty()) DateUtils.getDateFromSQLDateTimeString(startString) else Date()
+                val endDate = if (endString.isNotEmpty()) DateUtils.getDateFromSQLDateTimeString(endString) else Date()
+                val netMoney = Money.parse(cursor.getString(idxMoney))
+                val incomeMoney = Money.parse(cursor.getString(idxIncome))
+                val expenseMoney = Money.parse(cursor.getString(idxExpense))
+                val resolvedIncome = TransactionCursorAdapter.orZero(incomeMoney, netMoney)
+                val resolvedExpense = TransactionCursorAdapter.orZero(expenseMoney, netMoney)
                 currentHeader = TransactionPeriodHeaderItem(
                     key = "$groupType:$startString",
-                    startDate = if (startString.isNotEmpty()) DateUtils.getDateFromSQLDateTimeString(startString) else Date(),
-                    endDate = if (endString.isNotEmpty()) DateUtils.getDateFromSQLDateTimeString(endString) else Date(),
-                    netMoney = Money.parse(cursor.getString(idxMoney)),
-                    incomeMoney = Money.parse(cursor.getString(idxIncome)),
-                    expenseMoney = Money.parse(cursor.getString(idxExpense))
+                    startDate = startDate,
+                    endDate = endDate,
+                    netMoney = netMoney,
+                    incomeMoney = incomeMoney,
+                    expenseMoney = expenseMoney,
+                    formattedDateRange = context?.let { DateFormatter.getDateRange(it, startDate, endDate) },
+                    formattedNetAmount = formatter.getNotTintedString(netMoney),
+                    formattedIncomeAmount = formatter.getFlowDisplayText(resolvedIncome, MoneyFormatter.TintMode.INCOME),
+                    formattedExpenseAmount = formatter.getFlowDisplayText(resolvedExpense, MoneyFormatter.TintMode.EXPENSE)
                 )
                 currentItems = ArrayList()
             } else {
                 val dateStr = cursor.getString(idxTxDate)
                 val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
                 val currencyIso = cursor.getString(idxCurrency)
+                val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
+                val direction = cursor.getInt(idxTxDirection)
+                val money = cursor.getLong(idxTxMoney)
+                val isIncome = direction == Contract.Direction.INCOME
+                val absMoney = abs(money)
+                val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
+                val formattedAmount = if (currency != null) {
+                    formatter.getNotTintedString(currency, displayMoney)
+                } else {
+                    formatter.getNotTintedString(
+                        null,
+                        displayMoney,
+                        MoneyFormatter.CurrencyMode.USER_PREFERENCE
+                    )
+                }
+                val formattedDate = date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
                 val row = TransactionRowItem(
                     id = cursor.getLong(idxTxId),
                     type = cursor.getInt(idxTxType),
-                    direction = cursor.getInt(idxTxDirection),
+                    direction = direction,
                     categoryName = cursor.getString(idxCatName) ?: "",
                     categoryIcon = IconLoader.parse(cursor.getString(idxCatIcon)),
                     description = cursor.getString(idxTxDesc) ?: "",
                     date = date,
-                    currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null,
-                    money = cursor.getLong(idxTxMoney),
-                    splitCategories = if (idxSplit != -1) cursor.getInt(idxSplit) else 0
+                    currency = currency,
+                    money = money,
+                    splitCategories = if (idxSplit != -1) cursor.getInt(idxSplit) else 0,
+                    formattedAmount = formattedAmount,
+                    formattedDate = formattedDate
                 )
                 currentItems.add(row)
             }
@@ -231,7 +285,11 @@ object TransactionComposeData {
         return outGroups
     }
 
-    fun readGroupedTransfers(cursor: TransferHeaderCursor): List<TransferPeriodGroup> {
+    fun readGroupedTransfers(
+        cursor: TransferHeaderCursor,
+        context: Context? = PreferenceManager.getApplicationContext()
+    ): List<TransferPeriodGroup> {
+        val formatter = MoneyFormatter.getInstance()
         val outGroups = ArrayList<TransferPeriodGroup>()
         val idxType = cursor.getColumnIndexOrThrow(TransferHeaderCursor.COLUMN_ITEM_TYPE)
         val idxStart = cursor.getColumnIndexOrThrow(TransferHeaderCursor.COLUMN_HEADER_START_DATE)
@@ -259,7 +317,15 @@ object TransactionComposeData {
                 val prevStart = currentStart
                 val prevEnd = currentEnd
                 if (prevKey != null && prevStart != null && prevEnd != null) {
-                    outGroups.add(TransferPeriodGroup(prevKey, prevStart, prevEnd, currentItems))
+                    outGroups.add(
+                        TransferPeriodGroup(
+                            key = prevKey,
+                            startDate = prevStart,
+                            endDate = prevEnd,
+                            transfers = currentItems,
+                            formattedDateRange = context?.let { DateFormatter.getDateRange(it, prevStart, prevEnd) }
+                        )
+                    )
                 }
                 val startString = cursor.getString(idxStart) ?: ""
                 val endString = cursor.getString(idxEnd) ?: ""
@@ -272,6 +338,8 @@ object TransactionComposeData {
                 val dateStr = cursor.getString(idxDate)
                 val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
                 val currencyIso = cursor.getString(idxFromCurrency)
+                val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
+                val moneyFrom = cursor.getLong(idxMoneyFrom)
                 currentItems.add(
                     TransferRowItem(
                         id = cursor.getLong(idxId),
@@ -280,8 +348,10 @@ object TransactionComposeData {
                         walletToIcon = IconLoader.parse(cursor.getString(idxToIcon)),
                         description = cursor.getString(idxDesc) ?: "",
                         date = date,
-                        currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null,
-                        moneyFrom = cursor.getLong(idxMoneyFrom)
+                        currency = currency,
+                        moneyFrom = moneyFrom,
+                        formattedAmount = formatter.getNotTintedString(currency, moneyFrom),
+                        formattedDate = date?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
                     )
                 )
             }
@@ -290,7 +360,15 @@ object TransactionComposeData {
         val lastStart = currentStart
         val lastEnd = currentEnd
         if (lastKey != null && lastStart != null && lastEnd != null) {
-            outGroups.add(TransferPeriodGroup(lastKey, lastStart, lastEnd, currentItems))
+            outGroups.add(
+                TransferPeriodGroup(
+                    key = lastKey,
+                    startDate = lastStart,
+                    endDate = lastEnd,
+                    transfers = currentItems,
+                    formattedDateRange = context?.let { DateFormatter.getDateRange(it, lastStart, lastEnd) }
+                )
+            )
         }
         return outGroups
     }

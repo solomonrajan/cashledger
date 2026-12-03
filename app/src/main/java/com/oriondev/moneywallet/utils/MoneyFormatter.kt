@@ -111,6 +111,27 @@ class MoneyFormatter private constructor() {
         return builder.toString()
     }
 
+    fun getFlowDisplayText(money: Money, tintMode: TintMode): String {
+        if (money.numberOfCurrencies == 0) {
+            return EMPTY_TEXT
+        }
+        val flowMode = if (isShowSymbolEnabled) getFlowModeFromTintMode(tintMode) else FlowMode.FORCE_POSITIVE
+        val currencyMode = if (money.numberOfCurrencies > 1) {
+            CurrencyMode.ALWAYS_SHOWN
+        } else {
+            CurrencyMode.USER_PREFERENCE
+        }
+        val builder = StringBuilder()
+        for (entry in money.currencyMoneys.entries) {
+            if (builder.isNotEmpty()) {
+                builder.append(DIVIDER_TEXT)
+            }
+            val currencyUnit = CurrencyManager.getCurrency(entry.key)
+            builder.append(getNotTintedString(currencyUnit, entry.value, currencyMode, flowMode))
+        }
+        return builder.toString()
+    }
+
     fun getNotTintedString(currencyUnit: CurrencyUnit?, money: Long): String {
         return getNotTintedString(currencyUnit, money, CurrencyMode.USER_PREFERENCE, FlowMode.AUTO_DETECT)
     }

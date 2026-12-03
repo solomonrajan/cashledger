@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -106,6 +107,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -822,21 +824,23 @@ private fun HomePagerContent(
     ) { page ->
         if (page == 0) {
             val activeTxId = (uiState.detailTarget as? HomeDetailTarget.Transaction)?.id ?: 0L
-            val txState = TransactionListUiState(
-                title = uiState.walletTitle,
-                filterLabel = null,
-                groups = uiState.transactionGroups,
-                collapsedPeriods = uiState.collapsedPeriods,
-                isInitialLoading = uiState.isTransactionsInitialLoading,
-                isRefreshing = uiState.isTransactionsRefreshing,
-                emptyMessageRes = uiState.transactionsEmptyMessageRes,
-                selectedIds = uiState.selectedTransactionIds,
-                activeTransactionId = activeTxId,
-                isDetailOpenOnCompact = uiState.isDetailOpenOnCompact,
-                detailState = uiState.transactionDetail,
-                isDetailLoading = uiState.isDetailLoading,
-                wallets = uiState.wallets
-            )
+            val txState = remember(uiState, activeTxId) {
+                TransactionListUiState(
+                    title = uiState.walletTitle,
+                    filterLabel = null,
+                    groups = uiState.transactionGroups,
+                    collapsedPeriods = uiState.collapsedPeriods,
+                    isInitialLoading = uiState.isTransactionsInitialLoading,
+                    isRefreshing = uiState.isTransactionsRefreshing,
+                    emptyMessageRes = uiState.transactionsEmptyMessageRes,
+                    selectedIds = uiState.selectedTransactionIds,
+                    activeTransactionId = activeTxId,
+                    isDetailOpenOnCompact = uiState.isDetailOpenOnCompact,
+                    detailState = uiState.transactionDetail,
+                    isDetailLoading = uiState.isDetailLoading,
+                    wallets = uiState.wallets
+                )
+            }
             TransactionListPane(
                 uiState = txState,
                 moneyFormatter = moneyFormatter,
@@ -1012,8 +1016,10 @@ private fun TransferListPane(
                 }
             }
             else -> {
-                val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+                val isDark = theme.isDark
+                val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
                 val activeItemColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                val listState = rememberLazyListState()
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
@@ -1024,6 +1030,7 @@ private fun TransferListPane(
                         Modifier.fillMaxSize()
                     }
                     LazyColumn(
+                        state = listState,
                         modifier = listModifier,
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -1033,14 +1040,16 @@ private fun TransferListPane(
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        groups.forEach { group ->
+                        groups.forEachIndexed { groupIndex, group ->
                             item(
                                 key = "transfer_header_${group.key}",
                                 contentType = "transfer_header"
                             ) {
                                 TransferPeriodHeaderCard(
                                     startDate = group.startDate,
-                                    endDate = group.endDate
+                                    endDate = group.endDate,
+                                    formattedDateRange = group.formattedDateRange,
+                                    topPadding = if (groupIndex > 0) 14.dp else 0.dp
                                 )
                             }
                             val groupSize = group.transfers.size
@@ -1051,21 +1060,15 @@ private fun TransferListPane(
                             ) { index, item ->
                                 TransferRowCard(
                                     item = item,
-                                    index = index,
-                                    count = groupSize,
+                                    itemShape = staticSegmentedItemShape(index = index, count = groupSize),
                                     highlightActiveRow = highlightActiveRow,
                                     isActive = highlightActiveRow && activeTransferId == item.id,
                                     defaultItemColor = defaultItemColor,
                                     activeItemColor = activeItemColor,
+                                    isDarkSurface = isDark,
                                     moneyFormatter = moneyFormatter,
-                                    onClick = { onTransferClick(item) }
+                                    onItemClick = onTransferClick
                                 )
-                            }
-                            item(
-                                key = "transfer_spacer_${group.key}",
-                                contentType = "transfer_spacer"
-                            ) {
-                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
                     }
@@ -1078,10 +1081,12 @@ private fun TransferListPane(
 @Composable
 private fun TransferPeriodHeaderCard(
     startDate: Date,
-    endDate: Date
+    endDate: Date,
+    formattedDateRange: String?,
+    topPadding: Dp = 0.dp
 ) {
     val context = LocalContext.current
-    val dateRangeText = remember(startDate, endDate) {
+    val dateRangeText = formattedDateRange ?: remember(startDate, endDate) {
         DateFormatter.getDateRange(context, startDate, endDate)
     }
     Text(
@@ -1093,7 +1098,7 @@ private fun TransferPeriodHeaderCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(top = topPadding, start = 4.dp, end = 4.dp, bottom = 6.dp)
     )
 }
 
@@ -1101,16 +1106,15 @@ private fun TransferPeriodHeaderCard(
 @Composable
 private fun TransferRowCard(
     item: TransferRowItem,
-    index: Int,
-    count: Int,
+    itemShape: Shape,
     highlightActiveRow: Boolean,
     isActive: Boolean,
     defaultItemColor: Color,
     activeItemColor: Color,
+    isDarkSurface: Boolean,
     moneyFormatter: MoneyFormatter,
-    onClick: () -> Unit
+    onItemClick: (TransferRowItem) -> Unit
 ) {
-    val itemShape = staticSegmentedItemShape(index = index, count = count)
     val backgroundColor = if (highlightActiveRow) {
         val animated by animateColorAsState(
             targetValue = if (isActive) activeItemColor else defaultItemColor,
@@ -1121,10 +1125,10 @@ private fun TransferRowCard(
     } else {
         defaultItemColor
     }
-    val amountText = remember(item.currency, item.moneyFrom, moneyFormatter) {
+    val amountText = item.formattedAmount ?: remember(item.currency, item.moneyFrom, moneyFormatter) {
         moneyFormatter.getNotTintedString(item.currency, item.moneyFrom)
     }
-    val dateText = remember(item.date) {
+    val dateText = item.formattedDate ?: remember(item.date) {
         item.date?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
     }
     val routeText = remember(item.walletFromName, item.walletToName) {
@@ -1132,65 +1136,66 @@ private fun TransferRowCard(
     }
     val hasDescription = item.description.isNotBlank()
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = itemShape,
-        color = backgroundColor
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(itemShape)
+            .background(backgroundColor)
+            .clickable { onItemClick(item) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            CategoryAvatar(icon = item.walletToIcon, size = 40.dp)
+        CategoryAvatar(
+            icon = item.walletToIcon,
+            size = 40.dp,
+            containerSurface = defaultItemColor,
+            isDarkSurface = isDarkSurface
+        )
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = routeText,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (hasDescription) {
                 Text(
-                    text = routeText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = item.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-
-                if (hasDescription) {
-                    Text(
-                        text = item.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
+        }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = amountText,
+                fontFamily = GoogleSansCodeFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            if (dateText.isNotEmpty()) {
                 Text(
-                    text = amountText,
-                    fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = dateText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
-                if (dateText.isNotEmpty()) {
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }

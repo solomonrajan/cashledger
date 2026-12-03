@@ -20,8 +20,6 @@
 package com.oriondev.moneywallet.ui.screen
 
 import android.content.Context
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -66,6 +64,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,6 +106,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -157,7 +157,11 @@ data class TransactionPeriodHeaderItem(
     val endDate: Date,
     val netMoney: Money,
     val incomeMoney: Money,
-    val expenseMoney: Money
+    val expenseMoney: Money,
+    val formattedDateRange: String? = null,
+    val formattedNetAmount: String? = null,
+    val formattedIncomeAmount: String? = null,
+    val formattedExpenseAmount: String? = null
 )
 
 @Immutable
@@ -171,7 +175,9 @@ data class TransactionRowItem(
     val date: Date?,
     val currency: CurrencyUnit?,
     val money: Long,
-    val splitCategories: Int
+    val splitCategories: Int,
+    val formattedAmount: String? = null,
+    val formattedDate: String? = null
 ) {
     val isSelectable: Boolean
         get() = type != Contract.TransactionType.TRANSFER
@@ -829,6 +835,7 @@ internal fun TransactionListPane(
                         semanticColors.expenseColor
                     }
                     TransactionRowPalette(
+                        isDark = isDark,
                         canvasColor = canvasColor,
                         defaultItemColor = defaultItemColor,
                         selectedItemColor = selectedItemColor,
@@ -838,10 +845,13 @@ internal fun TransactionListPane(
                         incomeSelected = ensureReadableColor(rawIncome, selectedItemColor, isIncome = true),
                         expenseSelected = ensureReadableColor(rawExpense, selectedItemColor, isIncome = false),
                         incomeActive = ensureReadableColor(rawIncome, activeItemColor, isIncome = true),
-                        expenseActive = ensureReadableColor(rawExpense, activeItemColor, isIncome = false)
+                        expenseActive = ensureReadableColor(rawExpense, activeItemColor, isIncome = false),
+                        incomeHeader = ensureReadableColor(rawIncome, canvasColor, isIncome = true),
+                        expenseHeader = ensureReadableColor(rawExpense, canvasColor, isIncome = false)
                     )
                 }
                 val selectionActive = uiState.selectedIds.isNotEmpty()
+                val listState = rememberLazyListState()
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
@@ -852,6 +862,7 @@ internal fun TransactionListPane(
                         Modifier.fillMaxSize()
                     }
                     LazyColumn(
+                        state = listState,
                         modifier = listModifier,
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -861,7 +872,7 @@ internal fun TransactionListPane(
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        uiState.groups.forEach { group ->
+                        uiState.groups.forEachIndexed { groupIndex, group ->
                             val isCollapsed = uiState.collapsedPeriods.contains(group.header.key)
                             item(
                                 key = "header_${group.header.key}",
@@ -870,14 +881,12 @@ internal fun TransactionListPane(
                                 PeriodHeaderCard(
                                     header = group.header,
                                     isCollapsed = isCollapsed,
+                                    incomeColor = palette.incomeHeader,
+                                    expenseColor = palette.expenseHeader,
                                     moneyFormatter = moneyFormatter,
-                                    theme = theme,
-                                    onToggleCollapse = { onTogglePeriod(group.header.key) },
-                                    onHeaderClick = if (onHeaderReportClick != null) {
-                                        { onHeaderReportClick(group.header.startDate, group.header.endDate) }
-                                    } else {
-                                        null
-                                    }
+                                    topPadding = if (groupIndex > 0) 14.dp else 0.dp,
+                                    onToggleCollapse = onTogglePeriod,
+                                    onHeaderClick = onHeaderReportClick
                                 )
                             }
                             if (!isCollapsed) {
@@ -889,26 +898,29 @@ internal fun TransactionListPane(
                                 ) { index, row ->
                                     val isSelected = selectionActive && uiState.selectedIds.contains(row.id)
                                     val isActive = highlightActiveRow && uiState.activeTransactionId == row.id
+                                    val itemShape = if (selectionActive) {
+                                        rememberSegmentedItemShape(
+                                            index = index,
+                                            count = groupSize,
+                                            isSelected = isSelected,
+                                            animateShape = true
+                                        )
+                                    } else {
+                                        staticSegmentedItemShape(index = index, count = groupSize)
+                                    }
                                     TransactionRowCard(
                                         item = row,
-                                        index = index,
-                                        count = groupSize,
+                                        itemShape = itemShape,
                                         isSelected = isSelected,
                                         selectionActive = selectionActive,
                                         isActive = isActive,
                                         showPlusMinus = showPlusMinus,
                                         palette = palette,
                                         moneyFormatter = moneyFormatter,
-                                        onClick = { onTransactionClick(row) },
-                                        onLongClick = { onTransactionLongClick(row) }
+                                        onItemClick = onTransactionClick,
+                                        onItemLongClick = onTransactionLongClick
                                     )
                                 }
-                            }
-                            item(
-                                key = "spacer_${group.header.key}",
-                                contentType = "group_spacer"
-                            ) {
-                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
                     }
@@ -947,6 +959,7 @@ internal fun staticSegmentedItemShape(
 
 @Immutable
 private data class TransactionRowPalette(
+    val isDark: Boolean,
     val canvasColor: Color,
     val defaultItemColor: Color,
     val selectedItemColor: Color,
@@ -956,7 +969,9 @@ private data class TransactionRowPalette(
     val incomeSelected: Color,
     val expenseSelected: Color,
     val incomeActive: Color,
-    val expenseActive: Color
+    val expenseActive: Color,
+    val incomeHeader: Color,
+    val expenseHeader: Color
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1034,7 +1049,7 @@ internal fun CompactCalendarChip(
 @Composable
 private fun PeriodDateRangeSelector(
     dateRangeText: String,
-    chevronRotation: Float,
+    chevronRotation: () -> Float,
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1061,16 +1076,20 @@ private fun PeriodDateRangeSelector(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .size(18.dp)
-                .rotate(chevronRotation)
+                .graphicsLayer { rotationZ = chevronRotation() }
         )
     }
 }
 
 @Composable
 private fun PeriodIncomeExpenseColumn(
-    incomeText: AnnotatedString,
-    expenseText: AnnotatedString
+    incomeText: String,
+    expenseText: String,
+    incomeColor: Color,
+    expenseColor: Color
 ) {
+    val neutralColor = MaterialTheme.colorScheme.onSurface
+    val dividerColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1083,16 +1102,13 @@ private fun PeriodIncomeExpenseColumn(
                 text = stringResource(id = R.string.hint_incomes),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = dividerColor,
                 maxLines = 1
             )
-            Text(
+            PeriodFlowAmountText(
                 text = incomeText,
-                fontFamily = GoogleSansCodeFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                amountColor = incomeColor,
+                neutralColor = neutralColor
             )
         }
         Row(
@@ -1103,18 +1119,56 @@ private fun PeriodIncomeExpenseColumn(
                 text = stringResource(id = R.string.hint_expenses),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = dividerColor,
                 maxLines = 1
             )
-            Text(
+            PeriodFlowAmountText(
                 text = expenseText,
-                fontFamily = GoogleSansCodeFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                amountColor = expenseColor,
+                neutralColor = neutralColor
             )
         }
+    }
+}
+
+@Composable
+private fun PeriodFlowAmountText(
+    text: String,
+    amountColor: Color,
+    neutralColor: Color
+) {
+    if (text == " --- ") {
+        Text(
+            text = text,
+            fontFamily = GoogleSansCodeFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = neutralColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    } else if (text.contains(" - ")) {
+        val styled = remember(text, amountColor, neutralColor) {
+            buildMultiCurrencyAnnotatedString(text, amountColor, neutralColor)
+        }
+        Text(
+            text = styled,
+            fontFamily = GoogleSansCodeFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    } else {
+        Text(
+            text = text,
+            fontFamily = GoogleSansCodeFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = amountColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1123,10 +1177,12 @@ private fun PeriodIncomeExpenseColumn(
 internal fun PeriodHeaderCard(
     header: TransactionPeriodHeaderItem,
     isCollapsed: Boolean,
+    incomeColor: Color,
+    expenseColor: Color,
     moneyFormatter: MoneyFormatter,
-    theme: ITheme,
-    onToggleCollapse: () -> Unit,
-    onHeaderClick: (() -> Unit)? = null
+    topPadding: Dp = 0.dp,
+    onToggleCollapse: (String) -> Unit,
+    onHeaderClick: ((Date, Date) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val motionScheme = MaterialTheme.motionScheme
@@ -1135,101 +1191,85 @@ internal fun PeriodHeaderCard(
         animationSpec = motionScheme.fastSpatialSpec(),
         label = "PeriodChevronRotation"
     )
-    val dateRangeText = remember(header.startDate, header.endDate) {
+    val dateRangeText = header.formattedDateRange ?: remember(header.startDate, header.endDate) {
         DateFormatter.getDateRange(context, header.startDate, header.endDate)
     }
-    val netText = remember(header.netMoney, moneyFormatter) {
+    val netText = header.formattedNetAmount ?: remember(header.netMoney, moneyFormatter) {
         moneyFormatter.getNotTintedString(header.netMoney)
     }
-    val semanticColors = LocalCashLedgerColors.current
-    val headerBackgroundColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
-    val incomeText = remember(header.incomeMoney, header.netMoney, moneyFormatter, theme, semanticColors, headerBackgroundColor) {
+    val incomeText = header.formattedIncomeAmount ?: remember(header.incomeMoney, header.netMoney, moneyFormatter) {
         val income = TransactionCursorAdapter.orZero(header.incomeMoney, header.netMoney)
-        moneyToAnnotatedString(
-            spanned = moneyFormatter.getTintedString(income, MoneyFormatter.TintMode.INCOME),
-            fallbackColor = semanticColors.incomeColor,
-            surfaceColor = headerBackgroundColor,
-            isIncome = true
-        )
+        moneyFormatter.getFlowDisplayText(income, MoneyFormatter.TintMode.INCOME)
     }
-    val expenseText = remember(header.expenseMoney, header.netMoney, moneyFormatter, theme, semanticColors, headerBackgroundColor) {
+    val expenseText = header.formattedExpenseAmount ?: remember(header.expenseMoney, header.netMoney, moneyFormatter) {
         val expense = TransactionCursorAdapter.orZero(header.expenseMoney, header.netMoney)
-        moneyToAnnotatedString(
-            spanned = moneyFormatter.getTintedString(expense, MoneyFormatter.TintMode.EXPENSE),
-            fallbackColor = semanticColors.expenseColor,
-            surfaceColor = headerBackgroundColor,
-            isIncome = false
-        )
+        moneyFormatter.getFlowDisplayText(expense, MoneyFormatter.TintMode.EXPENSE)
     }
 
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onHeaderClick ?: onToggleCollapse),
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Transparent
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                PeriodDateRangeSelector(
-                    dateRangeText = dateRangeText,
-                    chevronRotation = chevronRotation,
-                    onToggleCollapse = onToggleCollapse
-                )
-                Text(
-                    text = netText,
-                    fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
+            .padding(top = topPadding, bottom = 4.dp)
+            .clip(HeaderCardShape)
+            .clickable {
+                if (onHeaderClick != null) {
+                    onHeaderClick(header.startDate, header.endDate)
+                } else {
+                    onToggleCollapse(header.key)
+                }
             }
-            PeriodIncomeExpenseColumn(
-                incomeText = incomeText,
-                expenseText = expenseText
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            PeriodDateRangeSelector(
+                dateRangeText = dateRangeText,
+                chevronRotation = { chevronRotation },
+                onToggleCollapse = { onToggleCollapse(header.key) }
+            )
+            Text(
+                text = netText,
+                fontFamily = GoogleSansCodeFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                lineHeight = 24.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
         }
+        PeriodIncomeExpenseColumn(
+            incomeText = incomeText,
+            expenseText = expenseText,
+            incomeColor = incomeColor,
+            expenseColor = expenseColor
+        )
     }
 }
+
+private val HeaderCardShape = RoundedCornerShape(12.dp)
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TransactionRowCard(
     item: TransactionRowItem,
-    index: Int,
-    count: Int,
+    itemShape: Shape,
     isSelected: Boolean,
     selectionActive: Boolean,
     isActive: Boolean,
     showPlusMinus: Boolean,
     palette: TransactionRowPalette,
     moneyFormatter: MoneyFormatter,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onItemClick: (TransactionRowItem) -> Unit,
+    onItemLongClick: (TransactionRowItem) -> Unit
 ) {
-    val itemShape = rememberSegmentedItemShape(
-        index = index,
-        count = count,
-        isSelected = isSelected,
-        animateShape = selectionActive
-    )
     val targetBackground = when {
         isSelected -> palette.selectedItemColor
         isActive -> palette.activeItemColor
@@ -1252,7 +1292,7 @@ private fun TransactionRowCard(
         isActive -> if (isIncome) palette.incomeActive else palette.expenseActive
         else -> if (isIncome) palette.incomeDefault else palette.expenseDefault
     }
-    val amountText = remember(item.currency, item.money, isIncome, showPlusMinus, moneyFormatter) {
+    val amountText = item.formattedAmount ?: remember(item.currency, item.money, isIncome, showPlusMinus, moneyFormatter) {
         val absMoney = kotlin.math.abs(item.money)
         val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
         if (item.currency != null) {
@@ -1265,7 +1305,7 @@ private fun TransactionRowCard(
             )
         }
     }
-    val dateText = remember(item.date) {
+    val dateText = item.formattedDate ?: remember(item.date) {
         item.date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
     }
     val hasDescription = item.description.isNotBlank()
@@ -1279,112 +1319,121 @@ private fun TransactionRowCard(
         null
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = itemShape,
-        color = backgroundColor
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = if (item.isSelectable) onLongClick else null
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (selectionActive) {
-                val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                AnimatedContent(
-                    targetState = isSelected,
-                    transitionSpec = {
-                        fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
-                    },
-                    label = "AvatarSelectionMorph"
-                ) { selected ->
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_check_black_24dp),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    } else {
-                        CategoryAvatar(icon = item.categoryIcon, size = 40.dp)
-                    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(itemShape)
+            .background(backgroundColor)
+            .combinedClickable(
+                onClick = { onItemClick(item) },
+                onLongClick = if (item.isSelectable) {
+                    { onItemLongClick(item) }
+                } else {
+                    null
                 }
-            } else {
-                CategoryAvatar(icon = item.categoryIcon, size = 40.dp)
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = item.categoryName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (item.splitCategories > 0) {
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (selectionActive) {
+            val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = isSelected,
+                transitionSpec = {
+                    fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
+                },
+                label = "AvatarSelectionMorph"
+            ) { selected ->
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_call_split_24dp),
-                            contentDescription = splitDescription,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            painter = painterResource(id = R.drawable.ic_check_black_24dp),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+                } else {
+                    CategoryAvatar(
+                        icon = item.categoryIcon,
+                        size = 40.dp,
+                        containerSurface = targetBackground,
+                        isDarkSurface = palette.isDark
+                    )
                 }
+            }
+        } else {
+            CategoryAvatar(
+                icon = item.categoryIcon,
+                size = 40.dp,
+                containerSurface = palette.defaultItemColor,
+                isDarkSurface = palette.isDark
+            )
+        }
 
-                if (hasDescription) {
-                    Text(
-                        text = item.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = item.categoryName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (item.splitCategories > 0) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_call_split_24dp),
+                        contentDescription = splitDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+            if (hasDescription) {
                 Text(
-                    text = amountText,
-                    fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = amountColor,
+                    text = item.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = amountText,
+                fontFamily = GoogleSansCodeFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = amountColor,
+                maxLines = 1
+            )
+            if (dateText.isNotEmpty()) {
+                Text(
+                    text = dateText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
-                if (dateText.isNotEmpty()) {
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }
@@ -1393,15 +1442,17 @@ private fun TransactionRowCard(
 @Composable
 fun CategoryAvatar(
     icon: Icon?,
-    size: Dp = 40.dp
+    size: Dp = 40.dp,
+    containerSurface: Color? = null,
+    isDarkSurface: Boolean? = null
 ) {
     val context = LocalContext.current
     val resolvedIcon = icon ?: IconLoader.UNKNOWN
     val colorScheme = MaterialTheme.colorScheme
-    val isDarkSurface = remember(colorScheme.surface) {
+    val resolvedDark = isDarkSurface ?: remember(colorScheme.surface) {
         ColorUtils.calculateLuminance(colorScheme.surface.toArgb()) < 0.5
     }
-    val containerSurface = segmentedListItemColor(colorScheme, isDarkSurface)
+    val resolvedSurface = containerSurface ?: segmentedListItemColor(colorScheme, resolvedDark)
 
     when (resolvedIcon) {
         is VectorIcon -> {
@@ -1411,9 +1462,7 @@ fun CategoryAvatar(
                 parseHexColorOrNull(resolvedIcon.colorHex)
             }
             val (bgColor, tintColor) = if (parsedColor != null) {
-                remember(parsedColor, containerSurface, isDarkSurface) {
-                    resolveAvatarColors(parsedColor, containerSurface, isDarkSurface)
-                }
+                resolveAvatarColors(parsedColor, resolvedSurface, resolvedDark)
             } else {
                 colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
             }
@@ -1421,8 +1470,7 @@ fun CategoryAvatar(
             Box(
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape)
-                    .background(bgColor),
+                    .background(bgColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (resId > 0) {
@@ -1446,14 +1494,11 @@ fun CategoryAvatar(
             val rawColor = remember(resolvedIcon) {
                 runCatching { Color(resolvedIcon.color) }.getOrNull() ?: Color(0xFFFFC107)
             }
-            val (bgColor, tintColor) = remember(rawColor, containerSurface, isDarkSurface) {
-                resolveAvatarColors(rawColor, containerSurface, isDarkSurface)
-            }
+            val (bgColor, tintColor) = resolveAvatarColors(rawColor, resolvedSurface, resolvedDark)
             Box(
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape)
-                    .background(bgColor),
+                    .background(bgColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1469,8 +1514,7 @@ fun CategoryAvatar(
             Box(
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape)
-                    .background(colorScheme.secondaryContainer),
+                    .background(colorScheme.secondaryContainer, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -2110,26 +2154,22 @@ private fun buildSplitSummaryText(
     return builder.toString()
 }
 
-private fun moneyToAnnotatedString(
-    spanned: Spanned,
-    fallbackColor: Color,
-    surfaceColor: Color,
-    isIncome: Boolean
+private fun buildMultiCurrencyAnnotatedString(
+    text: String,
+    amountColor: Color,
+    neutralColor: Color
 ): AnnotatedString {
-    val text = spanned.toString()
     return buildAnnotatedString {
         append(text)
-        val spans = spanned.getSpans(0, spanned.length, ForegroundColorSpan::class.java)
-        if (spans.isEmpty()) {
-            addStyle(SpanStyle(color = fallbackColor), 0, text.length)
-        } else {
-            for (span in spans) {
-                val start = spanned.getSpanStart(span).coerceIn(0, text.length)
-                val end = spanned.getSpanEnd(span).coerceIn(start, text.length)
-                val raw = Color(span.foregroundColor)
-                val adjusted = ensureReadableColor(raw, surfaceColor, isIncome)
-                addStyle(SpanStyle(color = adjusted), start, end)
+        addStyle(SpanStyle(color = amountColor), 0, text.length)
+        var searchFrom = 0
+        while (searchFrom < text.length) {
+            val idx = text.indexOf(" - ", startIndex = searchFrom)
+            if (idx < 0) {
+                break
             }
+            addStyle(SpanStyle(color = neutralColor), idx, idx + 3)
+            searchFrom = idx + 3
         }
     }
 }
@@ -2157,6 +2197,14 @@ internal fun ensureReadableColor(color: Color, background: Color, isIncome: Bool
 
 private const val MIN_AVATAR_ICON_CONTRAST = 4.5
 
+private data class AvatarColorCacheKey(
+    val rawArgb: Int,
+    val surfaceArgb: Int,
+    val isDarkSurface: Boolean
+)
+
+private val avatarColorCache = ConcurrentHashMap<AvatarColorCacheKey, Pair<Color, Color>>()
+
 internal fun resolveAvatarColors(
     rawColor: Color,
     containerSurface: Color,
@@ -2164,6 +2212,8 @@ internal fun resolveAvatarColors(
 ): Pair<Color, Color> {
     val rawArgb = rawColor.toArgb()
     val surfaceArgb = containerSurface.toArgb()
+    val cacheKey = AvatarColorCacheKey(rawArgb, surfaceArgb, isDarkSurface)
+    avatarColorCache[cacheKey]?.let { return it }
     val bgAlpha = if (isDarkSurface) 0.22f else 0.16f
     val initialBg = rawColor.copy(alpha = bgAlpha)
     val compositedBgArgb = ColorUtils.compositeColors(initialBg.toArgb(), surfaceArgb)
@@ -2206,7 +2256,9 @@ internal fun resolveAvatarColors(
     } else {
         initialBg
     }
-    return bgColor to adjustedTint
+    val result = bgColor to adjustedTint
+    avatarColorCache[cacheKey] = result
+    return result
 }
 
 private val parsedHexColorCache = ConcurrentHashMap<String, Color>()

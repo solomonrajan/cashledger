@@ -123,6 +123,7 @@ class TransactionMultiPanelViewPagerFragment :
     private var mCurrentWalletObserver: BroadcastReceiver? = null
     private var mObserverContext: Context? = null
     private var mLastGroupType: Group = PreferenceManager.getCurrentGroupType()
+    private var mLastFormattingSignature: String = TransactionComposeData.currentFormattingSignature()
 
     private var mTheme by mutableStateOf(ThemeEngine.getTheme())
     private var mWalletTitle by mutableStateOf("")
@@ -383,8 +384,10 @@ class TransactionMultiPanelViewPagerFragment :
             retainVisibleSelectedIds()
         }
         val groupType = PreferenceManager.getCurrentGroupType()
-        if (groupType != mLastGroupType) {
+        val formattingSig = TransactionComposeData.currentFormattingSignature()
+        if (groupType != mLastGroupType || formattingSig != mLastFormattingSignature) {
             mLastGroupType = groupType
+            mLastFormattingSignature = formattingSig
             refreshTransactions()
             refreshTransfers()
         }
@@ -988,7 +991,7 @@ class TransactionMultiPanelViewPagerFragment :
             resolver.query(DataContentProvider.CONTENT_TRANSACTIONS, null, selection, null, sortOrder)?.use { rawCursor ->
                 if (rawCursor.count > 0) {
                     TransactionHeaderCursor(rawCursor, groupType, null, null).use { cursor ->
-                        groups = TransactionComposeData.readGroupedTransactions(cursor)
+                        groups = TransactionComposeData.readGroupedTransactions(cursor, context)
                     }
                 }
             }
@@ -1028,7 +1031,7 @@ class TransactionMultiPanelViewPagerFragment :
             resolver.query(DataContentProvider.CONTENT_TRANSFERS, null, selection, null, sortOrder)?.use { rawCursor ->
                 if (rawCursor.count > 0) {
                     TransferHeaderCursor(rawCursor, groupType).use { cursor ->
-                        groups = TransactionComposeData.readGroupedTransfers(cursor)
+                        groups = TransactionComposeData.readGroupedTransfers(cursor, context)
                     }
                 }
             }
