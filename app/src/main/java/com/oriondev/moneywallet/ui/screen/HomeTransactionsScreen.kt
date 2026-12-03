@@ -246,6 +246,7 @@ fun HomeTransactionsScreen(
     onWalletPicked: (Wallet) -> Unit,
     onConfirmMove: (TransactionDialogState.ConfirmMove) -> Unit,
     onNewWalletClick: () -> Unit,
+    onManageWalletsClick: () -> Unit,
     onRequestChangeCategorySelected: () -> Unit,
     onRequestDeleteSingleTransaction: (Long) -> Unit,
     onConfirmDeleteSingleTransaction: (Long) -> Unit,
@@ -526,6 +527,7 @@ fun HomeTransactionsScreen(
             onWalletPicked = onWalletPicked,
             onConfirmMove = onConfirmMove,
             onNewWalletClick = onNewWalletClick,
+            onManageWalletsClick = onManageWalletsClick,
             onConfirmDeleteTransfer = onConfirmDeleteTransfer
         )
     }
@@ -1416,6 +1418,7 @@ private fun HomeDialogs(
     onWalletPicked: (Wallet) -> Unit,
     onConfirmMove: (TransactionDialogState.ConfirmMove) -> Unit,
     onNewWalletClick: () -> Unit,
+    onManageWalletsClick: () -> Unit,
     onConfirmDeleteTransfer: (Long) -> Unit
 ) {
     when (dialogState) {
@@ -1429,7 +1432,7 @@ private fun HomeDialogs(
                 theme = theme,
                 onDismiss = onDismiss,
                 onSelectWallet = onSelectCurrentWallet,
-                onNewWalletClick = onNewWalletClick
+                onManageWalletsClick = onManageWalletsClick
             )
         }
         is HomeDialogState.TransactionDialog -> {
@@ -1474,7 +1477,7 @@ private fun HomeWalletSelectorSheet(
     theme: ITheme,
     onDismiss: () -> Unit,
     onSelectWallet: (Long, String?) -> Unit,
-    onNewWalletClick: () -> Unit
+    onManageWalletsClick: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
@@ -1543,8 +1546,8 @@ private fun HomeWalletSelectorSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                OutlinedButton(onClick = onNewWalletClick) {
-                    Text(text = stringResource(id = R.string.action_new_wallet))
+                OutlinedButton(onClick = onManageWalletsClick) {
+                    Text(text = stringResource(id = R.string.action_manage_wallets))
                 }
             }
 

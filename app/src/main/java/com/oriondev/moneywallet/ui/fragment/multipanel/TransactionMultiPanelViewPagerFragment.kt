@@ -69,6 +69,7 @@ import com.oriondev.moneywallet.ui.activity.NewEditTransferActivity
 import com.oriondev.moneywallet.ui.activity.NewEditWalletActivity
 import com.oriondev.moneywallet.ui.activity.PeriodDetailActivity
 import com.oriondev.moneywallet.ui.activity.SearchActivity
+import com.oriondev.moneywallet.ui.activity.WalletListActivity
 import com.oriondev.moneywallet.ui.fragment.base.NavigableFragment
 import com.oriondev.moneywallet.ui.fragment.base.TransactionSelectionMode
 import com.oriondev.moneywallet.ui.screen.HomeDetailTarget
@@ -271,6 +272,11 @@ class TransactionMultiPanelViewPagerFragment :
                         startActivity(Intent(activity, NewEditWalletActivity::class.java))
                     }
                 }
+                val onManageWalletsClickCb = remember(this) {
+                    {
+                        openManageWallets()
+                    }
+                }
                 val onRequestChangeCategorySelectedCb = remember(this) { { launchCategoryPicker() } }
                 val onRequestDeleteSingleTransactionCb = remember(this) {
                     { id: Long ->
@@ -351,6 +357,7 @@ class TransactionMultiPanelViewPagerFragment :
                         onWalletPicked = onWalletPickedCb,
                         onConfirmMove = onConfirmMoveCb,
                         onNewWalletClick = onNewWalletClickCb,
+                        onManageWalletsClick = onManageWalletsClickCb,
                         onRequestChangeCategorySelected = onRequestChangeCategorySelectedCb,
                         onRequestDeleteSingleTransaction = onRequestDeleteSingleTransactionCb,
                         onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransactionCb,
@@ -430,6 +437,13 @@ class TransactionMultiPanelViewPagerFragment :
         val ctx = context ?: return
         mCurrentWalletId = walletId
         PreferenceManager.setCurrentWallet(ctx, walletId, walletName)
+    }
+
+    internal fun openManageWallets() {
+        mDialogState = HomeDialogState.None
+        activity?.let { act ->
+            startActivity(Intent(act, WalletListActivity::class.java))
+        }
     }
 
     override fun navigateBack(): Boolean {

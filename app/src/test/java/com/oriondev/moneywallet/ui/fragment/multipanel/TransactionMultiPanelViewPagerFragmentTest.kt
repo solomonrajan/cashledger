@@ -39,6 +39,7 @@ import com.oriondev.moneywallet.storage.database.TransferContentValuesBuilder
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.MainActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
+import com.oriondev.moneywallet.ui.activity.WalletListActivity
 import com.oriondev.moneywallet.ui.screen.TransactionComposeData
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.DateUtils
@@ -185,6 +186,22 @@ class TransactionMultiPanelViewPagerFragmentTest {
         val ledger = TransactionComposeData.loadWalletLedger(mResolver)
         assertEquals(listOf("Cash", "Bank"), ledger.wallets.map { it.name })
         assertNull(ledger.totalMoney)
+    }
+
+    @Test
+    fun manageWalletsActionFromHomeLaunchesWalletListActivity() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                idleMainLooper()
+                val fragment = activity.supportFragmentManager
+                    .findFragmentById(R.id.fragment_container) as? TransactionMultiPanelViewPagerFragment
+                assertNotNull(fragment)
+                fragment?.openManageWallets()
+                val startedIntent = shadowOf(activity).nextStartedActivity
+                assertNotNull(startedIntent)
+                assertEquals(WalletListActivity::class.java.name, startedIntent.component?.className)
+            }
+        }
     }
 
     private fun idleMainLooper() {
