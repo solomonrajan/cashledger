@@ -21,6 +21,8 @@ package com.oriondev.moneywallet.ui.screen
 
 import androidx.compose.ui.platform.ComposeView
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.oriondev.moneywallet.background.IconGroupLoader
 import com.oriondev.moneywallet.model.ColorIcon
 import com.oriondev.moneywallet.model.IconGroup
 import com.oriondev.moneywallet.model.VectorIcon
@@ -127,6 +129,31 @@ class IconListScreenTest {
                 assertFalse(activity.isFinishing)
             }
         }
+    }
+
+    @Test
+    fun iconCatalogHasNoDuplicatesAndAllDrawablesResolve() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val groups = IconGroupLoader(context).loadInBackground()
+        assertEquals(17, groups.size)
+
+        val seenResources = HashSet<String>()
+        var totalIcons = 0
+        for (group in groups) {
+            assertTrue("Group ${group.groupName} should not be empty", group.groupIcons.isNotEmpty())
+            for (icon in group.groupIcons) {
+                val vector = icon as? VectorIcon
+                assertTrue("Expected VectorIcon in catalog", vector != null)
+                val resourceName = vector?.getResourceName() ?: ""
+                assertTrue("Duplicate icon resource $resourceName in catalog", seenResources.add(resourceName))
+                assertTrue(
+                    "Missing drawable for $resourceName",
+                    icon.getDrawable(context) != null
+                )
+                totalIcons++
+            }
+        }
+        assertEquals(277, totalIcons)
     }
 
     private fun hasComposeView(view: android.view.View): Boolean {

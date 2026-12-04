@@ -111,6 +111,7 @@ class IconGroupLoader(context: Context) :
             "icon_category_party" -> "#9C27B0"
             "icon_category_baby" -> "#03A9F4"
             "icon_category_beauty_and_wellness" -> "#F44336" // Red for heart
+            "icon_category_work_and_education" -> "#5C6BC0"
             "icon_category_others" -> "#9E9E9E" // Grey for others
             else -> "#9E9E9E"
         }
