@@ -825,4 +825,7 @@
     <string name="hint_widget_show_when_locked">"Show The Balance Even When The App Is Locked"</string>
 
     <string name="icon_category_others">"Others"</string>
+    <string name="hint_search_icons">"Search icons"</string>
+    <string name="action_clear_search">"Clear search"</string>
+    <string name="filter_all_categories">"All"</string>
 </resources>

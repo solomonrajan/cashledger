@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -21,101 +22,94 @@ package com.oriondev.moneywallet.ui.activity
 
 import android.content.Intent
 import android.os.Bundle
-import android.util.DisplayMetrics
-import android.view.LayoutInflater
-import android.view.Menu
-import android.view.ViewGroup
-import androidx.annotation.MenuRes
-import androidx.annotation.StringRes
-import androidx.appcompat.widget.SearchView
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.loader.app.LoaderManager
 import androidx.loader.content.Loader
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.background.IconGroupLoader
 import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.model.IconGroup
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelActivity
-import com.oriondev.moneywallet.ui.adapter.recycler.IconAdapter
-import com.oriondev.moneywallet.ui.view.AdvancedRecyclerView
+import com.oriondev.moneywallet.ui.activity.base.BaseActivity
+import com.oriondev.moneywallet.ui.screen.IconCategoryGroupUi
+import com.oriondev.moneywallet.ui.screen.IconListScreen
+import com.oriondev.moneywallet.ui.screen.IconListUiState
+import com.oriondev.moneywallet.ui.screen.buildIconCategoryGroups
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 
 /**
  * Created by andrea on 03/02/18.
  */
-class IconListActivity : SinglePanelActivity(),
-    SwipeRefreshLayout.OnRefreshListener,
-    LoaderManager.LoaderCallbacks<List<IconGroup>>,
-    IconAdapter.Controller {
+class IconListActivity : BaseActivity(),
+    LoaderManager.LoaderCallbacks<List<IconGroup>> {
 
-    private var mAdvancedRecyclerView: AdvancedRecyclerView? = null
-    private var mAdapter: IconAdapter? = null
-    private var mIconSpan: Int = 0
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mGroups by mutableStateOf<List<IconCategoryGroupUi>>(emptyList())
+    private var mIsInitialLoading by mutableStateOf(true)
+    private var mIsRefreshing by mutableStateOf(false)
+    private var mSearchQuery by mutableStateOf("")
+    private var mSelectedCategory by mutableStateOf<String?>(null)
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_activity_single_panel_body_list, parent, true)
-        val recyclerView: AdvancedRecyclerView = view.findViewById(R.id.advanced_recycler_view)
-        mAdvancedRecyclerView = recyclerView
-        mIconSpan = getIconSpanCount()
-        val gridLayoutManager = GridLayoutManager(this, mIconSpan).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int {
-                    return if (mAdapter?.isHeader(position) == true) mIconSpan else 1
-                }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            mSearchQuery = savedInstanceState.getString(SS_SEARCH_QUERY, "")
+            mSelectedCategory = savedInstanceState.getString(SS_SELECTED_CATEGORY)
+        }
+
+        LoaderManager.getInstance(this).initLoader(ICON_LOADER_ID, null, this)
+
+        setContent {
+            CashLedgerTheme(theme = mTheme) {
+                IconListScreen(
+                    uiState = IconListUiState(
+                        groups = mGroups,
+                        isInitialLoading = mIsInitialLoading,
+                        isRefreshing = mIsRefreshing
+                    ),
+                    searchQuery = mSearchQuery,
+                    selectedCategory = mSelectedCategory,
+                    onSearchQueryChange = { mSearchQuery = it },
+                    onCategorySelected = { mSelectedCategory = it },
+                    onRefresh = { refreshIcons() },
+                    onIconClick = { icon -> selectIcon(icon) },
+                    onBackClick = { finish() }
+                )
             }
         }
-        recyclerView.layoutManager = gridLayoutManager
-        recyclerView.setEmptyText(R.string.message_no_icon_found)
-        val adapter = IconAdapter(this)
-        mAdapter = adapter
-        recyclerView.adapter = adapter
-        recyclerView.setOnRefreshListener(this)
-        recyclerView.setState(AdvancedRecyclerView.State.LOADING)
     }
 
-    private fun getIconSpanCount(): Int {
-        val displayMetrics: DisplayMetrics = resources.displayMetrics
-        val dpWidth = displayMetrics.widthPixels / displayMetrics.density
-        // on large screen the panel width is not equal to the display width
-        // so we have to dynamically calculate the panel width
-        return when {
-            dpWidth < 600 -> (dpWidth / ICON_WIDTH_DP).toInt()
-            dpWidth in 600.0..<840.0 -> 540 / ICON_WIDTH_DP
-            else -> 640 / ICON_WIDTH_DP
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SS_SEARCH_QUERY, mSearchQuery)
+        outState.putString(SS_SELECTED_CATEGORY, mSelectedCategory)
     }
 
-    override fun onViewCreated(savedInstanceState: Bundle?) {
+    override fun onThemeSetup(theme: ITheme) {
+        mTheme = theme
+        super.onThemeSetup(theme)
+    }
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    private fun refreshIcons() {
+        mIsRefreshing = true
         LoaderManager.getInstance(this).restartLoader(ICON_LOADER_ID, null, this)
     }
 
-    @StringRes
-    override fun getActivityTitleRes(): Int = R.string.title_activity_icon_list
-
-    override fun isFloatingActionButtonEnabled(): Boolean = false
-
-    @MenuRes
-    override fun onInflateMenu(): Int = R.menu.menu_icon_list
-
-    override fun onMenuCreated(menu: Menu) {
-        val searchItem = menu.findItem(R.id.action_search)
-        if (searchItem != null) {
-            val searchView = searchItem.actionView as? SearchView
-            searchView?.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-                override fun onQueryTextSubmit(query: String?): Boolean {
-                    mAdapter?.setFilter(query)
-                    return true
-                }
-
-                override fun onQueryTextChange(newText: String?): Boolean {
-                    mAdapter?.setFilter(newText)
-                    return true
-                }
-            })
-        }
-    }
-
-    override fun onIconClick(icon: Icon) {
+    private fun selectIcon(icon: Icon) {
         val intent = Intent().apply {
             putExtra(RESULT_ICON, icon)
         }
@@ -123,32 +117,25 @@ class IconListActivity : SinglePanelActivity(),
         finish()
     }
 
-    override fun onRefresh() {
-        LoaderManager.getInstance(this).restartLoader(ICON_LOADER_ID, null, this)
-        mAdvancedRecyclerView?.setState(AdvancedRecyclerView.State.REFRESHING)
-    }
-
     override fun onCreateLoader(id: Int, args: Bundle?): Loader<List<IconGroup>> {
         return IconGroupLoader(this)
     }
 
     override fun onLoadFinished(loader: Loader<List<IconGroup>>, iconGroups: List<IconGroup>?) {
-        mAdapter?.setIconGroups(iconGroups)
-        if (!iconGroups.isNullOrEmpty()) {
-            mAdvancedRecyclerView?.setState(AdvancedRecyclerView.State.READY)
-        } else {
-            mAdvancedRecyclerView?.setState(AdvancedRecyclerView.State.EMPTY)
-        }
+        mGroups = buildIconCategoryGroups(iconGroups ?: emptyList())
+        mIsInitialLoading = false
+        mIsRefreshing = false
     }
 
     override fun onLoaderReset(loader: Loader<List<IconGroup>>) {
-        // nothing to release
+        // immutable data kept until replacement load finishes
     }
 
     companion object {
         const val RESULT_ICON = "IconListActivity::Result::SelectedIcon"
 
         private const val ICON_LOADER_ID = 46
-        private const val ICON_WIDTH_DP = 48
+        private const val SS_SEARCH_QUERY = "IconListActivity::SavedState::SearchQuery"
+        private const val SS_SELECTED_CATEGORY = "IconListActivity::SavedState::SelectedCategory"
     }
 }
