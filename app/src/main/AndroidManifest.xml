@@ -88,7 +88,9 @@
         <activity android:name=".ui.activity.CategoryPickerActivity" />
         <activity android:name=".ui.activity.CategorySortActivity" />
         <activity android:name=".ui.activity.CategoryRuleSortActivity" />
-        <activity android:name=".ui.activity.IconListActivity" />
+        <activity
+            android:name=".ui.activity.IconListActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.activity.CalculatorActivity"
             android:windowSoftInputMode="stateAlwaysHidden" />

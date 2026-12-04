@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -278,8 +277,7 @@ fun IconListScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = startPadding, top = topPadding, end = endPadding)
-                .imePadding(),
+                .padding(start = startPadding, top = topPadding, end = endPadding),
             contentAlignment = Alignment.TopCenter
         ) {
             val contentModifier = if (maxWidth >= 600.dp) {
@@ -312,7 +310,9 @@ fun IconListScreen(
                 PullToRefreshBox(
                     isRefreshing = uiState.isRefreshing,
                     onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
                 ) {
                     when {
                         uiState.isInitialLoading && uiState.groups.isEmpty() -> {
@@ -650,7 +650,7 @@ private fun IconEmptyState(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 32.dp + bottomPadding)
+            .padding(start = 32.dp, top = 16.dp, end = 32.dp, bottom = 16.dp + bottomPadding)
             .testTag("icons_empty_state"),
         contentAlignment = Alignment.Center
     ) {

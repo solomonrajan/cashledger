@@ -19,7 +19,11 @@
 
 package com.oriondev.moneywallet.ui.screen
 
+import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.oriondev.moneywallet.background.IconGroupLoader
@@ -154,6 +158,26 @@ class IconListScreenTest {
             }
         }
         assertEquals(277, totalIcons)
+    }
+
+    @Test
+    fun iconListActivityUsesAdjustResizeAndSingleKeyboardInset() {
+        ActivityScenario.launch(IconListActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                @Suppress("DEPRECATION")
+                val adjustMode = activity.window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+                @Suppress("DEPRECATION")
+                assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjustMode)
+
+                val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                val fakeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 48, 0, 48))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+                    .build()
+                ViewCompat.dispatchApplyWindowInsets(content, fakeInsets)
+                assertEquals(272, content.paddingBottom)
+            }
+        }
     }
 
     private fun hasComposeView(view: android.view.View): Boolean {
