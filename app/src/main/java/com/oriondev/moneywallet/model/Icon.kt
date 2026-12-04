@@ -24,6 +24,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.Parcelable
 import android.widget.ImageView
+import androidx.compose.runtime.Immutable
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -31,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Created by andrea on 23/01/18.
  */
+@Immutable
 abstract class Icon internal constructor() : Parcelable {
 
     enum class Type(private val mType: String) {

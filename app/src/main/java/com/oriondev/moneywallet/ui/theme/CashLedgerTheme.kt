@@ -56,6 +56,7 @@ import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
+import java.util.concurrent.ConcurrentHashMap
 
 /** Material Amber 500 default seed used to derive the app-wide M3 Tonal Spot color scheme. */
 const val AMBER_SEED_COLOR_ARGB: Int = 0xFFFFC107.toInt()
@@ -190,6 +191,20 @@ fun buildM3ColorScheme(
     )
 }
 
+private const val MAX_SCHEME_CACHE_SIZE = 16
+
+private data class TonalSpotSchemeCacheKey(
+    val seedColorArgb: Int,
+    val isDark: Boolean,
+    val isDeepDark: Boolean,
+    val contrastLevel: Double
+)
+
+private val tonalSpotSchemeCache = ConcurrentHashMap<TonalSpotSchemeCacheKey, ColorScheme>()
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val CashLedgerMotionScheme: MotionScheme = MotionScheme.expressive()
+
 /**
  * Generates an official Material Design 3 **Tonal Spot** [ColorScheme] (`SchemeTonalSpot`) from
  * [seedColorArgb] at [contrastLevel] (defaulting to [HIGH_CONTRAST_LEVEL] = `1.0`, shifting
@@ -202,6 +217,9 @@ fun buildTonalSpotM3ColorScheme(
     isDeepDark: Boolean = false,
     contrastLevel: Double = HIGH_CONTRAST_LEVEL
 ): ColorScheme {
+    val cacheKey = TonalSpotSchemeCacheKey(seedColorArgb, isDark, isDeepDark, contrastLevel)
+    tonalSpotSchemeCache[cacheKey]?.let { return it }
+
     val scheme = SchemeTonalSpot(Hct.fromInt(seedColorArgb), isDark, contrastLevel)
     val base = if (isDark) {
         darkColorScheme(
@@ -296,6 +314,10 @@ fun buildTonalSpotM3ColorScheme(
         base
     }
     if (contrastLevel < HIGH_CONTRAST_LEVEL) {
+        if (tonalSpotSchemeCache.size >= MAX_SCHEME_CACHE_SIZE) {
+            tonalSpotSchemeCache.clear()
+        }
+        tonalSpotSchemeCache[cacheKey] = surfaceAdjusted
         return surfaceAdjusted
     }
     val primarySurfaces = listOf(
@@ -303,7 +325,7 @@ fun buildTonalSpotM3ColorScheme(
         surfaceAdjusted.surfaceContainerLowest,
         surfaceAdjusted.surfaceContainer
     )
-    return surfaceAdjusted.copy(
+    val highContrastScheme = surfaceAdjusted.copy(
         onPrimary = ensureAaaForeground(
             foreground = surfaceAdjusted.onPrimary,
             backgrounds = listOf(surfaceAdjusted.primary),
@@ -325,6 +347,11 @@ fun buildTonalSpotM3ColorScheme(
             preferLighter = isDark
         )
     )
+    if (tonalSpotSchemeCache.size >= MAX_SCHEME_CACHE_SIZE) {
+        tonalSpotSchemeCache.clear()
+    }
+    tonalSpotSchemeCache[cacheKey] = highContrastScheme
+    return highContrastScheme
 }
 
 @SuppressLint("RestrictedApi")
@@ -425,7 +452,7 @@ fun CashLedgerTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = CashLedgerTypography,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = CashLedgerMotionScheme,
             content = content
         )
     }
@@ -438,28 +465,35 @@ fun CashLedgerTheme(
 @Composable
 fun CashLedgerTheme(
     theme: ITheme,
+    themeVersion: Int = 0,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
-    val settings by ThemePreferencesStore.state.collectAsState()
     val resolvedDark = if (theme.mode == ThemeEngine.Mode.SYSTEM_DEFAULT) {
         systemDark
     } else {
         theme.isDark
     }
-    val dynamicEnabled = (theme as? ThemeEngine)?.isDynamicColorEnabled ?: settings.useDynamicColor
-    val activePalette = (theme as? ThemeEngine)?.palette ?: settings.palette
+    val engine = theme as? ThemeEngine
+    val seedColor = if (engine != null) {
+        engine.resolveSeedColor(context, resolvedDark)
+    } else {
+        theme.colorPrimary
+    }
+    val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
     val colorScheme = remember(
-        context,
-        theme.mode,
-        theme.colorPrimary,
-        theme.colorAccent,
+        themeVersion,
+        seedColor,
         resolvedDark,
-        dynamicEnabled,
-        activePalette
+        isDeepDark
     ) {
-        buildM3ColorScheme(context, theme, isDarkOverride = resolvedDark)
+        buildTonalSpotM3ColorScheme(
+            seedColorArgb = seedColor,
+            isDark = resolvedDark,
+            isDeepDark = isDeepDark,
+            contrastLevel = HIGH_CONTRAST_LEVEL
+        )
     }
     val semanticColors = remember(resolvedDark) {
         cashLedgerSemanticColors(isDark = resolvedDark)
@@ -468,7 +502,7 @@ fun CashLedgerTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = CashLedgerTypography,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = CashLedgerMotionScheme,
             content = content
         )
     }

@@ -25,11 +25,12 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -62,6 +63,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -236,6 +238,58 @@ data class TransactionListUiState(
     val wallets: List<Wallet>
 )
 
+@Immutable
+internal data class FinancialAppearanceConfig(
+    val isDark: Boolean,
+    val showPlusMinus: Boolean,
+    val customIncomeColor: Color? = null,
+    val customExpenseColor: Color? = null
+)
+
+@Immutable
+internal data class WalletListState(
+    val wallets: List<Wallet> = emptyList()
+)
+
+@Composable
+internal fun rememberFinancialAppearanceConfig(
+    theme: ITheme,
+    themeVersion: Int = 0,
+    semanticColors: com.oriondev.moneywallet.ui.theme.CashLedgerSemanticColors = LocalCashLedgerColors.current
+): FinancialAppearanceConfig {
+    val isDark = theme.isDark
+    val showPlusMinus = PreferenceManager.isShowPlusMinusSymbolEnabled()
+    val hasCustomIncome = PreferenceManager.hasCustomIncomeColor()
+    val rawIncome = if (hasCustomIncome) PreferenceManager.getCurrentIncomeColor() else 0
+    val hasCustomExpense = PreferenceManager.hasCustomExpenseColor()
+    val rawExpense = if (hasCustomExpense) PreferenceManager.getCurrentExpenseColor() else 0
+    return remember(
+        themeVersion,
+        isDark,
+        showPlusMinus,
+        hasCustomIncome,
+        rawIncome,
+        hasCustomExpense,
+        rawExpense,
+        semanticColors
+    ) {
+        FinancialAppearanceConfig(
+            isDark = isDark,
+            showPlusMinus = showPlusMinus,
+            customIncomeColor = if (hasCustomIncome) {
+                Color(theme.getVisibleColor(rawIncome, semanticColors.incomeColor.toArgb()))
+            } else {
+                null
+            },
+            customExpenseColor = if (hasCustomExpense) {
+                Color(theme.getVisibleColor(rawExpense, semanticColors.expenseColor.toArgb()))
+            } else {
+                null
+            }
+        )
+    }
+}
+
 sealed interface TransactionDialogState {
     data object None : TransactionDialogState
     data class ConfirmDeleteSingle(val transactionId: Long) : TransactionDialogState
@@ -306,7 +360,8 @@ fun TransactionListScreen(
     onDismissDialog: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    val moneyFormatter = remember(theme) { MoneyFormatter.getInstance() }
+    val appearance = rememberFinancialAppearanceConfig(theme)
+    val walletListState = remember(uiState.wallets) { WalletListState(uiState.wallets) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -394,8 +449,7 @@ fun TransactionListScreen(
                     ) {
                         TransactionListPane(
                             uiState = uiState,
-                            moneyFormatter = moneyFormatter,
-                            theme = theme,
+                            appearance = appearance,
                             highlightActiveRow = true,
                             maxContentWidth = Dp.Unspecified,
                             onRefresh = onRefresh,
@@ -432,8 +486,7 @@ fun TransactionListScreen(
                                 TransactionDetailContent(
                                     detail = uiState.detailState,
                                     isLoading = uiState.isDetailLoading,
-                                    moneyFormatter = moneyFormatter,
-                                    theme = theme,
+                                    appearance = appearance,
                                     onAttachmentClick = onAttachmentClick
                                 )
                             }
@@ -478,8 +531,7 @@ fun TransactionListScreen(
                                 TransactionDetailContent(
                                     detail = uiState.detailState,
                                     isLoading = uiState.isDetailLoading,
-                                    moneyFormatter = moneyFormatter,
-                                    theme = theme,
+                                    appearance = appearance,
                                     onAttachmentClick = onAttachmentClick,
                                     bottomContentPadding = 16.dp + bottomInsetPadding
                                 )
@@ -488,8 +540,7 @@ fun TransactionListScreen(
                     } else {
                         TransactionListPane(
                             uiState = uiState,
-                            moneyFormatter = moneyFormatter,
-                            theme = theme,
+                            appearance = appearance,
                             highlightActiveRow = false,
                             maxContentWidth = maxContentWidth,
                             onRefresh = onRefresh,
@@ -506,7 +557,7 @@ fun TransactionListScreen(
 
         TransactionDialogs(
             dialogState = dialogState,
-            wallets = uiState.wallets,
+            walletListState = walletListState,
             onDismiss = onDismissDialog,
             onConfirmDeleteSingle = onConfirmDeleteSingle,
             onConfirmDeleteSelected = onConfirmDeleteSelected,
@@ -740,14 +791,14 @@ internal fun DetailTopAppBar(
 @Composable
 internal fun TransactionListPane(
     uiState: TransactionListUiState,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     highlightActiveRow: Boolean,
     maxContentWidth: Dp,
     onRefresh: () -> Unit,
     onTogglePeriod: (String) -> Unit,
     onTransactionClick: (TransactionRowItem) -> Unit,
     onTransactionLongClick: (TransactionRowItem) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 24.dp,
     emptyBottomPadding: Dp = 0.dp,
     onHeaderReportClick: ((Date, Date) -> Unit)? = null
@@ -807,33 +858,15 @@ internal fun TransactionListPane(
             else -> {
                 val colorScheme = MaterialTheme.colorScheme
                 val semanticColors = LocalCashLedgerColors.current
-                val isDark = theme.isDark
-                val showPlusMinus = remember(moneyFormatter) { moneyFormatter.isShowSymbolEnabled }
-                val palette = remember(colorScheme, semanticColors, isDark) {
+                val isDark = appearance.isDark
+                val showPlusMinus = appearance.showPlusMinus
+                val palette = remember(colorScheme, semanticColors, appearance) {
                     val canvasColor = segmentedListCanvasColor(colorScheme, isDark)
                     val defaultItemColor = segmentedListItemColor(colorScheme, isDark)
                     val selectedItemColor = colorScheme.secondaryContainer
                     val activeItemColor = colorScheme.surfaceContainerHigh
-                    val rawIncome = if (PreferenceManager.hasCustomIncomeColor()) {
-                        Color(
-                            theme.getVisibleColor(
-                                PreferenceManager.getCurrentIncomeColor(),
-                                semanticColors.incomeColor.toArgb()
-                            )
-                        )
-                    } else {
-                        semanticColors.incomeColor
-                    }
-                    val rawExpense = if (PreferenceManager.hasCustomExpenseColor()) {
-                        Color(
-                            theme.getVisibleColor(
-                                PreferenceManager.getCurrentExpenseColor(),
-                                semanticColors.expenseColor.toArgb()
-                            )
-                        )
-                    } else {
-                        semanticColors.expenseColor
-                    }
+                    val rawIncome = appearance.customIncomeColor ?: semanticColors.incomeColor
+                    val rawExpense = appearance.customExpenseColor ?: semanticColors.expenseColor
                     TransactionRowPalette(
                         isDark = isDark,
                         canvasColor = canvasColor,
@@ -851,7 +884,8 @@ internal fun TransactionListPane(
                     )
                 }
                 val selectionActive = uiState.selectedIds.isNotEmpty()
-                val listState = rememberLazyListState()
+                val incomesLabel = stringResource(id = R.string.hint_incomes)
+                val expensesLabel = stringResource(id = R.string.hint_expenses)
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
@@ -883,7 +917,8 @@ internal fun TransactionListPane(
                                     isCollapsed = isCollapsed,
                                     incomeColor = palette.incomeHeader,
                                     expenseColor = palette.expenseHeader,
-                                    moneyFormatter = moneyFormatter,
+                                    incomesLabel = incomesLabel,
+                                    expensesLabel = expensesLabel,
                                     topPadding = if (groupIndex > 0) 14.dp else 0.dp,
                                     onToggleCollapse = onTogglePeriod,
                                     onHeaderClick = onHeaderReportClick
@@ -898,13 +933,8 @@ internal fun TransactionListPane(
                                 ) { index, row ->
                                     val isSelected = selectionActive && uiState.selectedIds.contains(row.id)
                                     val isActive = highlightActiveRow && uiState.activeTransactionId == row.id
-                                    val itemShape = if (selectionActive) {
-                                        rememberSegmentedItemShape(
-                                            index = index,
-                                            count = groupSize,
-                                            isSelected = isSelected,
-                                            animateShape = true
-                                        )
+                                    val itemShape = if (isSelected) {
+                                        SegmentedSingleShape
                                     } else {
                                         staticSegmentedItemShape(index = index, count = groupSize)
                                     }
@@ -912,11 +942,9 @@ internal fun TransactionListPane(
                                         item = row,
                                         itemShape = itemShape,
                                         isSelected = isSelected,
-                                        selectionActive = selectionActive,
                                         isActive = isActive,
                                         showPlusMinus = showPlusMinus,
                                         palette = palette,
-                                        moneyFormatter = moneyFormatter,
                                         onItemClick = onTransactionClick,
                                         onItemLongClick = onTransactionLongClick
                                     )
@@ -930,7 +958,7 @@ internal fun TransactionListPane(
     }
 }
 
-private val SegmentedSingleShape = RoundedCornerShape(20.dp)
+internal val SegmentedSingleShape = RoundedCornerShape(20.dp)
 private val SegmentedTopShape = RoundedCornerShape(
     topStart = 20.dp,
     topEnd = 20.dp,
@@ -948,7 +976,7 @@ private val SegmentedBottomShape = RoundedCornerShape(
 internal fun staticSegmentedItemShape(
     index: Int,
     count: Int
-): Shape {
+): RoundedCornerShape {
     return when {
         count <= 1 -> SegmentedSingleShape
         index == 0 -> SegmentedTopShape
@@ -981,7 +1009,7 @@ internal fun rememberSegmentedItemShape(
     count: Int,
     isSelected: Boolean,
     animateShape: Boolean = true
-): Shape {
+): RoundedCornerShape {
     if (!animateShape) {
         return if (isSelected) SegmentedSingleShape else staticSegmentedItemShape(index = index, count = count)
     }
@@ -1085,6 +1113,8 @@ private fun PeriodDateRangeSelector(
 private fun PeriodIncomeExpenseColumn(
     incomeText: String,
     expenseText: String,
+    incomesLabel: String,
+    expensesLabel: String,
     incomeColor: Color,
     expenseColor: Color
 ) {
@@ -1099,7 +1129,7 @@ private fun PeriodIncomeExpenseColumn(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(id = R.string.hint_incomes),
+                text = incomesLabel,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = dividerColor,
@@ -1116,7 +1146,7 @@ private fun PeriodIncomeExpenseColumn(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(id = R.string.hint_expenses),
+                text = expensesLabel,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = dividerColor,
@@ -1179,7 +1209,8 @@ internal fun PeriodHeaderCard(
     isCollapsed: Boolean,
     incomeColor: Color,
     expenseColor: Color,
-    moneyFormatter: MoneyFormatter,
+    incomesLabel: String,
+    expensesLabel: String,
     topPadding: Dp = 0.dp,
     onToggleCollapse: (String) -> Unit,
     onHeaderClick: ((Date, Date) -> Unit)? = null
@@ -1194,16 +1225,16 @@ internal fun PeriodHeaderCard(
     val dateRangeText = header.formattedDateRange ?: remember(header.startDate, header.endDate) {
         DateFormatter.getDateRange(context, header.startDate, header.endDate)
     }
-    val netText = header.formattedNetAmount ?: remember(header.netMoney, moneyFormatter) {
-        moneyFormatter.getNotTintedString(header.netMoney)
+    val netText = header.formattedNetAmount ?: remember(header.netMoney) {
+        MoneyFormatter.getInstance().getNotTintedString(header.netMoney)
     }
-    val incomeText = header.formattedIncomeAmount ?: remember(header.incomeMoney, header.netMoney, moneyFormatter) {
+    val incomeText = header.formattedIncomeAmount ?: remember(header.incomeMoney, header.netMoney) {
         val income = TransactionCursorAdapter.orZero(header.incomeMoney, header.netMoney)
-        moneyFormatter.getFlowDisplayText(income, MoneyFormatter.TintMode.INCOME)
+        MoneyFormatter.getInstance().getFlowDisplayText(income, MoneyFormatter.TintMode.INCOME)
     }
-    val expenseText = header.formattedExpenseAmount ?: remember(header.expenseMoney, header.netMoney, moneyFormatter) {
+    val expenseText = header.formattedExpenseAmount ?: remember(header.expenseMoney, header.netMoney) {
         val expense = TransactionCursorAdapter.orZero(header.expenseMoney, header.netMoney)
-        moneyFormatter.getFlowDisplayText(expense, MoneyFormatter.TintMode.EXPENSE)
+        MoneyFormatter.getInstance().getFlowDisplayText(expense, MoneyFormatter.TintMode.EXPENSE)
     }
 
     Row(
@@ -1248,6 +1279,8 @@ internal fun PeriodHeaderCard(
         PeriodIncomeExpenseColumn(
             incomeText = incomeText,
             expenseText = expenseText,
+            incomesLabel = incomesLabel,
+            expensesLabel = expensesLabel,
             incomeColor = incomeColor,
             expenseColor = expenseColor
         )
@@ -1260,30 +1293,18 @@ private val HeaderCardShape = RoundedCornerShape(12.dp)
 @Composable
 private fun TransactionRowCard(
     item: TransactionRowItem,
-    itemShape: Shape,
+    itemShape: RoundedCornerShape,
     isSelected: Boolean,
-    selectionActive: Boolean,
     isActive: Boolean,
     showPlusMinus: Boolean,
     palette: TransactionRowPalette,
-    moneyFormatter: MoneyFormatter,
     onItemClick: (TransactionRowItem) -> Unit,
     onItemLongClick: (TransactionRowItem) -> Unit
 ) {
-    val targetBackground = when {
+    val backgroundColor = when {
         isSelected -> palette.selectedItemColor
         isActive -> palette.activeItemColor
         else -> palette.defaultItemColor
-    }
-    val backgroundColor = if (selectionActive || isActive) {
-        val animated by animateColorAsState(
-            targetValue = targetBackground,
-            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-            label = "TransactionRowBackground"
-        )
-        animated
-    } else {
-        targetBackground
     }
 
     val isIncome = item.direction == Contract.Direction.INCOME
@@ -1292,13 +1313,14 @@ private fun TransactionRowCard(
         isActive -> if (isIncome) palette.incomeActive else palette.expenseActive
         else -> if (isIncome) palette.incomeDefault else palette.expenseDefault
     }
-    val amountText = item.formattedAmount ?: remember(item.currency, item.money, isIncome, showPlusMinus, moneyFormatter) {
+    val amountText = item.formattedAmount ?: remember(item.currency, item.money, isIncome, showPlusMinus) {
         val absMoney = kotlin.math.abs(item.money)
         val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
+        val formatter = MoneyFormatter.getInstance()
         if (item.currency != null) {
-            moneyFormatter.getNotTintedString(item.currency, displayMoney)
+            formatter.getNotTintedString(item.currency, displayMoney)
         } else {
-            moneyFormatter.getNotTintedString(
+            formatter.getNotTintedString(
                 null,
                 displayMoney,
                 MoneyFormatter.CurrencyMode.USER_PREFERENCE
@@ -1318,6 +1340,7 @@ private fun TransactionRowCard(
     } else {
         null
     }
+    val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     Row(
         modifier = Modifier
@@ -1336,45 +1359,35 @@ private fun TransactionRowCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (selectionActive) {
-            val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-            AnimatedContent(
-                targetState = isSelected,
-                transitionSpec = {
-                    fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
-                },
-                label = "AvatarSelectionMorph"
-            ) { selected ->
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_check_black_24dp),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                } else {
-                    CategoryAvatar(
-                        icon = item.categoryIcon,
-                        size = 40.dp,
-                        containerSurface = targetBackground,
-                        isDarkSurface = palette.isDark
-                    )
-                }
-            }
-        } else {
+        Box(
+            modifier = Modifier.size(40.dp),
+            contentAlignment = Alignment.Center
+        ) {
             CategoryAvatar(
                 icon = item.categoryIcon,
                 size = 40.dp,
                 containerSurface = palette.defaultItemColor,
                 isDarkSurface = palette.isDark
             )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSelected,
+                enter = fadeIn(fastEffectsSpec) + scaleIn(fastEffectsSpec, initialScale = 0.85f),
+                exit = fadeOut(fastEffectsSpec) + scaleOut(fastEffectsSpec, targetScale = 0.85f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_check_black_24dp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
 
         Column(
@@ -1444,7 +1457,8 @@ fun CategoryAvatar(
     icon: Icon?,
     size: Dp = 40.dp,
     containerSurface: Color? = null,
-    isDarkSurface: Boolean? = null
+    isDarkSurface: Boolean? = null,
+    contentDescription: String? = null
 ) {
     val context = LocalContext.current
     val resolvedIcon = icon ?: IconLoader.UNKNOWN
@@ -1462,7 +1476,9 @@ fun CategoryAvatar(
                 parseHexColorOrNull(resolvedIcon.colorHex)
             }
             val (bgColor, tintColor) = if (parsedColor != null) {
-                resolveAvatarColors(parsedColor, resolvedSurface, resolvedDark)
+                remember(parsedColor, resolvedSurface, resolvedDark) {
+                    resolveAvatarColors(parsedColor, resolvedSurface, resolvedDark)
+                }
             } else {
                 colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
             }
@@ -1476,7 +1492,7 @@ fun CategoryAvatar(
                 if (resId > 0) {
                     Icon(
                         painter = painterResource(id = resId),
-                        contentDescription = stringResource(id = R.string.description_transaction_icon),
+                        contentDescription = contentDescription,
                         tint = tintColor,
                         modifier = Modifier.size(size * 0.55f)
                     )
@@ -1494,7 +1510,9 @@ fun CategoryAvatar(
             val rawColor = remember(resolvedIcon) {
                 runCatching { Color(resolvedIcon.color) }.getOrNull() ?: Color(0xFFFFC107)
             }
-            val (bgColor, tintColor) = resolveAvatarColors(rawColor, resolvedSurface, resolvedDark)
+            val (bgColor, tintColor) = remember(rawColor, resolvedSurface, resolvedDark) {
+                resolveAvatarColors(rawColor, resolvedSurface, resolvedDark)
+            }
             Box(
                 modifier = Modifier
                     .size(size)
@@ -1569,8 +1587,7 @@ internal fun EmptyDetailPlaceholder() {
 internal fun TransactionDetailContent(
     detail: TransactionDetailUi?,
     isLoading: Boolean,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     onAttachmentClick: (Attachment) -> Unit,
     bottomContentPadding: Dp = 16.dp
 ) {
@@ -1588,6 +1605,7 @@ internal fun TransactionDetailContent(
     val isIncome = detail.direction == Contract.Direction.INCOME
     val heroContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val semanticColors = LocalCashLedgerColors.current
+    val moneyFormatter = remember(appearance) { MoneyFormatter.getInstance() }
     val amountString = remember(detail.currency, detail.money, moneyFormatter) {
         moneyFormatter.getNotTintedString(
             detail.currency,
@@ -1595,14 +1613,11 @@ internal fun TransactionDetailContent(
             MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN
         )
     }
-    val amountColor = remember(detail.direction, theme, semanticColors, heroContainerColor) {
-        val semantic = if (isIncome) semanticColors.incomeColor else semanticColors.expenseColor
-        val rawColor = if (isIncome && PreferenceManager.hasCustomIncomeColor()) {
-            Color(theme.getVisibleColor(PreferenceManager.getCurrentIncomeColor(), semantic.toArgb()))
-        } else if (!isIncome && PreferenceManager.hasCustomExpenseColor()) {
-            Color(theme.getVisibleColor(PreferenceManager.getCurrentExpenseColor(), semantic.toArgb()))
+    val amountColor = remember(detail.direction, appearance, semanticColors, heroContainerColor) {
+        val rawColor = if (isIncome) {
+            appearance.customIncomeColor ?: semanticColors.incomeColor
         } else {
-            semantic
+            appearance.customExpenseColor ?: semanticColors.expenseColor
         }
         ensureReadableColor(rawColor, heroContainerColor, isIncome)
     }
@@ -1640,7 +1655,12 @@ internal fun TransactionDetailContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    CategoryAvatar(icon = detail.categoryIcon, size = 44.dp)
+                    CategoryAvatar(
+                        icon = detail.categoryIcon,
+                        size = 44.dp,
+                        containerSurface = heroContainerColor,
+                        isDarkSurface = appearance.isDark
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = detail.categoryName.orEmpty(),
@@ -1683,7 +1703,7 @@ internal fun TransactionDetailContent(
             }
         }
 
-        val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+        val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, appearance.isDark)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1948,7 +1968,7 @@ internal fun ReadOnlyCheckboxRow(
 @Composable
 internal fun TransactionDialogs(
     dialogState: TransactionDialogState,
-    wallets: List<Wallet>,
+    walletListState: WalletListState,
     onDismiss: () -> Unit,
     onConfirmDeleteSingle: (Long) -> Unit,
     onConfirmDeleteSelected: () -> Unit,
@@ -1956,6 +1976,7 @@ internal fun TransactionDialogs(
     onConfirmMove: (TransactionDialogState.ConfirmMove) -> Unit,
     onNewWalletClick: () -> Unit
 ) {
+    val wallets = walletListState.wallets
     when (dialogState) {
         TransactionDialogState.None -> Unit
         is TransactionDialogState.ConfirmDeleteSingle -> {
@@ -2197,13 +2218,7 @@ internal fun ensureReadableColor(color: Color, background: Color, isIncome: Bool
 
 private const val MIN_AVATAR_ICON_CONTRAST = 4.5
 
-private data class AvatarColorCacheKey(
-    val rawArgb: Int,
-    val surfaceArgb: Int,
-    val isDarkSurface: Boolean
-)
-
-private val avatarColorCache = ConcurrentHashMap<AvatarColorCacheKey, Pair<Color, Color>>()
+private val avatarColorCache = ConcurrentHashMap<Long, Pair<Color, Color>>()
 
 internal fun resolveAvatarColors(
     rawColor: Color,
@@ -2212,7 +2227,9 @@ internal fun resolveAvatarColors(
 ): Pair<Color, Color> {
     val rawArgb = rawColor.toArgb()
     val surfaceArgb = containerSurface.toArgb()
-    val cacheKey = AvatarColorCacheKey(rawArgb, surfaceArgb, isDarkSurface)
+    val cacheKey = (rawArgb.toLong() shl 33) or
+        ((surfaceArgb.toLong() and 0xFFFFFFFFL) shl 1) or
+        if (isDarkSurface) 1L else 0L
     avatarColorCache[cacheKey]?.let { return it }
     val bgAlpha = if (isDarkSurface) 0.22f else 0.16f
     val initialBg = rawColor.copy(alpha = bgAlpha)

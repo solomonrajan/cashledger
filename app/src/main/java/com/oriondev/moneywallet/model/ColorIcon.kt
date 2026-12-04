@@ -27,6 +27,7 @@ import android.os.Parcel
 import android.os.Parcelable
 import android.widget.ImageView
 import androidx.annotation.ColorInt
+import androidx.compose.runtime.Immutable
 import com.oriondev.moneywallet.ui.drawable.TextDrawable
 import com.oriondev.moneywallet.utils.Utils
 import org.json.JSONException
@@ -35,6 +36,7 @@ import org.json.JSONObject
 /**
  * Created by andrea on 23/01/18.
  */
+@Immutable
 class ColorIcon : Icon {
 
     private val mColor: String
@@ -85,6 +87,18 @@ class ColorIcon : Icon {
     override fun writeToParcel(dest: Parcel, flags: Int) {
         dest.writeString(mColor)
         dest.writeString(mName)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ColorIcon) return false
+        return mColor == other.mColor && mName == other.mName
+    }
+
+    override fun hashCode(): Int {
+        var result = mColor.hashCode()
+        result = 31 * result + mName.hashCode()
+        return result
     }
 
     val color: Int

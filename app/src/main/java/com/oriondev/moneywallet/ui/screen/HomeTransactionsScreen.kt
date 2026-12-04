@@ -32,7 +32,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +49,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,6 +58,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -85,8 +84,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -100,27 +97,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -136,7 +121,6 @@ import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
 import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
-import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.MoneyFormatter
 import kotlinx.coroutines.launch
@@ -159,6 +143,7 @@ sealed interface HomeDialogState {
 data class HomeTransactionsUiState(
     val currentWalletId: Long,
     val walletTitle: String,
+    val activeWallet: Wallet?,
     val transactionGroups: List<TransactionPeriodGroup>,
     val collapsedPeriods: Set<String>,
     val isTransactionsInitialLoading: Boolean,
@@ -173,9 +158,16 @@ data class HomeTransactionsUiState(
     val isDetailOpenOnCompact: Boolean,
     val transactionDetail: TransactionDetailUi?,
     val transferDetail: TransferDetailUi?,
-    val isDetailLoading: Boolean,
-    val wallets: List<Wallet>,
-    val totalWalletMoney: Money? = null
+    val isDetailLoading: Boolean
+)
+
+@Immutable
+private data class TransferListUiState(
+    val groups: List<TransferPeriodGroup>,
+    val isInitialLoading: Boolean,
+    val isRefreshing: Boolean,
+    @StringRes val emptyMessageRes: Int,
+    val activeTransferId: Long
 )
 
 private enum class HomeTopBarMode {
@@ -221,17 +213,15 @@ private val DrawerMenuIcon: ImageVector by lazy {
     ExperimentalFoundationApi::class
 )
 @Composable
-fun HomeTransactionsScreen(
+internal fun HomeTransactionsScreen(
     uiState: HomeTransactionsUiState,
-    dialogState: HomeDialogState,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     initialTab: Int,
     onTabChanged: (Int) -> Unit,
     onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
     onCalendarClick: () -> Unit,
     onOpenWalletSelector: () -> Unit,
-    onSelectCurrentWallet: (Long, String?) -> Unit,
     onFabClick: (Int) -> Unit,
     onRefreshTransactions: () -> Unit,
     onRefreshTransfers: () -> Unit,
@@ -243,28 +233,20 @@ fun HomeTransactionsScreen(
     onClearSelection: () -> Unit,
     onSelectAll: () -> Unit,
     onRequestDeleteSelected: () -> Unit,
-    onConfirmDeleteSelected: () -> Unit,
     onRequestMoveSelected: () -> Unit,
-    onWalletPicked: (Wallet) -> Unit,
-    onConfirmMove: (TransactionDialogState.ConfirmMove) -> Unit,
-    onNewWalletClick: () -> Unit,
-    onManageWalletsClick: () -> Unit,
     onRequestChangeCategorySelected: () -> Unit,
     onRequestDeleteSingleTransaction: (Long) -> Unit,
-    onConfirmDeleteSingleTransaction: (Long) -> Unit,
     onEditTransaction: (Long) -> Unit,
     onDuplicateTransaction: (Long) -> Unit,
     onRequestDeleteTransfer: (Long) -> Unit,
-    onConfirmDeleteTransfer: (Long) -> Unit,
     onEditTransfer: (Long) -> Unit,
     onCloseDetail: () -> Unit,
-    onAttachmentClick: (Attachment) -> Unit,
-    onDismissDialog: () -> Unit
+    onAttachmentClick: (Attachment) -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    val moneyFormatter = remember(theme) { MoneyFormatter.getInstance() }
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val pagerState = rememberPagerState(initialPage = initialTab.coerceIn(0, 1), pageCount = { 2 })
+    val transactionsListState = rememberLazyListState()
+    val transfersListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(pagerState.currentPage) {
@@ -278,12 +260,23 @@ fun HomeTransactionsScreen(
         val showCompactDetail = !isExpandedTwoPane && uiState.isDetailOpenOnCompact && hasDetailTarget
         val showFab = !showCompactDetail && uiState.selectedTransactionIds.isEmpty()
 
-        val canvasColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
+        val canvasColor = segmentedListCanvasColor(MaterialTheme.colorScheme, appearance.isDark)
+        val isListScrolled by remember(pagerState, transactionsListState, transfersListState, showCompactDetail) {
+            derivedStateOf {
+                if (showCompactDetail) {
+                    false
+                } else if (pagerState.currentPage == 0) {
+                    transactionsListState.firstVisibleItemIndex > 0 ||
+                        transactionsListState.firstVisibleItemScrollOffset > 0
+                } else {
+                    transfersListState.firstVisibleItemIndex > 0 ||
+                        transfersListState.firstVisibleItemScrollOffset > 0
+                }
+            }
+        }
 
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             containerColor = canvasColor,
             contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             topBar = {
@@ -322,11 +315,11 @@ fun HomeTransactionsScreen(
                         )
                         HomeTopBarMode.HOME -> HomeTopAppBar(
                             title = uiState.walletTitle,
-                            activeWallet = uiState.wallets.firstOrNull { it.id == uiState.currentWalletId },
+                            activeWallet = uiState.activeWallet,
                             isTotalWallet = uiState.currentWalletId == PreferenceManager.TOTAL_WALLET_ID,
-                            theme = theme,
+                            isDark = appearance.isDark,
+                            isScrolled = isListScrolled,
                             containerColor = canvasColor,
-                            scrollBehavior = scrollBehavior,
                             onOpenDrawer = onOpenDrawer,
                             onSearchClick = onSearchClick,
                             onOpenWalletSelector = onOpenWalletSelector
@@ -383,9 +376,10 @@ fun HomeTransactionsScreen(
                         )
                         HomePagerContent(
                             pagerState = pagerState,
+                            transactionsListState = transactionsListState,
+                            transfersListState = transfersListState,
                             uiState = uiState,
-                            moneyFormatter = moneyFormatter,
-                            theme = theme,
+                            appearance = appearance,
                             highlightActiveRow = true,
                             maxContentWidth = Dp.Unspecified,
                             bottomInsetPadding = bottomInsetPadding,
@@ -428,8 +422,7 @@ fun HomeTransactionsScreen(
                                     transactionDetail = uiState.transactionDetail,
                                     transferDetail = uiState.transferDetail,
                                     isLoading = uiState.isDetailLoading,
-                                    moneyFormatter = moneyFormatter,
-                                    theme = theme,
+                                    appearance = appearance,
                                     onAttachmentClick = onAttachmentClick
                                 )
                             }
@@ -476,8 +469,7 @@ fun HomeTransactionsScreen(
                                     transactionDetail = uiState.transactionDetail,
                                     transferDetail = uiState.transferDetail,
                                     isLoading = uiState.isDetailLoading,
-                                    moneyFormatter = moneyFormatter,
-                                    theme = theme,
+                                    appearance = appearance,
                                     onAttachmentClick = onAttachmentClick,
                                     bottomContentPadding = 16.dp + bottomInsetPadding
                                 )
@@ -495,9 +487,10 @@ fun HomeTransactionsScreen(
                             )
                             HomePagerContent(
                                 pagerState = pagerState,
+                                transactionsListState = transactionsListState,
+                                transfersListState = transfersListState,
                                 uiState = uiState,
-                                moneyFormatter = moneyFormatter,
-                                theme = theme,
+                                appearance = appearance,
                                 highlightActiveRow = false,
                                 maxContentWidth = maxContentWidth,
                                 bottomInsetPadding = bottomInsetPadding,
@@ -514,24 +507,6 @@ fun HomeTransactionsScreen(
                 }
             }
         }
-
-        HomeDialogs(
-            dialogState = dialogState,
-            currentWalletId = uiState.currentWalletId,
-            wallets = uiState.wallets,
-            totalWalletMoney = uiState.totalWalletMoney,
-            moneyFormatter = moneyFormatter,
-            theme = theme,
-            onDismiss = onDismissDialog,
-            onSelectCurrentWallet = onSelectCurrentWallet,
-            onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransaction,
-            onConfirmDeleteSelected = onConfirmDeleteSelected,
-            onWalletPicked = onWalletPicked,
-            onConfirmMove = onConfirmMove,
-            onNewWalletClick = onNewWalletClick,
-            onManageWalletsClick = onManageWalletsClick,
-            onConfirmDeleteTransfer = onConfirmDeleteTransfer
-        )
     }
 }
 
@@ -545,24 +520,21 @@ private fun HomeTopAppBar(
     title: String,
     activeWallet: Wallet?,
     isTotalWallet: Boolean,
-    theme: ITheme,
+    isDark: Boolean,
+    isScrolled: Boolean,
     containerColor: Color,
-    scrollBehavior: TopAppBarScrollBehavior,
     onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
     onOpenWalletSelector: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    val isScrolled by remember(scrollBehavior) {
-        derivedStateOf { scrollBehavior.state.overlappedFraction > 0.01f }
-    }
     val scrolledColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val animatedBarContainerColor by animateColorAsState(
         targetValue = if (isScrolled) scrolledColor else containerColor,
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "HomeSearchAppBarBackground"
     )
-    val searchPillColor = if (theme.isDark) {
+    val searchPillColor = if (isDark) {
         MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
         MaterialTheme.colorScheme.surfaceContainerLowest
@@ -617,9 +589,12 @@ private fun HomeTopAppBar(
                                 maxLines = 1,
                                 softWrap = false
                             )
-                            MarqueeFadingWalletTitle(
-                                walletTitle = title,
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -637,12 +612,17 @@ private fun HomeTopAppBar(
                     }
                     IconButton(onClick = onOpenWalletSelector) {
                         when {
-                            activeWallet != null -> CategoryAvatar(icon = activeWallet.icon, size = 32.dp)
+                            activeWallet != null -> CategoryAvatar(
+                                icon = activeWallet.icon,
+                                size = 32.dp,
+                                containerSurface = searchPillColor,
+                                isDarkSurface = isDark,
+                                contentDescription = stringResource(id = R.string.dialog_wallet_picker_title)
+                            )
                             isTotalWallet -> Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -655,8 +635,7 @@ private fun HomeTopAppBar(
                             else -> Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -671,74 +650,6 @@ private fun HomeTopAppBar(
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MarqueeFadingWalletTitle(
-    walletTitle: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    val textStyle = MaterialTheme.typography.bodyLarge
-    val textMeasurer = rememberTextMeasurer()
-    val measuredWidthPx = remember(walletTitle, textStyle) {
-        textMeasurer.measure(AnnotatedString(walletTitle), style = textStyle, maxLines = 1).size.width
-    }
-
-    BoxWithConstraints(
-        modifier = modifier,
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val isOverflowing = measuredWidthPx > constraints.maxWidth
-        val textModifier = if (isOverflowing) {
-            Modifier
-                .fillMaxWidth()
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    val leftFadeWidth = 8.dp.toPx().coerceAtMost(size.width * 0.15f)
-                    val rightFadeWidth = 18.dp.toPx().coerceAtMost(size.width * 0.35f)
-                    if (leftFadeWidth > 0f) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, Color.Black),
-                                startX = 0f,
-                                endX = leftFadeWidth
-                            ),
-                            topLeft = Offset.Zero,
-                            size = Size(leftFadeWidth, size.height),
-                            blendMode = BlendMode.DstIn
-                        )
-                    }
-                    if (rightFadeWidth > 0f) {
-                        val rightStart = size.width - rightFadeWidth
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Black, Color.Transparent),
-                                startX = rightStart,
-                                endX = size.width
-                            ),
-                            topLeft = Offset(rightStart, 0f),
-                            size = Size(rightFadeWidth, size.height),
-                            blendMode = BlendMode.DstIn
-                        )
-                    }
-                }
-                .basicMarquee(iterations = Int.MAX_VALUE)
-        } else {
-            Modifier.fillMaxWidth()
-        }
-
-        Text(
-            text = walletTitle,
-            style = textStyle,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            modifier = textModifier
-        )
     }
 }
 
@@ -803,9 +714,10 @@ private fun HomeTabRow(
 @Composable
 private fun HomePagerContent(
     pagerState: androidx.compose.foundation.pager.PagerState,
+    transactionsListState: LazyListState,
+    transfersListState: LazyListState,
     uiState: HomeTransactionsUiState,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     highlightActiveRow: Boolean,
     maxContentWidth: Dp,
     bottomInsetPadding: Dp,
@@ -817,58 +729,86 @@ private fun HomePagerContent(
     onTransactionLongClick: (TransactionRowItem) -> Unit,
     onTransferClick: (TransferRowItem) -> Unit
 ) {
+    val activeTxId = if (highlightActiveRow) {
+        (uiState.detailTarget as? HomeDetailTarget.Transaction)?.id ?: 0L
+    } else {
+        0L
+    }
+    val txState = remember(
+        uiState.transactionGroups,
+        uiState.collapsedPeriods,
+        uiState.isTransactionsInitialLoading,
+        uiState.isTransactionsRefreshing,
+        uiState.transactionsEmptyMessageRes,
+        uiState.selectedTransactionIds,
+        activeTxId
+    ) {
+        TransactionListUiState(
+            title = "",
+            filterLabel = null,
+            groups = uiState.transactionGroups,
+            collapsedPeriods = uiState.collapsedPeriods,
+            isInitialLoading = uiState.isTransactionsInitialLoading,
+            isRefreshing = uiState.isTransactionsRefreshing,
+            emptyMessageRes = uiState.transactionsEmptyMessageRes,
+            selectedIds = uiState.selectedTransactionIds,
+            activeTransactionId = activeTxId,
+            isDetailOpenOnCompact = false,
+            detailState = null,
+            isDetailLoading = false,
+            wallets = emptyList()
+        )
+    }
+    val activeTransferId = if (highlightActiveRow) {
+        (uiState.detailTarget as? HomeDetailTarget.Transfer)?.id ?: 0L
+    } else {
+        0L
+    }
+    val transferState = remember(
+        uiState.transferGroups,
+        uiState.isTransfersInitialLoading,
+        uiState.isTransfersRefreshing,
+        uiState.transfersEmptyMessageRes,
+        activeTransferId
+    ) {
+        TransferListUiState(
+            groups = uiState.transferGroups,
+            isInitialLoading = uiState.isTransfersInitialLoading,
+            isRefreshing = uiState.isTransfersRefreshing,
+            emptyMessageRes = uiState.transfersEmptyMessageRes,
+            activeTransferId = activeTransferId
+        )
+    }
+
     HorizontalPager(
         state = pagerState,
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = 0,
         modifier = Modifier.fillMaxSize()
     ) { page ->
         if (page == 0) {
-            val activeTxId = (uiState.detailTarget as? HomeDetailTarget.Transaction)?.id ?: 0L
-            val txState = remember(uiState, activeTxId) {
-                TransactionListUiState(
-                    title = uiState.walletTitle,
-                    filterLabel = null,
-                    groups = uiState.transactionGroups,
-                    collapsedPeriods = uiState.collapsedPeriods,
-                    isInitialLoading = uiState.isTransactionsInitialLoading,
-                    isRefreshing = uiState.isTransactionsRefreshing,
-                    emptyMessageRes = uiState.transactionsEmptyMessageRes,
-                    selectedIds = uiState.selectedTransactionIds,
-                    activeTransactionId = activeTxId,
-                    isDetailOpenOnCompact = uiState.isDetailOpenOnCompact,
-                    detailState = uiState.transactionDetail,
-                    isDetailLoading = uiState.isDetailLoading,
-                    wallets = uiState.wallets
-                )
-            }
             TransactionListPane(
                 uiState = txState,
-                moneyFormatter = moneyFormatter,
-                theme = theme,
+                appearance = appearance,
                 highlightActiveRow = highlightActiveRow,
                 maxContentWidth = maxContentWidth,
                 onRefresh = onRefreshTransactions,
                 onTogglePeriod = onTogglePeriod,
                 onTransactionClick = onTransactionClick,
                 onTransactionLongClick = onTransactionLongClick,
+                listState = transactionsListState,
                 bottomContentPadding = 96.dp + bottomInsetPadding,
                 emptyBottomPadding = bottomInsetPadding,
                 onHeaderReportClick = onPeriodReportClick
             )
         } else {
-            val activeTransferId = (uiState.detailTarget as? HomeDetailTarget.Transfer)?.id ?: 0L
             TransferListPane(
-                groups = uiState.transferGroups,
-                isInitialLoading = uiState.isTransfersInitialLoading,
-                isRefreshing = uiState.isTransfersRefreshing,
-                emptyMessageRes = uiState.transfersEmptyMessageRes,
-                activeTransferId = activeTransferId,
+                uiState = transferState,
+                isDark = appearance.isDark,
                 highlightActiveRow = highlightActiveRow,
                 maxContentWidth = maxContentWidth,
-                moneyFormatter = moneyFormatter,
-                theme = theme,
                 onRefresh = onRefreshTransfers,
                 onTransferClick = onTransferClick,
+                listState = transfersListState,
                 bottomContentPadding = 96.dp + bottomInsetPadding,
                 emptyBottomPadding = bottomInsetPadding
             )
@@ -920,8 +860,7 @@ private fun HomeDetailPaneBody(
     transactionDetail: TransactionDetailUi?,
     transferDetail: TransferDetailUi?,
     isLoading: Boolean,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     onAttachmentClick: (Attachment) -> Unit,
     bottomContentPadding: Dp = 16.dp
 ) {
@@ -930,16 +869,14 @@ private fun HomeDetailPaneBody(
         is HomeDetailTarget.Transaction -> TransactionDetailContent(
             detail = transactionDetail,
             isLoading = isLoading,
-            moneyFormatter = moneyFormatter,
-            theme = theme,
+            appearance = appearance,
             onAttachmentClick = onAttachmentClick,
             bottomContentPadding = bottomContentPadding
         )
         is HomeDetailTarget.Transfer -> TransferDetailContent(
             detail = transferDetail,
             isLoading = isLoading,
-            moneyFormatter = moneyFormatter,
-            theme = theme,
+            isDark = appearance.isDark,
             onAttachmentClick = onAttachmentClick,
             bottomContentPadding = bottomContentPadding
         )
@@ -949,27 +886,24 @@ private fun HomeDetailPaneBody(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TransferListPane(
-    groups: List<TransferPeriodGroup>,
-    isInitialLoading: Boolean,
-    isRefreshing: Boolean,
-    @StringRes emptyMessageRes: Int,
-    activeTransferId: Long,
+    uiState: TransferListUiState,
+    isDark: Boolean,
     highlightActiveRow: Boolean,
     maxContentWidth: Dp,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
     onRefresh: () -> Unit,
     onTransferClick: (TransferRowItem) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 96.dp,
     emptyBottomPadding: Dp = 0.dp
 ) {
+    val groups = uiState.groups
     PullToRefreshBox(
-        isRefreshing = isRefreshing,
+        isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize()
     ) {
         when {
-            isInitialLoading && groups.isEmpty() -> {
+            uiState.isInitialLoading && groups.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1007,7 +941,7 @@ private fun TransferListPane(
                             }
                         }
                         Text(
-                            text = stringResource(id = emptyMessageRes),
+                            text = stringResource(id = uiState.emptyMessageRes),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1016,10 +950,8 @@ private fun TransferListPane(
                 }
             }
             else -> {
-                val isDark = theme.isDark
                 val defaultItemColor = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
                 val activeItemColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                val listState = rememberLazyListState()
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
@@ -1061,12 +993,10 @@ private fun TransferListPane(
                                 TransferRowCard(
                                     item = item,
                                     itemShape = staticSegmentedItemShape(index = index, count = groupSize),
-                                    highlightActiveRow = highlightActiveRow,
-                                    isActive = highlightActiveRow && activeTransferId == item.id,
+                                    isActive = highlightActiveRow && uiState.activeTransferId == item.id,
                                     defaultItemColor = defaultItemColor,
                                     activeItemColor = activeItemColor,
                                     isDarkSurface = isDark,
-                                    moneyFormatter = moneyFormatter,
                                     onItemClick = onTransferClick
                                 )
                             }
@@ -1102,31 +1032,19 @@ private fun TransferPeriodHeaderCard(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TransferRowCard(
     item: TransferRowItem,
-    itemShape: Shape,
-    highlightActiveRow: Boolean,
+    itemShape: RoundedCornerShape,
     isActive: Boolean,
     defaultItemColor: Color,
     activeItemColor: Color,
     isDarkSurface: Boolean,
-    moneyFormatter: MoneyFormatter,
     onItemClick: (TransferRowItem) -> Unit
 ) {
-    val backgroundColor = if (highlightActiveRow) {
-        val animated by animateColorAsState(
-            targetValue = if (isActive) activeItemColor else defaultItemColor,
-            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-            label = "TransferRowBackground"
-        )
-        animated
-    } else {
-        defaultItemColor
-    }
-    val amountText = item.formattedAmount ?: remember(item.currency, item.moneyFrom, moneyFormatter) {
-        moneyFormatter.getNotTintedString(item.currency, item.moneyFrom)
+    val backgroundColor = if (isActive) activeItemColor else defaultItemColor
+    val amountText = item.formattedAmount ?: remember(item.currency, item.moneyFrom) {
+        MoneyFormatter.getInstance().getNotTintedString(item.currency, item.moneyFrom)
     }
     val dateText = item.formattedDate ?: remember(item.date) {
         item.date?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
@@ -1205,8 +1123,7 @@ private fun TransferRowCard(
 private fun TransferDetailContent(
     detail: TransferDetailUi?,
     isLoading: Boolean,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    isDark: Boolean,
     onAttachmentClick: (Attachment) -> Unit,
     bottomContentPadding: Dp = 16.dp
 ) {
@@ -1220,6 +1137,7 @@ private fun TransferDetailContent(
         return
     }
 
+    val moneyFormatter = remember(isDark) { MoneyFormatter.getInstance() }
     val amountString = remember(detail.currency, detail.moneyFrom, moneyFormatter) {
         moneyFormatter.getNotTintedString(
             detail.currency,
@@ -1320,7 +1238,7 @@ private fun TransferDetailContent(
             }
         }
 
-        val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+        val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1409,13 +1327,12 @@ private fun TransferDetailContent(
 }
 
 @Composable
-private fun HomeDialogs(
+internal fun HomeDialogs(
     dialogState: HomeDialogState,
     currentWalletId: Long,
-    wallets: List<Wallet>,
+    walletListState: WalletListState,
     totalWalletMoney: Money?,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     onDismiss: () -> Unit,
     onSelectCurrentWallet: (Long, String?) -> Unit,
     onConfirmDeleteSingleTransaction: (Long) -> Unit,
@@ -1431,10 +1348,9 @@ private fun HomeDialogs(
         HomeDialogState.WalletSelector -> {
             HomeWalletSelectorSheet(
                 currentWalletId = currentWalletId,
-                wallets = wallets,
+                walletListState = walletListState,
                 totalWalletMoney = totalWalletMoney,
-                moneyFormatter = moneyFormatter,
-                theme = theme,
+                appearance = appearance,
                 onDismiss = onDismiss,
                 onSelectWallet = onSelectCurrentWallet,
                 onManageWalletsClick = onManageWalletsClick
@@ -1443,7 +1359,7 @@ private fun HomeDialogs(
         is HomeDialogState.TransactionDialog -> {
             TransactionDialogs(
                 dialogState = dialogState.dialog,
-                wallets = wallets,
+                walletListState = walletListState,
                 onDismiss = onDismiss,
                 onConfirmDeleteSingle = onConfirmDeleteSingleTransaction,
                 onConfirmDeleteSelected = onConfirmDeleteSelected,
@@ -1476,41 +1392,24 @@ private fun HomeDialogs(
 @Composable
 private fun HomeWalletSelectorSheet(
     currentWalletId: Long,
-    wallets: List<Wallet>,
+    walletListState: WalletListState,
     totalWalletMoney: Money?,
-    moneyFormatter: MoneyFormatter,
-    theme: ITheme,
+    appearance: FinancialAppearanceConfig,
     onDismiss: () -> Unit,
     onSelectWallet: (Long, String?) -> Unit,
     onManageWalletsClick: () -> Unit
 ) {
+    val wallets = walletListState.wallets
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, theme.isDark)
+    val cardColor = segmentedListItemColor(MaterialTheme.colorScheme, appearance.isDark)
     val selectedCardColor = MaterialTheme.colorScheme.secondaryContainer
     val totalName = stringResource(id = R.string.total_wallet_name)
     val showTotalEntry = wallets.isNotEmpty() && totalWalletMoney != null && totalWalletMoney.numberOfCurrencies > 0
+    val moneyFormatter = remember(appearance) { MoneyFormatter.getInstance() }
 
     val semanticColors = LocalCashLedgerColors.current
-    val rawIncomeColor = if (PreferenceManager.hasCustomIncomeColor()) {
-        Color(
-            theme.getVisibleColor(
-                PreferenceManager.getCurrentIncomeColor(),
-                semanticColors.incomeColor.toArgb()
-            )
-        )
-    } else {
-        semanticColors.incomeColor
-    }
-    val rawExpenseColor = if (PreferenceManager.hasCustomExpenseColor()) {
-        Color(
-            theme.getVisibleColor(
-                PreferenceManager.getCurrentExpenseColor(),
-                semanticColors.expenseColor.toArgb()
-            )
-        )
-    } else {
-        semanticColors.expenseColor
-    }
+    val rawIncomeColor = appearance.customIncomeColor ?: semanticColors.incomeColor
+    val rawExpenseColor = appearance.customExpenseColor ?: semanticColors.expenseColor
     val incomeDefaultColor = remember(rawIncomeColor, cardColor) {
         ensureReadableColor(rawIncomeColor, cardColor, isIncome = true)
     }
@@ -1529,7 +1428,7 @@ private fun HomeWalletSelectorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = segmentedListCanvasColor(MaterialTheme.colorScheme, theme.isDark)
+        containerColor = segmentedListCanvasColor(MaterialTheme.colorScheme, appearance.isDark)
     ) {
         Column(
             modifier = Modifier
@@ -1617,7 +1516,12 @@ private fun HomeWalletSelectorSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                CategoryAvatar(icon = wallet.icon, size = 40.dp)
+                                CategoryAvatar(
+                                    icon = wallet.icon,
+                                    size = 40.dp,
+                                    containerSurface = rowColor,
+                                    isDarkSurface = appearance.isDark
+                                )
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)

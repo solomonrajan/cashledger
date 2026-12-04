@@ -47,8 +47,8 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.ui.theme.GoogleSansFontFamily
-import com.oriondev.moneywallet.ui.view.theme.ITheme
 
 @Immutable
 data class DrawerSectionItem(
@@ -74,6 +73,12 @@ data class DrawerSectionGroup(
     val items: List<DrawerSectionItem>
 )
 
+@Immutable
+data class DrawerSectionCatalog(
+    val groups: List<DrawerSectionGroup>,
+    val settingsSection: DrawerSectionItem
+)
+
 /**
  * Official Material Design 3 Navigation Drawer Sheet (`ModalDrawerSheet` + `NavigationDrawerItem`).
  * Focuses strictly on top-level navigation with concise, divided groups and section headers,
@@ -82,12 +87,13 @@ data class DrawerSectionGroup(
 @Composable
 fun NavigationDrawerSheet(
     selectedSectionId: Int,
-    sectionGroups: List<DrawerSectionGroup>,
-    settingsSection: DrawerSectionItem,
-    theme: ITheme,
+    catalog: DrawerSectionCatalog,
+    isDark: Boolean,
     onSelectSection: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val sectionGroups = catalog.groups
+    val settingsSection = catalog.settingsSection
     val systemAndCutoutInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val layoutDirection = LocalLayoutDirection.current
     val insetsPadding = systemAndCutoutInsets.asPaddingValues()
@@ -95,15 +101,18 @@ fun NavigationDrawerSheet(
     val topInset = insetsPadding.calculateTopPadding()
     val bottomInset = insetsPadding.calculateBottomPadding()
 
-    val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
-    val activeContainerColor = if (theme.isDark) {
-        lerp(
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.surfaceContainerHighest,
-            0.30f
-        )
+    val drawerShape = DrawerSheetShape
+    val colorScheme = MaterialTheme.colorScheme
+    val activeContainerColor = if (isDark) {
+        remember(colorScheme.secondaryContainer, colorScheme.surfaceContainerHighest) {
+            lerp(
+                colorScheme.secondaryContainer,
+                colorScheme.surfaceContainerHighest,
+                0.30f
+            )
+        }
     } else {
-        MaterialTheme.colorScheme.secondaryContainer
+        colorScheme.secondaryContainer
     }
     val itemColors = NavigationDrawerItemDefaults.colors(
         selectedContainerColor = activeContainerColor,
@@ -115,9 +124,7 @@ fun NavigationDrawerSheet(
     )
 
     ModalDrawerSheet(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(drawerShape),
+        modifier = modifier.fillMaxSize(),
         drawerShape = drawerShape,
         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         drawerContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -234,3 +241,5 @@ private fun DrawerNavDestinationItem(
             .testTag(tag)
     )
 }
+
+private val DrawerSheetShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)

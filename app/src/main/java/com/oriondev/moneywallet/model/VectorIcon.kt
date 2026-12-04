@@ -28,6 +28,7 @@ import android.os.Parcel
 import android.os.Parcelable
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import org.json.JSONException
@@ -36,6 +37,7 @@ import org.json.JSONObject
 /**
  * Created by andrea on 23/01/18.
  */
+@Immutable
 class VectorIcon : Icon {
 
     private val mResourceName: String

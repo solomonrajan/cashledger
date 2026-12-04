@@ -35,12 +35,17 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.drawerlayout.widget.DrawerLayout
@@ -72,8 +77,10 @@ import com.oriondev.moneywallet.ui.activity.SearchActivity
 import com.oriondev.moneywallet.ui.activity.WalletListActivity
 import com.oriondev.moneywallet.ui.fragment.base.NavigableFragment
 import com.oriondev.moneywallet.ui.fragment.base.TransactionSelectionMode
+import com.oriondev.moneywallet.ui.screen.FinancialAppearanceConfig
 import com.oriondev.moneywallet.ui.screen.HomeDetailTarget
 import com.oriondev.moneywallet.ui.screen.HomeDialogState
+import com.oriondev.moneywallet.ui.screen.HomeDialogs
 import com.oriondev.moneywallet.ui.screen.HomeTransactionsScreen
 import com.oriondev.moneywallet.ui.screen.HomeTransactionsUiState
 import com.oriondev.moneywallet.ui.screen.HomeWalletLedgerResult
@@ -86,6 +93,8 @@ import com.oriondev.moneywallet.ui.screen.TransactionRowItem
 import com.oriondev.moneywallet.ui.screen.TransferDetailUi
 import com.oriondev.moneywallet.ui.screen.TransferPeriodGroup
 import com.oriondev.moneywallet.ui.screen.TransferRowItem
+import com.oriondev.moneywallet.ui.screen.WalletListState
+import com.oriondev.moneywallet.ui.screen.rememberFinancialAppearanceConfig
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
@@ -128,7 +137,8 @@ class TransactionMultiPanelViewPagerFragment :
     private var mTheme by mutableStateOf(ThemeEngine.getTheme())
     private var mWalletTitle by mutableStateOf("")
     private var mCurrentWalletId by mutableLongStateOf(PreferenceManager.getCurrentWallet())
-    private var mCurrentTab by mutableIntStateOf(0)
+    private var mCurrentTab: Int = 0
+    private var mThemeVersion by mutableIntStateOf(0)
 
     private var mTransactionGroups by mutableStateOf<List<TransactionPeriodGroup>>(emptyList())
     private var mCollapsedPeriods by mutableStateOf<Set<String>>(emptySet())
@@ -309,71 +319,173 @@ class TransactionMultiPanelViewPagerFragment :
                 }
                 val onDismissDialogCb = remember(this) { { mDialogState = HomeDialogState.None } }
 
-                CashLedgerTheme(theme = mTheme) {
-                    val uiState = HomeTransactionsUiState(
-                        currentWalletId = mCurrentWalletId,
-                        walletTitle = mWalletTitle,
-                        transactionGroups = mTransactionGroups,
-                        collapsedPeriods = mCollapsedPeriods,
-                        isTransactionsInitialLoading = mIsTransactionsInitialLoading,
-                        isTransactionsRefreshing = mIsTransactionsRefreshing,
-                        transactionsEmptyMessageRes = mTransactionsEmptyMessageRes,
-                        transferGroups = mTransferGroups,
-                        isTransfersInitialLoading = mIsTransfersInitialLoading,
-                        isTransfersRefreshing = mIsTransfersRefreshing,
-                        transfersEmptyMessageRes = mTransfersEmptyMessageRes,
-                        selectedTransactionIds = mSelectedTransactionIds,
-                        detailTarget = mDetailTarget,
-                        isDetailOpenOnCompact = mIsDetailOpenOnCompact,
-                        transactionDetail = mTransactionDetail,
-                        transferDetail = mTransferDetail,
-                        isDetailLoading = mIsDetailLoading,
-                        wallets = mWallets,
-                        totalWalletMoney = mTotalWalletMoney
-                    )
-                    HomeTransactionsScreen(
-                        uiState = uiState,
-                        dialogState = mDialogState,
-                        theme = mTheme,
-                        initialTab = mCurrentTab,
-                        onTabChanged = onTabChangedCb,
-                        onOpenDrawer = onOpenDrawerCb,
-                        onSearchClick = onSearchClickCb,
-                        onCalendarClick = onCalendarClickCb,
-                        onOpenWalletSelector = onOpenWalletSelectorCb,
-                        onSelectCurrentWallet = onSelectCurrentWalletCb,
-                        onFabClick = onFabClickCb,
-                        onRefreshTransactions = onRefreshTransactionsCb,
-                        onRefreshTransfers = onRefreshTransfersCb,
-                        onTogglePeriod = onTogglePeriodCb,
-                        onPeriodReportClick = onPeriodReportClickCb,
-                        onTransactionClick = onTransactionClickCb,
-                        onTransactionLongClick = onTransactionLongClickCb,
-                        onTransferClick = onTransferClickCb,
-                        onClearSelection = onClearSelectionCb,
-                        onSelectAll = onSelectAllCb,
-                        onRequestDeleteSelected = onRequestDeleteSelectedCb,
-                        onConfirmDeleteSelected = onConfirmDeleteSelectedCb,
-                        onRequestMoveSelected = onRequestMoveSelectedCb,
-                        onWalletPicked = onWalletPickedCb,
-                        onConfirmMove = onConfirmMoveCb,
-                        onNewWalletClick = onNewWalletClickCb,
-                        onManageWalletsClick = onManageWalletsClickCb,
-                        onRequestChangeCategorySelected = onRequestChangeCategorySelectedCb,
-                        onRequestDeleteSingleTransaction = onRequestDeleteSingleTransactionCb,
-                        onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransactionCb,
-                        onEditTransaction = onEditTransactionCb,
-                        onDuplicateTransaction = onDuplicateTransactionCb,
-                        onRequestDeleteTransfer = onRequestDeleteTransferCb,
-                        onConfirmDeleteTransfer = onConfirmDeleteTransferCb,
-                        onEditTransfer = onEditTransferCb,
-                        onCloseDetail = onCloseDetailCb,
-                        onAttachmentClick = onAttachmentClickCb,
-                        onDismissDialog = onDismissDialogCb
-                    )
+                CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
+                    val appearance = rememberFinancialAppearanceConfig(mTheme, themeVersion = mThemeVersion)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HomeContentHost(
+                            appearance = appearance,
+                            onTabChanged = onTabChangedCb,
+                            onOpenDrawer = onOpenDrawerCb,
+                            onSearchClick = onSearchClickCb,
+                            onCalendarClick = onCalendarClickCb,
+                            onOpenWalletSelector = onOpenWalletSelectorCb,
+                            onFabClick = onFabClickCb,
+                            onRefreshTransactions = onRefreshTransactionsCb,
+                            onRefreshTransfers = onRefreshTransfersCb,
+                            onTogglePeriod = onTogglePeriodCb,
+                            onPeriodReportClick = onPeriodReportClickCb,
+                            onTransactionClick = onTransactionClickCb,
+                            onTransactionLongClick = onTransactionLongClickCb,
+                            onTransferClick = onTransferClickCb,
+                            onClearSelection = onClearSelectionCb,
+                            onSelectAll = onSelectAllCb,
+                            onRequestDeleteSelected = onRequestDeleteSelectedCb,
+                            onRequestMoveSelected = onRequestMoveSelectedCb,
+                            onRequestChangeCategorySelected = onRequestChangeCategorySelectedCb,
+                            onRequestDeleteSingleTransaction = onRequestDeleteSingleTransactionCb,
+                            onEditTransaction = onEditTransactionCb,
+                            onDuplicateTransaction = onDuplicateTransactionCb,
+                            onRequestDeleteTransfer = onRequestDeleteTransferCb,
+                            onEditTransfer = onEditTransferCb,
+                            onCloseDetail = onCloseDetailCb,
+                            onAttachmentClick = onAttachmentClickCb
+                        )
+                        HomeDialogsHost(
+                            appearance = appearance,
+                            onDismissDialog = onDismissDialogCb,
+                            onSelectCurrentWallet = onSelectCurrentWalletCb,
+                            onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransactionCb,
+                            onConfirmDeleteSelected = onConfirmDeleteSelectedCb,
+                            onWalletPicked = onWalletPickedCb,
+                            onConfirmMove = onConfirmMoveCb,
+                            onNewWalletClick = onNewWalletClickCb,
+                            onManageWalletsClick = onManageWalletsClickCb,
+                            onConfirmDeleteTransfer = onConfirmDeleteTransferCb
+                        )
+                    }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun HomeContentHost(
+        appearance: FinancialAppearanceConfig,
+        onTabChanged: (Int) -> Unit,
+        onOpenDrawer: () -> Unit,
+        onSearchClick: () -> Unit,
+        onCalendarClick: () -> Unit,
+        onOpenWalletSelector: () -> Unit,
+        onFabClick: (Int) -> Unit,
+        onRefreshTransactions: () -> Unit,
+        onRefreshTransfers: () -> Unit,
+        onTogglePeriod: (String) -> Unit,
+        onPeriodReportClick: (Date, Date) -> Unit,
+        onTransactionClick: (TransactionRowItem) -> Unit,
+        onTransactionLongClick: (TransactionRowItem) -> Unit,
+        onTransferClick: (TransferRowItem) -> Unit,
+        onClearSelection: () -> Unit,
+        onSelectAll: () -> Unit,
+        onRequestDeleteSelected: () -> Unit,
+        onRequestMoveSelected: () -> Unit,
+        onRequestChangeCategorySelected: () -> Unit,
+        onRequestDeleteSingleTransaction: (Long) -> Unit,
+        onEditTransaction: (Long) -> Unit,
+        onDuplicateTransaction: (Long) -> Unit,
+        onRequestDeleteTransfer: (Long) -> Unit,
+        onEditTransfer: (Long) -> Unit,
+        onCloseDetail: () -> Unit,
+        onAttachmentClick: (Attachment) -> Unit
+    ) {
+        val activeWallet by remember {
+            derivedStateOf { mWallets.firstOrNull { it.id == mCurrentWalletId } }
+        }
+        val uiState = HomeTransactionsUiState(
+            currentWalletId = mCurrentWalletId,
+            walletTitle = mWalletTitle,
+            activeWallet = activeWallet,
+            transactionGroups = mTransactionGroups,
+            collapsedPeriods = mCollapsedPeriods,
+            isTransactionsInitialLoading = mIsTransactionsInitialLoading,
+            isTransactionsRefreshing = mIsTransactionsRefreshing,
+            transactionsEmptyMessageRes = mTransactionsEmptyMessageRes,
+            transferGroups = mTransferGroups,
+            isTransfersInitialLoading = mIsTransfersInitialLoading,
+            isTransfersRefreshing = mIsTransfersRefreshing,
+            transfersEmptyMessageRes = mTransfersEmptyMessageRes,
+            selectedTransactionIds = mSelectedTransactionIds,
+            detailTarget = mDetailTarget,
+            isDetailOpenOnCompact = mIsDetailOpenOnCompact,
+            transactionDetail = mTransactionDetail,
+            transferDetail = mTransferDetail,
+            isDetailLoading = mIsDetailLoading
+        )
+        HomeTransactionsScreen(
+            uiState = uiState,
+            appearance = appearance,
+            initialTab = mCurrentTab,
+            onTabChanged = onTabChanged,
+            onOpenDrawer = onOpenDrawer,
+            onSearchClick = onSearchClick,
+            onCalendarClick = onCalendarClick,
+            onOpenWalletSelector = onOpenWalletSelector,
+            onFabClick = onFabClick,
+            onRefreshTransactions = onRefreshTransactions,
+            onRefreshTransfers = onRefreshTransfers,
+            onTogglePeriod = onTogglePeriod,
+            onPeriodReportClick = onPeriodReportClick,
+            onTransactionClick = onTransactionClick,
+            onTransactionLongClick = onTransactionLongClick,
+            onTransferClick = onTransferClick,
+            onClearSelection = onClearSelection,
+            onSelectAll = onSelectAll,
+            onRequestDeleteSelected = onRequestDeleteSelected,
+            onRequestMoveSelected = onRequestMoveSelected,
+            onRequestChangeCategorySelected = onRequestChangeCategorySelected,
+            onRequestDeleteSingleTransaction = onRequestDeleteSingleTransaction,
+            onEditTransaction = onEditTransaction,
+            onDuplicateTransaction = onDuplicateTransaction,
+            onRequestDeleteTransfer = onRequestDeleteTransfer,
+            onEditTransfer = onEditTransfer,
+            onCloseDetail = onCloseDetail,
+            onAttachmentClick = onAttachmentClick
+        )
+    }
+
+    @Composable
+    private fun HomeDialogsHost(
+        appearance: FinancialAppearanceConfig,
+        onDismissDialog: () -> Unit,
+        onSelectCurrentWallet: (Long, String?) -> Unit,
+        onConfirmDeleteSingleTransaction: (Long) -> Unit,
+        onConfirmDeleteSelected: () -> Unit,
+        onWalletPicked: (Wallet) -> Unit,
+        onConfirmMove: (TransactionDialogState.ConfirmMove) -> Unit,
+        onNewWalletClick: () -> Unit,
+        onManageWalletsClick: () -> Unit,
+        onConfirmDeleteTransfer: (Long) -> Unit
+    ) {
+        val dialogState = mDialogState
+        if (dialogState == HomeDialogState.None) {
+            return
+        }
+        val walletListState = remember(mWallets) { WalletListState(mWallets) }
+        HomeDialogs(
+            dialogState = dialogState,
+            currentWalletId = mCurrentWalletId,
+            walletListState = walletListState,
+            totalWalletMoney = mTotalWalletMoney,
+            appearance = appearance,
+            onDismiss = onDismissDialog,
+            onSelectCurrentWallet = onSelectCurrentWallet,
+            onConfirmDeleteSingleTransaction = onConfirmDeleteSingleTransaction,
+            onConfirmDeleteSelected = onConfirmDeleteSelected,
+            onWalletPicked = onWalletPicked,
+            onConfirmMove = onConfirmMove,
+            onNewWalletClick = onNewWalletClick,
+            onManageWalletsClick = onManageWalletsClick,
+            onConfirmDeleteTransfer = onConfirmDeleteTransfer
+        )
     }
 
     override fun onResume() {
@@ -416,6 +528,7 @@ class TransactionMultiPanelViewPagerFragment :
 
     override fun onThemeChanged(theme: ITheme) {
         mTheme = theme
+        mThemeVersion++
     }
 
     override fun onCurrentWalletChanged(walletId: Long) {

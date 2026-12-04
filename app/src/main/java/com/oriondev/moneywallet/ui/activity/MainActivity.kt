@@ -65,6 +65,7 @@ import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragm
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionCatalog
 import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionGroup
 import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionItem
 import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerSheet
@@ -167,12 +168,11 @@ class MainActivity : BaseActivity(),
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 key(mThemeVersion) {
-                    CashLedgerTheme(theme = mDrawerTheme) {
+                    CashLedgerTheme(theme = mDrawerTheme, themeVersion = mThemeVersion) {
                         NavigationDrawerSheet(
                             selectedSectionId = mCurrentSelection,
-                            sectionGroups = DRAWER_SECTION_GROUPS,
-                            settingsSection = SETTINGS_SECTION,
-                            theme = mDrawerTheme,
+                            catalog = DRAWER_SECTION_CATALOG,
+                            isDark = mDrawerTheme.isDark,
                             onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) }
                         )
                     }
@@ -439,6 +439,11 @@ class MainActivity : BaseActivity(),
             ID_SECTION_SETTING,
             R.string.menu_setting,
             R.drawable.ic_settings_24dp
+        )
+
+        private val DRAWER_SECTION_CATALOG = DrawerSectionCatalog(
+            groups = DRAWER_SECTION_GROUPS,
+            settingsSection = SETTINGS_SECTION
         )
     }
 }

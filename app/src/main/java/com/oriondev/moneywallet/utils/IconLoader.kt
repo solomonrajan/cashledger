@@ -26,6 +26,7 @@ import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.model.VectorIcon
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Created by andrea on 27/01/18.
@@ -49,16 +50,27 @@ object IconLoader {
         return "?"
     }
 
+    private const val MAX_ICON_CACHE_SIZE = 256
+    private val parsedIconCache = ConcurrentHashMap<String, Icon>()
+
     @JvmStatic
     fun parse(icon: String?): Icon? {
         if (icon != null) {
+            parsedIconCache[icon]?.let { return it }
             try {
                 val jsonObject = JSONObject(icon)
-                return when (Icon.getType(jsonObject)) {
+                val parsed = when (Icon.getType(jsonObject)) {
                     Icon.Type.RESOURCE -> VectorIcon(jsonObject)
                     Icon.Type.COLOR -> ColorIcon(jsonObject)
                     else -> null
                 }
+                if (parsed != null) {
+                    if (parsedIconCache.size >= MAX_ICON_CACHE_SIZE) {
+                        parsedIconCache.clear()
+                    }
+                    parsedIconCache.putIfAbsent(icon, parsed)
+                }
+                return parsed
             } catch (e: JSONException) {
                 // TODO keep track?
                 e.printStackTrace()
