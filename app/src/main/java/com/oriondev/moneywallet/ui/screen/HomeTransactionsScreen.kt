@@ -22,7 +22,6 @@ package com.oriondev.moneywallet.ui.screen
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -89,14 +88,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -261,19 +257,6 @@ internal fun HomeTransactionsScreen(
         val showFab = !showCompactDetail && uiState.selectedTransactionIds.isEmpty()
 
         val canvasColor = segmentedListCanvasColor(MaterialTheme.colorScheme, appearance.isDark)
-        val isListScrolled by remember(pagerState, transactionsListState, transfersListState, showCompactDetail) {
-            derivedStateOf {
-                if (showCompactDetail) {
-                    false
-                } else if (pagerState.currentPage == 0) {
-                    transactionsListState.firstVisibleItemIndex > 0 ||
-                        transactionsListState.firstVisibleItemScrollOffset > 0
-                } else {
-                    transfersListState.firstVisibleItemIndex > 0 ||
-                        transfersListState.firstVisibleItemScrollOffset > 0
-                }
-            }
-        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -318,7 +301,6 @@ internal fun HomeTransactionsScreen(
                             activeWallet = uiState.activeWallet,
                             isTotalWallet = uiState.currentWalletId == PreferenceManager.TOTAL_WALLET_ID,
                             isDark = appearance.isDark,
-                            isScrolled = isListScrolled,
                             containerColor = canvasColor,
                             onOpenDrawer = onOpenDrawer,
                             onSearchClick = onSearchClick,
@@ -510,30 +492,17 @@ internal fun HomeTransactionsScreen(
     }
 }
 
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class,
-    ExperimentalFoundationApi::class
-)
 @Composable
 private fun HomeTopAppBar(
     title: String,
     activeWallet: Wallet?,
     isTotalWallet: Boolean,
     isDark: Boolean,
-    isScrolled: Boolean,
     containerColor: Color,
     onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
     onOpenWalletSelector: () -> Unit
 ) {
-    val motionScheme = MaterialTheme.motionScheme
-    val scrolledColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val animatedBarContainerColor by animateColorAsState(
-        targetValue = if (isScrolled) scrolledColor else containerColor,
-        animationSpec = motionScheme.defaultEffectsSpec(),
-        label = "HomeSearchAppBarBackground"
-    )
     val searchPillColor = if (isDark) {
         MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
@@ -543,7 +512,7 @@ private fun HomeTopAppBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind { drawRect(animatedBarContainerColor) }
+            .background(containerColor)
     ) {
         Box(
             modifier = Modifier
