@@ -95,6 +95,7 @@ jobs:
         run: |
           ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
           VERSIONS=(
+            "12-robolectric-7732740-i7"
             "12.1-robolectric-8229987-i7"
             "13-robolectric-9030017-i7"
             "15-robolectric-13954326-i7"
@@ -108,7 +109,7 @@ jobs:
               file="android-all-instrumented-$ver$ext"
               if [ ! -s "$dir/$file" ]; then
                 echo "Pre-fetching $file..."
-                curl -sSL --retry 5 --retry-connrefused -A "Mozilla/5.0" \
+                curl -fsSL --retry 5 --retry-connrefused -A "Mozilla/5.0" \
                   "$BASE_URL/$ver/$file" -o "$dir/$file"
               fi
             done
