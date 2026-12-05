@@ -825,4 +825,52 @@
     <string name="hint_widget_show_when_locked">"Show The Balance Even When The App Is Locked"</string>
 
     <string name="icon_category_others">"Others"</string>
+
+    <string name="nav_overview">"Overview"</string>
+    <string name="nav_activity">"Activity"</string>
+    <string name="nav_budgets">"Budgets"</string>
+    <string name="nav_insights">"Insights"</string>
+
+    <string name="hint_search_expenses">"Search expenses"</string>
+    <string name="period_this_month">"This month"</string>
+    <string name="period_last_month">"Last month"</string>
+    <string name="period_this_week">"This week"</string>
+    <string name="period_this_year">"This year"</string>
+    <string name="overview_delta_less">"%1$d%% less than %2$s"</string>
+    <string name="overview_delta_more">"%1$d%% more than %2$s"</string>
+    <string name="overview_delta_same">"Same as %s"</string>
+    <string name="overview_delta_no_prior">"No prior period data"</string>
+    <string name="overview_previous_month">"last month"</string>
+    <string name="overview_previous_two_months_ago">"two months ago"</string>
+    <string name="overview_previous_week">"last week"</string>
+    <string name="overview_previous_year">"last year"</string>
+    <string name="overview_quick_actions">"Quick actions"</string>
+    <string name="overview_see_all">"See all"</string>
+    <string name="overview_action_add_expense">"Add\nexpense"</string>
+    <string name="overview_action_transfer">"Transfer"</string>
+    <string name="overview_action_calculator">"Calculator"</string>
+    <string name="overview_action_export">"Export"</string>
+    <string name="overview_recent_activity">"Recent activity"</string>
+    <string name="overview_see_all_transactions">"See all transactions"</string>
+    <string name="overview_spending_insights">"Spending insights"</string>
+    <string name="overview_insight_less">"You spent %1$d%% less on %2$s %3$s"</string>
+    <string name="overview_insight_more">"You spent %1$d%% more on %2$s %3$s"</string>
+    <string name="overview_insight_top_category">"%1$s makes up %2$d%% of your spending %3$s"</string>
+    <string name="overview_insight_default">"Tap to explore detailed spending charts and reports"</string>
+    <string name="overview_no_categories">"No category expenses recorded in this period"</string>
+    <string name="overview_no_recent_activity">"No recent transactions yet"</string>
+    <string name="overview_quick_actions_sheet_title">"All quick actions"</string>
+    <string name="overview_action_new_income">"New income"</string>
+    <string name="overview_action_new_budget">"New budget"</string>
+    <string name="overview_action_new_saving">"New saving"</string>
+    <string name="overview_action_new_debt">"New debt"</string>
+    <string name="overview_action_calendar">"Calendar"</string>
+
+    <string name="insights_hub_section_analytics">"Analytics &amp; Tools"</string>
+    <string name="insights_hub_reports_title">"Reports &amp; Charts"</string>
+    <string name="insights_hub_reports_subtitle">"Cash flow trends and period breakdowns"</string>
+    <string name="insights_hub_app_data">"Wallets &amp; Data"</string>
+    <string name="insights_hub_wallets">"Manage Wallets"</string>
+    <string name="insights_hub_backup">"Backup &amp; Restore"</string>
+    <string name="insights_hub_import_export">"Import &amp; Export"</string>
 </resources>

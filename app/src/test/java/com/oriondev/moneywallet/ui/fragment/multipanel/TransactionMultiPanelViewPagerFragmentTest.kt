@@ -26,9 +26,7 @@ import android.content.Context
 import android.os.Looper
 import android.view.View
 import androidx.compose.ui.platform.ComposeView
-import androidx.core.view.GravityCompat
 import androidx.core.view.WindowCompat
-import androidx.drawerlayout.widget.DrawerLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.oriondev.moneywallet.R
@@ -40,6 +38,7 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.MainActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.activity.WalletListActivity
+import com.oriondev.moneywallet.ui.fragment.singlepanel.InsightsHubFragment
 import com.oriondev.moneywallet.ui.screen.TransactionComposeData
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.DateUtils
@@ -91,6 +90,8 @@ class TransactionMultiPanelViewPagerFragmentTest {
     fun homeTransactionsScreenHostsComposeWithoutLegacyViewPagerOrToolbar() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                activity.supportFragmentManager.executePendingTransactions()
                 idleMainLooper()
                 val fragment = activity.supportFragmentManager
                     .findFragmentById(R.id.fragment_container) as? TransactionMultiPanelViewPagerFragment
@@ -109,6 +110,8 @@ class TransactionMultiPanelViewPagerFragmentTest {
     fun expandedTwoPaneModeRendersCleanlyAndSurvivesRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                activity.supportFragmentManager.executePendingTransactions()
                 idleMainLooper()
                 val fragment = activity.supportFragmentManager
                     .findFragmentById(R.id.fragment_container) as? TransactionMultiPanelViewPagerFragment
@@ -127,25 +130,18 @@ class TransactionMultiPanelViewPagerFragmentTest {
     }
 
     @Test
-    fun drawerControllerOpenDrawerAndSystemBarColorsFollowM3Surface() {
+    fun openDrawerOpensInsightsPageAndSystemBarColorsFollowM3Surface() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                activity.supportFragmentManager.executePendingTransactions()
                 idleMainLooper()
-                val drawer = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
-                drawer.measure(
-                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
-                )
-                drawer.layout(0, 0, 1080, 1920)
-                assertFalse(drawer.isDrawerOpen(GravityCompat.START))
                 activity.openDrawer()
-                for (i in 0 until 20) {
-                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(32))
-                    drawer.computeScroll()
-                    idleMainLooper()
-                }
-                assertTrue(drawer.isDrawerOpen(GravityCompat.START))
-                drawer.closeDrawer(GravityCompat.START, false)
+                activity.supportFragmentManager.executePendingTransactions()
+                idleMainLooper()
+                assertTrue(
+                    activity.supportFragmentManager.findFragmentById(R.id.fragment_container) is InsightsHubFragment
+                )
 
                 ThemeEngine.setMode(ThemeEngine.Mode.LIGHT)
                 val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -192,6 +188,8 @@ class TransactionMultiPanelViewPagerFragmentTest {
     fun manageWalletsActionFromHomeLaunchesWalletListActivity() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                activity.supportFragmentManager.executePendingTransactions()
                 idleMainLooper()
                 val fragment = activity.supportFragmentManager
                     .findFragmentById(R.id.fragment_container) as? TransactionMultiPanelViewPagerFragment

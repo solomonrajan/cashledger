@@ -8,8 +8,6 @@ import android.os.Looper
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
-import androidx.core.view.GravityCompat
-import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +18,8 @@ import com.oriondev.moneywallet.storage.database.TestDatabases
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.fragment.multipanel.CategoryMultiPanelViewPagerFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelViewPagerFragment
+import com.oriondev.moneywallet.ui.fragment.singlepanel.InsightsHubFragment
+import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewDashboardFragment
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
@@ -35,18 +35,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Drives the main screen's Compose Material 3 drawer on the JVM against the real content provider:
- * which section opens, what back does, trailing outline clipping, and toolbar wallet sync.
+ * Drives the main screen's Compose Material 3 bottom navigation, Overview dashboard,
+ * Activity transactions, Insights hub, and toolbar wallet sync against the real content provider.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
 
     companion object {
         private const val ICON = "{\"type\":\"color\",\"color\":\"#000000\",\"name\":\"T\"}"
-
-        private fun drawer(activity: MainActivity): ComposeView {
-            return activity.findViewById(R.id.navigation_view)
-        }
 
         private fun section(activity: MainActivity): Fragment? {
             return activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
@@ -56,10 +52,6 @@ class MainActivityTest {
             activity.supportFragmentManager.executePendingTransactions()
         }
 
-        /**
-         * The wallets arrive through a cursor loader on a background thread and land on the main
-         * looper, which the test drives by hand.
-         */
         private fun awaitWallets(activity: MainActivity) {
             var i = 0
             while (i < 200 && !activity.walletsLoaded) {
@@ -109,46 +101,48 @@ class MainActivityTest {
         TestDatabases.useFreshDatabase(context)
         mResolver = context.contentResolver
         PreferenceManager.setCurrentWallet(context, PreferenceManager.NO_CURRENT_WALLET)
-        // named against their order, so a list sorted by name instead of by index shows
         mFirstWallet = insertWallet("Cash", 0, 1000L, countInTotal = true, archived = false)
         mSecondWallet = insertWallet("Bank", 1, 2500L, countInTotal = true, archived = false)
     }
 
     @Test
-    fun theFirstLaunchOpensTransactionsAndClipsTrailingDrawerCorners() {
+    fun theFirstLaunchOpensOverviewAndShowsBottomNavigationBar() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
                 assertEquals(mFirstWallet, PreferenceManager.getCurrentWallet())
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
-                assertTrue(section(activity) is TransactionMultiPanelViewPagerFragment)
-                val drawerView = drawer(activity)
-                assertNotNull(drawerView)
-                assertTrue(drawerView.isClickable)
-                assertTrue(drawerView.clipToOutline)
+                assertEquals(MainActivity.ID_SECTION_DASHBOARD, activity.currentSectionId)
+                assertTrue(section(activity) is OverviewDashboardFragment)
+                assertTrue(activity.isBottomBarVisible)
 
-                val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
-                layout.openDrawer(GravityCompat.START, false)
                 val theme = ThemeEngine.getTheme()
-                val expectedDrawerSurface = buildM3ColorScheme(activity, theme).surfaceContainerLow.toArgb()
-                assertEquals(expectedDrawerSurface, activity.resolveColorBehindStatusBar(theme))
-                assertEquals(expectedDrawerSurface, activity.resolveColorBehindNavigationBar(theme))
-                layout.closeDrawer(GravityCompat.START, false)
+                val scheme = buildM3ColorScheme(activity, theme)
+                assertEquals(scheme.surface.toArgb(), activity.resolveColorBehindStatusBar(theme))
+                val expectedNavBg = if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.surface.toArgb()
+                assertEquals(expectedNavBg, activity.resolveColorBehindNavigationBar(theme))
 
-                val expectedHomeCanvas = segmentedListCanvasColor(buildM3ColorScheme(activity, theme), theme.isDark).toArgb()
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                runPending(activity)
+                val expectedHomeCanvas = segmentedListCanvasColor(scheme, theme.isDark).toArgb()
                 assertEquals(expectedHomeCanvas, activity.resolveColorBehindStatusBar(theme))
-                assertEquals(expectedHomeCanvas, activity.resolveColorBehindNavigationBar(theme))
             }
         }
     }
 
     @Test
-    fun theMainScreenInflatesItsComposeTransactionsView() {
+    fun theMainScreenInflatesItsComposeOverviewAndActivityViews() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                val sectionView = section(activity)?.view
-                assertTrue(sectionView is ComposeView)
+                assertTrue(section(activity)?.view is ComposeView)
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                runPending(activity)
+                assertTrue(section(activity) is TransactionMultiPanelViewPagerFragment)
+                assertTrue(section(activity)?.view is ComposeView)
+                activity.selectSection(MainActivity.ID_SECTION_INSIGHTS)
+                runPending(activity)
+                assertTrue(section(activity) is InsightsHubFragment)
+                assertTrue(section(activity)?.view is ComposeView)
             }
         }
     }
@@ -160,6 +154,8 @@ class MainActivityTest {
             scenario.onActivity { activity ->
                 awaitWallets(activity)
                 assertEquals(mSecondWallet, PreferenceManager.getCurrentWallet())
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                runPending(activity)
                 val txFragment = section(activity) as? TransactionMultiPanelViewPagerFragment
                 assertNotNull(txFragment)
                 txFragment?.let { awaitSectionTitle(it, "Bank") }
@@ -192,37 +188,37 @@ class MainActivityTest {
     }
 
     @Test
-    fun aSectionTapLoadsItsFragmentAndBackReturnsToTransactions() {
+    fun openingSubSectionFromInsightsHidesBottomBarAndBackReturnsToInsightsThenOverview() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_CATEGORIES)
+                activity.selectSection(MainActivity.ID_SECTION_INSIGHTS)
+                runPending(activity)
+                assertTrue(section(activity) is InsightsHubFragment)
+                assertTrue(activity.isBottomBarVisible)
+
+                activity.selectSection(MainActivity.ID_SECTION_CATEGORIES)
                 runPending(activity)
                 assertTrue(section(activity) is CategoryMultiPanelViewPagerFragment)
+                assertFalse(activity.isBottomBarVisible)
+
+                @Suppress("DEPRECATION")
                 activity.onBackPressed()
                 runPending(activity)
-                assertTrue(section(activity) is TransactionMultiPanelViewPagerFragment)
-                assertEquals(MainActivity.ID_SECTION_TRANSACTIONS, activity.currentSectionId)
+                assertTrue(section(activity) is InsightsHubFragment)
+                assertEquals(MainActivity.ID_SECTION_INSIGHTS, activity.currentSectionId)
+                assertTrue(activity.isBottomBarVisible)
                 assertFalse(activity.isFinishing)
+
+                @Suppress("DEPRECATION")
+                activity.onBackPressed()
+                runPending(activity)
+                assertTrue(section(activity) is OverviewDashboardFragment)
+                assertEquals(MainActivity.ID_SECTION_DASHBOARD, activity.currentSectionId)
+                assertFalse(activity.isFinishing)
+
+                @Suppress("DEPRECATION")
                 activity.onBackPressed()
                 assertTrue(activity.isFinishing)
-            }
-        }
-    }
-
-    @Test
-    fun backClosesAnOpenDrawerAndLeavesTheSectionAlone() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_CATEGORIES)
-                runPending(activity)
-                val layout = activity.findViewById<DrawerLayout>(R.id.drawer_layout)
-                layout.openDrawer(GravityCompat.START, false)
-                assertTrue(layout.isDrawerOpen(GravityCompat.START))
-                activity.onBackPressed()
-                runPending(activity)
-                assertTrue(section(activity) is CategoryMultiPanelViewPagerFragment)
-                assertEquals(MainActivity.ID_SECTION_CATEGORIES, activity.currentSectionId)
-                assertFalse(activity.isFinishing)
             }
         }
     }
@@ -231,7 +227,7 @@ class MainActivityTest {
     fun theSectionSurvivesARecreate() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_CATEGORIES)
+                activity.selectSection(MainActivity.ID_SECTION_CATEGORIES)
                 runPending(activity)
             }
             scenario.recreate()
@@ -239,6 +235,7 @@ class MainActivityTest {
                 runPending(activity)
                 assertTrue(section(activity) is CategoryMultiPanelViewPagerFragment)
                 assertEquals(MainActivity.ID_SECTION_CATEGORIES, activity.currentSectionId)
+                assertFalse(activity.isBottomBarVisible)
             }
         }
     }
@@ -248,6 +245,8 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
+                activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)
+                runPending(activity)
                 val txFragment = section(activity) as? TransactionMultiPanelViewPagerFragment
                 assertNotNull(txFragment)
                 val fragment = txFragment ?: return@onActivity
@@ -274,7 +273,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 awaitWallets(activity)
-                activity.onDrawerSectionSelected(MainActivity.ID_SECTION_OVERVIEW)
+                activity.selectSection(MainActivity.ID_SECTION_OVERVIEW)
                 runPending(activity)
                 assertTrue(section(activity) is OverviewSinglePanelFragment)
                 val secView = section(activity)?.requireView()

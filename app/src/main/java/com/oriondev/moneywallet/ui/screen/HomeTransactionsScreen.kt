@@ -172,37 +172,6 @@ private enum class HomeTopBarMode {
     SELECTION
 }
 
-private val DrawerMenuIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "DrawerMenu",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(3f, 18f)
-            horizontalLineToRelative(18f)
-            verticalLineToRelative(-2f)
-            lineTo(3f, 16f)
-            verticalLineToRelative(2f)
-            close()
-            moveTo(3f, 13f)
-            horizontalLineToRelative(18f)
-            verticalLineToRelative(-2f)
-            lineTo(3f, 11f)
-            verticalLineToRelative(2f)
-            close()
-            moveTo(3f, 6f)
-            verticalLineToRelative(2f)
-            horizontalLineToRelative(18f)
-            lineTo(21f, 6f)
-            lineTo(3f, 6f)
-            close()
-        }
-    }.build()
-}
-
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalMaterial3ExpressiveApi::class,
@@ -214,7 +183,6 @@ internal fun HomeTransactionsScreen(
     appearance: FinancialAppearanceConfig,
     initialTab: Int,
     onTabChanged: (Int) -> Unit,
-    onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
     onCalendarClick: () -> Unit,
     onOpenWalletSelector: () -> Unit,
@@ -302,7 +270,6 @@ internal fun HomeTransactionsScreen(
                             isTotalWallet = uiState.currentWalletId == PreferenceManager.TOTAL_WALLET_ID,
                             isDark = appearance.isDark,
                             containerColor = canvasColor,
-                            onOpenDrawer = onOpenDrawer,
                             onSearchClick = onSearchClick,
                             onOpenWalletSelector = onOpenWalletSelector
                         )
@@ -499,7 +466,6 @@ private fun HomeTopAppBar(
     isTotalWallet: Boolean,
     isDark: Boolean,
     containerColor: Color,
-    onOpenDrawer: () -> Unit,
     onSearchClick: () -> Unit,
     onOpenWalletSelector: () -> Unit
 ) {
@@ -537,11 +503,11 @@ private fun HomeTopAppBar(
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onOpenDrawer) {
+                    IconButton(onClick = onSearchClick) {
                         Icon(
-                            imageVector = DrawerMenuIcon,
-                            contentDescription = stringResource(id = R.string.description_navigation_drawer_open),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            painter = painterResource(id = R.drawable.ic_search_black_24dp),
+                            contentDescription = stringResource(id = R.string.action_search),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (title.isNotBlank()) {
@@ -1359,7 +1325,7 @@ internal fun HomeDialogs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeWalletSelectorSheet(
+internal fun HomeWalletSelectorSheet(
     currentWalletId: Long,
     walletListState: WalletListState,
     totalWalletMoney: Money?,

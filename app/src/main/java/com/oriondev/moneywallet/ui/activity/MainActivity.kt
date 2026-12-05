@@ -21,13 +21,11 @@
 package com.oriondev.moneywallet.ui.activity
 
 import android.database.Cursor
-import android.graphics.Outline
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import androidx.appcompat.app.ActionBarDrawerToggle
+import android.widget.LinearLayout
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,8 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.core.view.GravityCompat
-import androidx.drawerlayout.widget.DrawerLayout
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.loader.app.LoaderManager
@@ -61,33 +61,36 @@ import com.oriondev.moneywallet.ui.fragment.multipanel.RecurrenceMultiPanelViewP
 import com.oriondev.moneywallet.ui.fragment.multipanel.SavingMultiPanelViewPagerFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.SettingMultiPanelFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.TransactionMultiPanelViewPagerFragment
+import com.oriondev.moneywallet.ui.fragment.singlepanel.InsightsHubFragment
+import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewDashboardFragment
 import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
+import com.oriondev.moneywallet.ui.screen.MainBottomNavigationBar
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
-import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionCatalog
-import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionGroup
-import com.oriondev.moneywallet.ui.view.drawer.DrawerSectionItem
-import com.oriondev.moneywallet.ui.view.drawer.NavigationDrawerSheet
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import java.util.Locale
-import kotlin.math.min
 
 class MainActivity : BaseActivity(),
     DrawerController,
+    MainNavigationHost,
     LoaderManager.LoaderCallbacks<Cursor> {
 
-    private var mDrawerLayout: DrawerLayout? = null
-    private var mDrawerToggle: ActionBarDrawerToggle? = null
+    private var mFragmentContainer: FrameLayout? = null
+    private var mBottomNavView: ComposeView? = null
 
     private var mWalletsLoaded by mutableStateOf(false)
-    private var mCurrentSelection by mutableIntStateOf(ID_SECTION_TRANSACTIONS)
+    private var mCurrentSelection by mutableIntStateOf(ID_SECTION_DASHBOARD)
+    private var mReturnPrimaryTab by mutableIntStateOf(ID_SECTION_DASHBOARD)
     private var mDrawerTheme by mutableStateOf(ThemeEngine.getTheme())
     private var mThemeVersion by mutableIntStateOf(0)
 
     internal val currentSectionId: Int
         get() = mCurrentSelection
+
+    internal val isBottomBarVisible: Boolean
+        get() = mBottomNavView?.isVisible == true
 
     internal var walletsLoaded: Boolean
         get() = mWalletsLoaded
@@ -105,93 +108,84 @@ class MainActivity : BaseActivity(),
     }
 
     /**
-     * Initialize the drawer layout, fragment host container, and Jetpack Compose M3 drawer sheet.
+     * Initialize the main fragment container and persistent bottom navigation bar.
      */
     private fun initializeUi() {
-        val drawerLayout = DrawerLayout(this).apply {
-            id = R.id.drawer_layout
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
-                override fun onDrawerOpened(drawerView: View) {
-                    onThemeSystemBarIcons(ThemeEngine.getTheme())
-                }
-
-                override fun onDrawerClosed(drawerView: View) {
-                    onThemeSystemBarIcons(ThemeEngine.getTheme())
-                }
-            })
         }
 
         val fragmentContainer = FrameLayout(this).apply {
             id = R.id.fragment_container
-            layoutParams = DrawerLayout.LayoutParams(
-                DrawerLayout.LayoutParams.MATCH_PARENT,
-                DrawerLayout.LayoutParams.MATCH_PARENT
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
         }
-        drawerLayout.addView(fragmentContainer)
-
-        val density = resources.displayMetrics.density
-        val maxDrawerWidthPx = (360f * density).toInt()
-        val minEndClearancePx = (56f * density).toInt()
-        val drawerWidthPx = min(
-            maxDrawerWidthPx,
-            (resources.displayMetrics.widthPixels - minEndClearancePx).coerceAtLeast(1)
-        )
-        val trailingCornerRadiusPx = 16f * density
-
-        val drawerComposeView = ComposeView(this).apply {
-            id = R.id.navigation_view
-            isClickable = true
-            layoutParams = DrawerLayout.LayoutParams(
-                drawerWidthPx,
-                DrawerLayout.LayoutParams.MATCH_PARENT,
-                GravityCompat.START
-            )
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    if (view.width <= 0 || view.height <= 0) {
-                        return
-                    }
-                    val radius = trailingCornerRadiusPx
-                    val offset = radius.toInt()
-                    val isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                    val left = if (isRtl) 0 else -offset
-                    val right = if (isRtl) view.width + offset else view.width
-                    outline.setRoundRect(left, 0, right, view.height, radius)
-                }
+        ViewCompat.setOnApplyWindowInsetsListener(fragmentContainer) { _, insets ->
+            if (isPrimaryTab(mCurrentSelection)) {
+                val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                WindowInsetsCompat.Builder(insets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars(),
+                        Insets.of(sys.left, sys.top, sys.right, 0)
+                    )
+                    .setInsets(
+                        WindowInsetsCompat.Type.navigationBars(),
+                        Insets.of(nav.left, nav.top, nav.right, 0)
+                    )
+                    .setInsets(
+                        WindowInsetsCompat.Type.displayCutout(),
+                        Insets.of(cutout.left, cutout.top, cutout.right, 0)
+                    )
+                    .build()
+            } else {
+                insets
             }
-            clipToOutline = true
+        }
+        mFragmentContainer = fragmentContainer
+        rootLayout.addView(fragmentContainer)
+
+        val bottomNavComposeView = ComposeView(this).apply {
+            id = View.generateViewId()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 key(mThemeVersion) {
                     CashLedgerTheme(theme = mDrawerTheme, themeVersion = mThemeVersion) {
-                        NavigationDrawerSheet(
+                        MainBottomNavigationBar(
                             selectedSectionId = mCurrentSelection,
-                            catalog = DRAWER_SECTION_CATALOG,
                             isDark = mDrawerTheme.isDark,
-                            onSelectSection = { sectionId -> onDrawerSectionSelected(sectionId) }
+                            onSelectSection = { sectionId -> selectSection(sectionId) }
                         )
                     }
                 }
             }
         }
-        drawerLayout.addView(drawerComposeView)
+        mBottomNavView = bottomNavComposeView
+        rootLayout.addView(bottomNavComposeView)
 
-        mDrawerLayout = drawerLayout
-        setContentView(drawerLayout)
+        setContentView(rootLayout)
     }
 
     private fun loadUi(savedInstanceState: Bundle?) {
-        var selection = ID_SECTION_TRANSACTIONS
+        var selection = ID_SECTION_DASHBOARD
         if (savedInstanceState != null) {
-            selection = savedInstanceState.getInt(SAVED_SELECTION, ID_SECTION_TRANSACTIONS)
+            selection = savedInstanceState.getInt(SAVED_SELECTION, ID_SECTION_DASHBOARD)
+            mReturnPrimaryTab = savedInstanceState.getInt(SAVED_RETURN_TAB, ID_SECTION_DASHBOARD)
         }
         selectSection(selection)
-        supportLoaderManager.restartLoader(LOADER_WALLETS, null, this)
+        LoaderManager.getInstance(this).restartLoader(LOADER_WALLETS, null, this)
     }
 
     /**
@@ -200,88 +194,67 @@ class MainActivity : BaseActivity(),
     override fun onSaveInstanceState(savedState: Bundle) {
         super.onSaveInstanceState(savedState)
         savedState.putInt(SAVED_SELECTION, mCurrentSelection)
+        savedState.putInt(SAVED_RETURN_TAB, mReturnPrimaryTab)
     }
 
-    /**
-     * Override this method to check when the back button is pressed if the drawer is open.
-     * If open it will be closed.
-     */
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
-            closeDrawer()
-        } else {
-            val fragment = mCurrentFragment
-            if (fragment is NavigableFragment) {
-                if (!fragment.navigateBack() && !selectTransactionsSection()) {
-                    super.onBackPressed()
-                }
-            } else if (!selectTransactionsSection()) {
-                super.onBackPressed()
-            }
+        val fragment = mCurrentFragment
+        if (fragment is NavigableFragment && fragment.navigateBack()) {
+            return
         }
+        if (!isPrimaryTab(mCurrentSelection)) {
+            selectSection(mReturnPrimaryTab)
+            return
+        }
+        if (mCurrentSelection != ID_SECTION_DASHBOARD) {
+            selectSection(ID_SECTION_DASHBOARD)
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
-    private fun selectTransactionsSection(): Boolean {
-        if (mCurrentSelection == ID_SECTION_TRANSACTIONS) {
-            return false
-        }
-        selectSection(ID_SECTION_TRANSACTIONS)
-        return true
+    override fun navigateToSection(sectionId: Int) {
+        selectSection(sectionId)
     }
 
     internal fun onDrawerSectionSelected(identifier: Int) {
         selectSection(identifier)
-        closeDrawer()
     }
 
-    /**
-     * Highlight a section in the drawer and load its fragment.
-     * @param identifier of the section.
-     */
     internal fun selectSection(identifier: Int) {
+        if (isPrimaryTab(identifier)) {
+            mReturnPrimaryTab = identifier
+        } else if (isPrimaryTab(mCurrentSelection)) {
+            mReturnPrimaryTab = mCurrentSelection
+        }
         mCurrentSelection = identifier
+        mBottomNavView?.isVisible = isPrimaryTab(identifier)
+        mFragmentContainer?.requestApplyInsets()
         loadSection(identifier)
     }
 
-    private fun closeDrawer() {
-        mDrawerLayout?.closeDrawer(GravityCompat.START)
-    }
-
-    /**
-     * Set toolbar for this activity. Every section brings its own toolbar, so the toggle that
-     * draws the drawer icon on it and opens the drawer from it is rebuilt on each one.
-     * @param toolbar to set as main toolbar.
-     */
     override fun setToolbar(toolbar: Toolbar) {
-        val drawerLayout = mDrawerLayout ?: return
-        val currentToggle = mDrawerToggle
-        if (currentToggle != null) {
-            drawerLayout.removeDrawerListener(currentToggle)
+        if (isPrimaryTab(mCurrentSelection)) {
+            toolbar.navigationIcon = null
+        } else {
+            toolbar.setNavigationIcon(R.drawable.ic_arrow_back_black_24dp)
+            toolbar.setNavigationOnClickListener {
+                @Suppress("DEPRECATION")
+                onBackPressed()
+            }
         }
-        val toggle = ActionBarDrawerToggle(
-            this, drawerLayout, toolbar,
-            R.string.description_navigation_drawer_open, R.string.description_navigation_drawer_close
-        )
-        mDrawerToggle = toggle
-        drawerLayout.addDrawerListener(toggle)
-        toggle.syncState()
     }
 
-    /**
-     * Set the lock mode for the activity drawer.
-     * @param lockMode to set to the navigation drawer.
-     */
     override fun setDrawerLockMode(lockMode: Int) {
-        mDrawerLayout?.setDrawerLockMode(lockMode)
+        // Navigation drawer replaced by bottom navigation bar and Insights hub page.
     }
 
     override fun openDrawer() {
-        mDrawerLayout?.openDrawer(GravityCompat.START)
+        selectSection(ID_SECTION_INSIGHTS)
     }
 
-    /**
-     * Load the fragment of the specified section inside the frame of the activity.
-     */
     private fun loadSection(identifier: Int) {
         resetStatusBarIconsToAppBar()
         val manager: FragmentManager = supportFragmentManager
@@ -296,11 +269,12 @@ class MainActivity : BaseActivity(),
     }
 
     private fun getTagById(identifier: Int): String {
-        return String.format(Locale.ENGLISH, "MainActivity::drawer::%d", identifier)
+        return String.format(Locale.ENGLISH, "MainActivity::section::%d", identifier)
     }
 
     private fun buildFragmentById(identifier: Int): Fragment {
         return when (identifier) {
+            ID_SECTION_DASHBOARD -> OverviewDashboardFragment()
             ID_SECTION_TRANSACTIONS -> TransactionMultiPanelViewPagerFragment()
             ID_SECTION_CATEGORIES -> CategoryMultiPanelViewPagerFragment()
             ID_SECTION_OVERVIEW -> OverviewSinglePanelFragment()
@@ -312,6 +286,7 @@ class MainActivity : BaseActivity(),
             ID_SECTION_MODELS -> ModelMultiPanelViewPagerFragment()
             ID_SECTION_PLACES -> PlaceMultiPanelFragment()
             ID_SECTION_PEOPLE -> PersonMultiPanelFragment()
+            ID_SECTION_INSIGHTS -> InsightsHubFragment()
             ID_SECTION_SETTING -> SettingMultiPanelFragment()
             else -> throw IllegalArgumentException("Invalid section id: $identifier")
         }
@@ -361,15 +336,12 @@ class MainActivity : BaseActivity(),
 
     internal fun resolveColorBehindNavigationBar(theme: ITheme): Int = getColorBehindNavigationBar(theme)
 
-    /**
-     * When the official M3 modal navigation drawer is open, system bars match its `surfaceContainerLow`
-     * container color; otherwise the Home Screen uses `segmentedListCanvasColor`.
-     */
     override fun getColorBehindStatusBar(theme: ITheme): Int {
-        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
-            return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
+        if (mCurrentFragment is OverviewDashboardFragment) {
+            return buildM3ColorScheme(this, theme).surface.toArgb()
         }
         if (mCurrentFragment is TransactionMultiPanelViewPagerFragment ||
+            mCurrentFragment is InsightsHubFragment ||
             mCurrentFragment is SettingMultiPanelFragment
         ) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
@@ -378,12 +350,11 @@ class MainActivity : BaseActivity(),
     }
 
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
-        if (mDrawerLayout?.isDrawerOpen(GravityCompat.START) == true) {
-            return buildM3ColorScheme(this, theme).surfaceContainerLow.toArgb()
+        if (isPrimaryTab(mCurrentSelection)) {
+            val scheme = buildM3ColorScheme(this, theme)
+            return if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.surface.toArgb()
         }
-        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment ||
-            mCurrentFragment is SettingMultiPanelFragment
-        ) {
+        if (mCurrentFragment is SettingMultiPanelFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindNavigationBar(theme)
@@ -391,6 +362,7 @@ class MainActivity : BaseActivity(),
 
     companion object {
         private const val SAVED_SELECTION = "MainActivity::current_selection"
+        private const val SAVED_RETURN_TAB = "MainActivity::return_primary_tab"
         private const val LOADER_WALLETS = 1
 
         internal const val ID_SECTION_TRANSACTIONS = 0
@@ -405,45 +377,14 @@ class MainActivity : BaseActivity(),
         internal const val ID_SECTION_PLACES = 9
         internal const val ID_SECTION_PEOPLE = 10
         internal const val ID_SECTION_SETTING = 15
+        internal const val ID_SECTION_DASHBOARD = 16
+        internal const val ID_SECTION_INSIGHTS = 17
 
-        private val DRAWER_SECTION_GROUPS = listOf(
-            DrawerSectionGroup(
-                headerRes = null,
-                items = listOf(
-                    DrawerSectionItem(ID_SECTION_TRANSACTIONS, R.string.menu_transaction, R.drawable.ic_shopping_cart_24dp),
-                    DrawerSectionItem(ID_SECTION_OVERVIEW, R.string.menu_overview, R.drawable.ic_equalizer_24dp),
-                    DrawerSectionItem(ID_SECTION_CATEGORIES, R.string.menu_category, R.drawable.ic_table_large_24dp)
-                )
-            ),
-            DrawerSectionGroup(
-                headerRes = R.string.drawer_section_planning,
-                items = listOf(
-                    DrawerSectionItem(ID_SECTION_BUDGETS, R.string.menu_budget, R.drawable.ic_budget_24dp),
-                    DrawerSectionItem(ID_SECTION_SAVINGS, R.string.menu_saving, R.drawable.ic_saving_24dp),
-                    DrawerSectionItem(ID_SECTION_DEBTS, R.string.menu_debt, R.drawable.ic_debt_24dp),
-                    DrawerSectionItem(ID_SECTION_RECURRENCES, R.string.menu_recurrences, R.drawable.ic_restore_24dp)
-                )
-            ),
-            DrawerSectionGroup(
-                headerRes = R.string.drawer_section_organize,
-                items = listOf(
-                    DrawerSectionItem(ID_SECTION_EVENTS, R.string.menu_event, R.drawable.ic_assistant_photo_24dp),
-                    DrawerSectionItem(ID_SECTION_MODELS, R.string.menu_models, R.drawable.ic_bookmark_black_24dp),
-                    DrawerSectionItem(ID_SECTION_PLACES, R.string.menu_place, R.drawable.ic_place_24dp),
-                    DrawerSectionItem(ID_SECTION_PEOPLE, R.string.menu_people, R.drawable.ic_people_black_24dp)
-                )
-            )
-        )
-
-        private val SETTINGS_SECTION = DrawerSectionItem(
-            ID_SECTION_SETTING,
-            R.string.menu_setting,
-            R.drawable.ic_settings_24dp
-        )
-
-        private val DRAWER_SECTION_CATALOG = DrawerSectionCatalog(
-            groups = DRAWER_SECTION_GROUPS,
-            settingsSection = SETTINGS_SECTION
-        )
+        internal fun isPrimaryTab(sectionId: Int): Boolean {
+            return sectionId == ID_SECTION_DASHBOARD ||
+                sectionId == ID_SECTION_TRANSACTIONS ||
+                sectionId == ID_SECTION_BUDGETS ||
+                sectionId == ID_SECTION_INSIGHTS
+        }
     }
 }

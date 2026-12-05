@@ -240,7 +240,6 @@ class TransactionMultiPanelViewPagerFragment :
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val onTabChangedCb = remember(this) { { page: Int -> handleTabChanged(page) } }
-                val onOpenDrawerCb = remember(this) { { (activity as? DrawerController)?.openDrawer() ?: Unit } }
                 val onSearchClickCb = remember(this) { { startActivity(Intent(activity, SearchActivity::class.java)) } }
                 val onCalendarClickCb = remember(this) { { startActivity(Intent(activity, CalendarActivity::class.java)) } }
                 val onOpenWalletSelectorCb = remember(this) { { mDialogState = HomeDialogState.WalletSelector } }
@@ -325,7 +324,6 @@ class TransactionMultiPanelViewPagerFragment :
                         HomeContentHost(
                             appearance = appearance,
                             onTabChanged = onTabChangedCb,
-                            onOpenDrawer = onOpenDrawerCb,
                             onSearchClick = onSearchClickCb,
                             onCalendarClick = onCalendarClickCb,
                             onOpenWalletSelector = onOpenWalletSelectorCb,
@@ -372,7 +370,6 @@ class TransactionMultiPanelViewPagerFragment :
     private fun HomeContentHost(
         appearance: FinancialAppearanceConfig,
         onTabChanged: (Int) -> Unit,
-        onOpenDrawer: () -> Unit,
         onSearchClick: () -> Unit,
         onCalendarClick: () -> Unit,
         onOpenWalletSelector: () -> Unit,
@@ -425,7 +422,6 @@ class TransactionMultiPanelViewPagerFragment :
             appearance = appearance,
             initialTab = mCurrentTab,
             onTabChanged = onTabChanged,
-            onOpenDrawer = onOpenDrawer,
             onSearchClick = onSearchClick,
             onCalendarClick = onCalendarClick,
             onOpenWalletSelector = onOpenWalletSelector,

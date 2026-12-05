@@ -83,9 +83,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -159,7 +156,11 @@ class SettingMultiPanelFragment :
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val onOpenDrawerCb = remember(this) {
-                    { (activity as? DrawerController)?.openDrawer() ?: Unit }
+                    {
+                        @Suppress("DEPRECATION")
+                        activity?.onBackPressed()
+                        Unit
+                    }
                 }
                 val onBackFromDetailCb = remember(this) {
                     { closeSecondaryPanel() }
@@ -314,37 +315,6 @@ private data class SettingCategoryUi(
     @StringRes val subtitleRes: Int
 )
 
-private val SettingsMenuIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "SettingsDrawerMenu",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(3f, 18f)
-            horizontalLineToRelative(18f)
-            verticalLineToRelative(-2f)
-            lineTo(3f, 16f)
-            verticalLineToRelative(2f)
-            close()
-            moveTo(3f, 13f)
-            horizontalLineToRelative(18f)
-            verticalLineToRelative(-2f)
-            lineTo(3f, 11f)
-            verticalLineToRelative(2f)
-            close()
-            moveTo(3f, 6f)
-            verticalLineToRelative(2f)
-            horizontalLineToRelative(18f)
-            lineTo(21f, 6f)
-            lineTo(3f, 6f)
-            close()
-        }
-    }.build()
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingScreen(
@@ -411,14 +381,12 @@ private fun SettingScreen(
                     if (inDetail) {
                         SettingsSurfaceTopAppBar(
                             title = stringResource(id = detailTitleRes),
-                            showBackButton = true,
                             containerColor = canvasColor,
                             onNavigationClick = onBackFromDetail
                         )
                     } else {
                         SettingsSurfaceTopAppBar(
                             title = stringResource(id = R.string.menu_setting),
-                            showBackButton = false,
                             containerColor = canvasColor,
                             onNavigationClick = onOpenDrawer
                         )
@@ -535,7 +503,6 @@ private fun SettingScreen(
 @Composable
 private fun SettingsSurfaceTopAppBar(
     title: String,
-    showBackButton: Boolean,
     containerColor: Color,
     onNavigationClick: () -> Unit
 ) {
@@ -551,17 +518,10 @@ private fun SettingsSurfaceTopAppBar(
         },
         navigationIcon = {
             IconButton(onClick = onNavigationClick) {
-                if (showBackButton) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_arrow_back_black_24dp),
-                        contentDescription = stringResource(id = android.R.string.cancel)
-                    )
-                } else {
-                    Icon(
-                        imageVector = SettingsMenuIcon,
-                        contentDescription = stringResource(id = R.string.description_navigation_drawer_open)
-                    )
-                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_arrow_back_black_24dp),
+                    contentDescription = stringResource(id = R.string.action_back)
+                )
             }
         },
         windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
