@@ -20,46 +20,30 @@
 package com.oriondev.moneywallet.ui.screen
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,9 +111,38 @@ private val HomeOutlinedIcon: ImageVector by lazy {
     }.build()
 }
 
-private val ActivityClockIcon: ImageVector by lazy {
+private val ActivityClockFilledIcon: ImageVector by lazy {
     ImageVector.Builder(
-        name = "ActivityClock",
+        name = "ActivityClockFilled",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = PathFillType.EvenOdd
+        ) {
+            moveTo(12f, 2f)
+            curveTo(6.48f, 2f, 2f, 6.48f, 2f, 12f)
+            reflectiveCurveToRelative(4.48f, 10f, 10f, 10f)
+            reflectiveCurveToRelative(10f, -4.48f, 10f, -10f)
+            reflectiveCurveTo(17.52f, 2f, 12f, 2f)
+            close()
+            moveTo(11.25f, 7f)
+            horizontalLineTo(12.75f)
+            verticalLineToRelative(5.25f)
+            lineToRelative(4.25f, 2.52f)
+            lineToRelative(-0.75f, 1.23f)
+            lineToRelative(-5f, -3f)
+            close()
+        }
+    }.build()
+}
+
+private val ActivityClockOutlinedIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ActivityClockOutlined",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
@@ -282,8 +295,8 @@ private val MAIN_BOTTOM_TABS = listOf(
     BottomNavTab(
         sectionId = MainActivity.ID_SECTION_TRANSACTIONS,
         labelRes = R.string.nav_activity,
-        selectedIcon = ActivityClockIcon,
-        unselectedIcon = ActivityClockIcon,
+        selectedIcon = ActivityClockFilledIcon,
+        unselectedIcon = ActivityClockOutlinedIcon,
         tag = "bottom_nav_activity"
     ),
     BottomNavTab(
@@ -302,88 +315,62 @@ private val MAIN_BOTTOM_TABS = listOf(
     )
 )
 
+/**
+ * Persistent top-level destination switcher implementing Material Design 3 Navigation Bar
+ * specifications (80dp container height, `surfaceContainer` fill, `secondaryContainer`
+ * stadium pill active indicator, and filled/outlined icon state transitions).
+ */
 @Composable
 internal fun MainBottomNavigationBar(
     selectedSectionId: Int,
-    isDark: Boolean,
     onSelectSection: (Int) -> Unit
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val barColor = if (isDark) colorScheme.surfaceContainerLow else colorScheme.background
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 
-    Surface(
-        color = barColor,
+    NavigationBar(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("main_bottom_navigation_bar")
+            .testTag("main_bottom_navigation_bar"),
+        containerColor = NavigationBarDefaults.containerColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        windowInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(
-                    WindowInsets.navigationBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                )
-        ) {
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = colorScheme.outlineVariant
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MAIN_BOTTOM_TABS.forEach { tab ->
-                    val isSelected = selectedSectionId == tab.sectionId
-                    val contentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
-                    val interactionSource = remember { MutableInteractionSource() }
+        MAIN_BOTTOM_TABS.forEach { tab ->
+            val isSelected = selectedSectionId == tab.sectionId
+            val labelText = stringResource(id = tab.labelRes)
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = ripple(bounded = false, radius = 36.dp),
-                                role = Role.Tab,
-                                onClick = { onSelectSection(tab.sectionId) }
-                            )
-                            .semantics { selected = isSelected }
-                            .padding(top = 8.dp, bottom = 4.dp)
-                            .testTag(tab.tag),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = stringResource(id = tab.labelRes),
-                            tint = contentColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(id = tab.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(52.dp)
-                                .height(3.dp)
-                                .background(
-                                    color = if (isSelected) colorScheme.primary else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                        )
-                    }
-                }
-            }
+            NavigationBarItem(
+                selected = isSelected,
+                onClick = { onSelectSection(tab.sectionId) },
+                icon = {
+                    Icon(
+                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = labelText,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                alwaysShowLabel = true,
+                colors = itemColors,
+                modifier = Modifier.testTag(tab.tag)
+            )
         }
     }
 }

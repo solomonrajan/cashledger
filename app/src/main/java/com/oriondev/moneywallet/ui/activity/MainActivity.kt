@@ -165,7 +165,6 @@ class MainActivity : BaseActivity(),
                     CashLedgerTheme(theme = mDrawerTheme, themeVersion = mThemeVersion) {
                         MainBottomNavigationBar(
                             selectedSectionId = mCurrentSelection,
-                            isDark = mDrawerTheme.isDark,
                             onSelectSection = { sectionId -> selectSection(sectionId) }
                         )
                     }
@@ -351,8 +350,7 @@ class MainActivity : BaseActivity(),
 
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
         if (isPrimaryTab(mCurrentSelection)) {
-            val scheme = buildM3ColorScheme(this, theme)
-            return if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.background.toArgb()
+            return buildM3ColorScheme(this, theme).surfaceContainer.toArgb()
         }
         if (mCurrentFragment is SettingMultiPanelFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
