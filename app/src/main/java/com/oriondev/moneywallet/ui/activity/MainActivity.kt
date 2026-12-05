@@ -338,7 +338,7 @@ class MainActivity : BaseActivity(),
 
     override fun getColorBehindStatusBar(theme: ITheme): Int {
         if (mCurrentFragment is OverviewDashboardFragment) {
-            return buildM3ColorScheme(this, theme).surface.toArgb()
+            return buildM3ColorScheme(this, theme).background.toArgb()
         }
         if (mCurrentFragment is TransactionMultiPanelViewPagerFragment ||
             mCurrentFragment is InsightsHubFragment ||
@@ -352,7 +352,7 @@ class MainActivity : BaseActivity(),
     override fun getColorBehindNavigationBar(theme: ITheme): Int {
         if (isPrimaryTab(mCurrentSelection)) {
             val scheme = buildM3ColorScheme(this, theme)
-            return if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.surface.toArgb()
+            return if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.background.toArgb()
         }
         if (mCurrentFragment is SettingMultiPanelFragment) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()

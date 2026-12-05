@@ -53,6 +53,10 @@ class CashLedgerThemeTonalSpotTest {
     fun tearDown() {
         ThemeEngine.clearPreview()
         ThemeEngine.setMode(mOriginalMode)
+        ThemePreferencesStore.setDynamicColorEnabled(
+            mContext,
+            ThemePreferencesStore.isDynamicColorSupported()
+        )
     }
 
     @SuppressLint("RestrictedApi")
@@ -128,16 +132,15 @@ class CashLedgerThemeTonalSpotTest {
     }
 
     @Test
-    fun buildM3ColorSchemeFollowsAmberTonalSpotHighContrastAcrossModes() {
-        val expectedLight = buildTonalSpotM3ColorScheme(
-            seedColorArgb = AMBER_SEED_COLOR_ARGB,
-            isDark = false,
-            contrastLevel = HIGH_CONTRAST_LEVEL
-        )
+    fun buildM3ColorSchemeFollowsGoogleNeutralAcrossModesWhenDynamicDisabled() {
+        ThemePreferencesStore.setDynamicColorEnabled(mContext, false)
+        val expectedLight = buildGoogleNeutralM3ColorScheme(isDark = false)
         ThemeEngine.setMode(ThemeEngine.Mode.LIGHT)
         val lightScheme = buildM3ColorScheme(mContext, ThemeEngine.getTheme())
         assertEquals(expectedLight.primary, lightScheme.primary)
         assertEquals(expectedLight.primaryContainer, lightScheme.primaryContainer)
+        assertEquals(expectedLight.background, lightScheme.background)
+        assertEquals(expectedLight.surface, lightScheme.surface)
         assertEquals(
             ThemeEngine.getTheme().drawerBackgroundColor,
             lightScheme.surfaceContainerLow.toArgb()

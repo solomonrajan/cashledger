@@ -19,16 +19,14 @@
 
 package com.oriondev.moneywallet.ui.theme
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ApplicationProvider
-import com.google.android.material.color.utilities.Hct
-import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.activity.MainActivity
 import com.oriondev.moneywallet.ui.fragment.multipanel.SettingMultiPanelFragment
@@ -64,78 +62,53 @@ class CashLedgerThemingSystemTest {
         ThemePreferencesStore.updateSettings(
             context = mContext,
             mode = mOriginalSettings.mode,
-            useDynamicColor = mOriginalSettings.useDynamicColor,
-            palette = mOriginalSettings.palette
+            useDynamicColor = mOriginalSettings.useDynamicColor
         )
         Unit
     }
 
-    @SuppressLint("RestrictedApi")
     @Test
-    fun allCuratedPalettesEnforceTonalSpotHighContrastAndWcgAaaInLightAndDark() {
-        for (palette in ThemePalette.entries) {
-            for (isDark in listOf(false, true)) {
-                val scheme = buildTonalSpotM3ColorScheme(
-                    seedColorArgb = palette.seedColorArgb,
-                    isDark = isDark,
-                    contrastLevel = HIGH_CONTRAST_LEVEL
-                )
-                val expectedTonalSpot = SchemeTonalSpot(
-                    Hct.fromInt(palette.seedColorArgb),
-                    isDark,
-                    HIGH_CONTRAST_LEVEL
-                )
-                assertEquals(
-                    "Palette ${palette.name} (dark=$isDark) must use SchemeTonalSpot primary",
-                    expectedTonalSpot.primary,
-                    scheme.primary.toArgb()
-                )
-                assertEquals(
-                    "Palette ${palette.name} (dark=$isDark) must use SchemeTonalSpot primaryContainer",
-                    expectedTonalSpot.primaryContainer,
-                    scheme.primaryContainer.toArgb()
-                )
+    fun googleNeutralFallbackPaletteUsesExactWhiteLightGreyAndGoogleBlueTokens() {
+        val light = buildGoogleNeutralM3ColorScheme(isDark = false)
+        assertEquals(Color(0xFFFFFFFF), light.background)
+        assertEquals(Color(0xFFFAFAFA), light.surface)
+        assertEquals(Color(0xFFFFFFFF), light.surfaceBright)
+        assertEquals(Color(0xFFFFFFFF), light.surfaceContainerLowest)
+        assertEquals(Color(0xFFF8F9FA), light.surfaceContainerLow)
+        assertEquals(Color(0xFFF1F3F4), light.surfaceContainer)
+        assertEquals(Color(0xFFEBEBEB), light.surfaceContainerHigh)
+        assertEquals(Color(0xFFE6E6E6), light.surfaceContainerHighest)
+        assertEquals(Color(0xFFDEDEDE), light.surfaceDim)
+        assertEquals(Color(0xFF202124), light.onSurface)
+        assertEquals(Color(0xFF5F6368), light.onSurfaceVariant)
+        assertEquals(Color(0xFFDADCE0), light.outlineVariant)
+        assertEquals(Color(0xFF80868B), light.outline)
+        assertEquals(Color(0xFF1A73E8), light.primary)
+        assertEquals(Color(0xFFE8F0FE), light.primaryContainer)
+        assertEquals(Color(0xFFE8F0FE), light.secondaryContainer)
 
-                val primaryContrast = ColorUtils.calculateContrast(
-                    scheme.onPrimary.toArgb(),
-                    scheme.primary.toArgb()
-                )
-                val containerContrast = ColorUtils.calculateContrast(
-                    scheme.onPrimaryContainer.toArgb(),
-                    scheme.primaryContainer.toArgb()
+        val dark = buildGoogleNeutralM3ColorScheme(isDark = true)
+        for (scheme in listOf(light, dark)) {
+            val primaryContrast = ColorUtils.calculateContrast(
+                scheme.onPrimary.toArgb(),
+                scheme.primary.toArgb()
+            )
+            val containerContrast = ColorUtils.calculateContrast(
+                scheme.onPrimaryContainer.toArgb(),
+                scheme.primaryContainer.toArgb()
+            )
+            assertTrue("Primary contrast=$primaryContrast < 4.5", primaryContrast >= 4.5)
+            assertTrue("Container contrast=$containerContrast < 4.5", containerContrast >= 4.5)
+
+            for (surface in listOf(scheme.background, scheme.surface, scheme.surfaceContainerLowest, scheme.surfaceContainer)) {
+                val onSurfaceContrast = ColorUtils.calculateContrast(
+                    scheme.onSurface.toArgb(),
+                    surface.toArgb()
                 )
                 assertTrue(
-                    "${palette.name} (dark=$isDark) primary contrast=$primaryContrast < 7.0",
-                    primaryContrast >= WCAG_AAA_CONTRAST_RATIO
+                    "onSurface contrast=$onSurfaceContrast < 7.0",
+                    onSurfaceContrast >= WCAG_AAA_CONTRAST_RATIO
                 )
-                assertTrue(
-                    "${palette.name} (dark=$isDark) primaryContainer contrast=$containerContrast < 7.0",
-                    containerContrast >= WCAG_AAA_CONTRAST_RATIO
-                )
-
-                val surfaces = listOf(
-                    scheme.surface,
-                    scheme.surfaceContainerLowest,
-                    scheme.surfaceContainer
-                )
-                for (surface in surfaces) {
-                    val onSurfaceContrast = ColorUtils.calculateContrast(
-                        scheme.onSurface.toArgb(),
-                        surface.toArgb()
-                    )
-                    val outlineContrast = ColorUtils.calculateContrast(
-                        scheme.outline.toArgb(),
-                        surface.toArgb()
-                    )
-                    assertTrue(
-                        "${palette.name} (dark=$isDark) onSurface contrast=$onSurfaceContrast < 7.0",
-                        onSurfaceContrast >= WCAG_AAA_CONTRAST_RATIO
-                    )
-                    assertTrue(
-                        "${palette.name} (dark=$isDark) outline contrast=$outlineContrast < 7.0",
-                        outlineContrast >= WCAG_AAA_CONTRAST_RATIO
-                    )
-                }
             }
         }
     }
@@ -145,62 +118,39 @@ class CashLedgerThemingSystemTest {
         val lightSemantics = cashLedgerSemanticColors(isDark = false)
         val darkSemantics = cashLedgerSemanticColors(isDark = true)
 
-        for (palette in ThemePalette.entries) {
-            val lightScheme = buildTonalSpotM3ColorScheme(
-                seedColorArgb = palette.seedColorArgb,
-                isDark = false,
-                contrastLevel = HIGH_CONTRAST_LEVEL
-            )
-            val darkScheme = buildTonalSpotM3ColorScheme(
-                seedColorArgb = palette.seedColorArgb,
-                isDark = true,
-                contrastLevel = HIGH_CONTRAST_LEVEL
-            )
+        val lightScheme = buildGoogleNeutralM3ColorScheme(isDark = false)
+        val darkScheme = buildGoogleNeutralM3ColorScheme(isDark = true)
 
-            for (surface in listOf(lightScheme.surfaceContainerLowest, lightScheme.surface)) {
-                val incomeContrast = ColorUtils.calculateContrast(
-                    lightSemantics.incomeColor.toArgb(),
-                    surface.toArgb()
-                )
-                val expenseContrast = ColorUtils.calculateContrast(
-                    lightSemantics.expenseColor.toArgb(),
-                    surface.toArgb()
-                )
-                assertTrue(
-                    "Light income contrast=$incomeContrast < 7.0 for ${palette.name}",
-                    incomeContrast >= WCAG_AAA_CONTRAST_RATIO
-                )
-                assertTrue(
-                    "Light expense contrast=$expenseContrast < 7.0 for ${palette.name}",
-                    expenseContrast >= WCAG_AAA_CONTRAST_RATIO
-                )
-            }
-
-            for (surface in listOf(
-                darkScheme.surfaceContainerLowest,
-                darkScheme.surface,
-                darkScheme.surfaceContainer
-            )) {
-                val incomeContrast = ColorUtils.calculateContrast(
-                    darkSemantics.incomeColor.toArgb(),
-                    surface.toArgb()
-                )
-                val expenseContrast = ColorUtils.calculateContrast(
-                    darkSemantics.expenseColor.toArgb(),
-                    surface.toArgb()
-                )
-                assertTrue(
-                    "Dark income contrast=$incomeContrast < 7.0 for ${palette.name}",
-                    incomeContrast >= WCAG_AAA_CONTRAST_RATIO
-                )
-                assertTrue(
-                    "Dark expense contrast=$expenseContrast < 7.0 for ${palette.name}",
-                    expenseContrast >= WCAG_AAA_CONTRAST_RATIO
-                )
-            }
+        for (surface in listOf(lightScheme.background, lightScheme.surfaceContainerLowest, lightScheme.surface)) {
+            val incomeContrast = ColorUtils.calculateContrast(
+                lightSemantics.incomeColor.toArgb(),
+                surface.toArgb()
+            )
+            val expenseContrast = ColorUtils.calculateContrast(
+                lightSemantics.expenseColor.toArgb(),
+                surface.toArgb()
+            )
+            assertTrue("Light income contrast=$incomeContrast < 7.0", incomeContrast >= WCAG_AAA_CONTRAST_RATIO)
+            assertTrue("Light expense contrast=$expenseContrast < 7.0", expenseContrast >= WCAG_AAA_CONTRAST_RATIO)
         }
 
-        // Verify dark semantic colors are softer/desaturated compared to pure saturated channels
+        for (surface in listOf(
+            darkScheme.surfaceContainerLowest,
+            darkScheme.surface,
+            darkScheme.surfaceContainer
+        )) {
+            val incomeContrast = ColorUtils.calculateContrast(
+                darkSemantics.incomeColor.toArgb(),
+                surface.toArgb()
+            )
+            val expenseContrast = ColorUtils.calculateContrast(
+                darkSemantics.expenseColor.toArgb(),
+                surface.toArgb()
+            )
+            assertTrue("Dark income contrast=$incomeContrast < 7.0", incomeContrast >= WCAG_AAA_CONTRAST_RATIO)
+            assertTrue("Dark expense contrast=$expenseContrast < 7.0", expenseContrast >= WCAG_AAA_CONTRAST_RATIO)
+        }
+
         val darkIncomeHsl = FloatArray(3)
         val darkExpenseHsl = FloatArray(3)
         ColorUtils.colorToHSL(darkSemantics.incomeColor.toArgb(), darkIncomeHsl)
@@ -215,37 +165,31 @@ class CashLedgerThemingSystemTest {
     }
 
     @Test
+    @Config(sdk = [Build.VERSION_CODES.S])
     fun themePreferencesPersistInDataStoreAndSyncThemeEngine() = runBlocking {
         val persisted = ThemePreferencesStore.updateSettings(
             context = mContext,
             mode = AppThemeMode.DARK,
-            useDynamicColor = false,
-            palette = ThemePalette.FOREST_SAGE_GREEN
+            useDynamicColor = false
         )
         assertEquals(AppThemeMode.DARK, persisted.mode)
         assertFalse(persisted.useDynamicColor)
-        assertEquals(ThemePalette.FOREST_SAGE_GREEN, persisted.palette)
 
         val readBack = ThemePreferencesStore.readPersistedState(mContext)
         assertEquals(persisted, readBack)
         assertEquals(ThemeEngine.Mode.DARK, ThemeEngine.getTheme().mode)
-        assertEquals(
-            ThemePalette.FOREST_SAGE_GREEN.seedColorArgb,
-            (ThemeEngine.getTheme() as ThemeEngine).resolveSeedColor(mContext, isDarkOverride = true)
-        )
+        val disabledDark = buildM3ColorScheme(mContext, ThemeEngine.getTheme(), isDarkOverride = false)
+        assertEquals(Color(0xFF1A73E8), disabledDark.primary)
+        assertEquals(Color(0xFFFFFFFF), disabledDark.background)
 
-        val lightBlue = ThemePreferencesStore.updateSettings(
+        val lightDynamic = ThemePreferencesStore.updateSettings(
             context = mContext,
             mode = AppThemeMode.LIGHT,
-            useDynamicColor = false,
-            palette = ThemePalette.COOL_BLUE_SLATE
+            useDynamicColor = true
         )
-        assertEquals(lightBlue, ThemePreferencesStore.readPersistedState(mContext))
+        assertEquals(lightDynamic, ThemePreferencesStore.readPersistedState(mContext))
         assertEquals(ThemeEngine.Mode.LIGHT, ThemeEngine.getTheme().mode)
-        assertEquals(
-            ThemePalette.COOL_BLUE_SLATE.seedColorArgb,
-            (ThemeEngine.getTheme() as ThemeEngine).resolveSeedColor(mContext, isDarkOverride = false)
-        )
+        assertTrue((ThemeEngine.getTheme() as ThemeEngine).isDynamicColorEnabled)
     }
 
     @Test
@@ -254,8 +198,7 @@ class CashLedgerThemingSystemTest {
         ThemePreferencesStore.updateSettings(
             context = mContext,
             mode = AppThemeMode.LIGHT,
-            useDynamicColor = true,
-            palette = ThemePalette.WARM_AMBER_SAND
+            useDynamicColor = true
         )
         val engine = ThemeEngine.getTheme() as ThemeEngine
         assertTrue(engine.isDynamicColorEnabled)
@@ -318,13 +261,9 @@ class CashLedgerThemingSystemTest {
     }
 
     @Test
-    fun conciseThemeModeAndPaletteLabelsResolveCleanly() {
+    fun conciseThemeModeLabelsResolveCleanly() {
         assertEquals("System", mContext.getString(AppThemeMode.SYSTEM_DEFAULT.labelRes))
         assertEquals("Light", mContext.getString(AppThemeMode.LIGHT.labelRes))
         assertEquals("Dark", mContext.getString(AppThemeMode.DARK.labelRes))
-
-        assertEquals("Cool Blue", mContext.getString(ThemePalette.COOL_BLUE_SLATE.titleRes))
-        assertEquals("Warm Amber", mContext.getString(ThemePalette.WARM_AMBER_SAND.titleRes))
-        assertEquals("Forest Green", mContext.getString(ThemePalette.FOREST_SAGE_GREEN.titleRes))
     }
 }

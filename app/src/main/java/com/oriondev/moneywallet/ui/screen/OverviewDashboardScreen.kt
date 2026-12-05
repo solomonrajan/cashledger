@@ -230,7 +230,7 @@ internal fun OverviewDashboardScreen(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = appearance.isDark
-    val canvasColor = colorScheme.surface
+    val canvasColor = colorScheme.background
     val semanticColors = LocalCashLedgerColors.current
     val layoutDirection = LocalLayoutDirection.current
     val systemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
@@ -308,7 +308,6 @@ internal fun OverviewDashboardScreen(
 
                         item(key = "quick_actions") {
                             OverviewQuickActionsSection(
-                                isDark = isDark,
                                 onSeeAllClick = onOpenQuickActionsSheet,
                                 onAddExpenseClick = onAddExpenseClick,
                                 onTransferClick = onTransferClick,
@@ -352,7 +351,7 @@ internal fun OverviewDashboardScreen(
                                 if (index < uiState.recentTransactions.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                                        color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        color = colorScheme.outlineVariant
                                     )
                                 }
                             }
@@ -361,7 +360,6 @@ internal fun OverviewDashboardScreen(
                         item(key = "spending_insights_card") {
                             OverviewSpendingInsightsCard(
                                 insightText = uiState.insightText,
-                                isDark = isDark,
                                 onClick = onSpendingInsightsClick
                             )
                         }
@@ -436,7 +434,7 @@ private fun OverviewTopSearchBar(
     onAvatarClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val pillColor = if (isDark) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainerLow
+    val pillColor = if (isDark) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
 
     Row(
         modifier = Modifier
@@ -796,7 +794,7 @@ private fun OverviewTopCategoriesRow(
                 VerticalDivider(
                     modifier = Modifier.height(72.dp),
                     thickness = 1.dp,
-                    color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    color = colorScheme.outlineVariant
                 )
             }
             Column(
@@ -883,7 +881,6 @@ private fun OverviewSectionHeader(
 
 @Composable
 private fun OverviewQuickActionsSection(
-    isDark: Boolean,
     onSeeAllClick: () -> Unit,
     onAddExpenseClick: () -> Unit,
     onTransferClick: () -> Unit,
@@ -910,28 +907,24 @@ private fun OverviewQuickActionsSection(
             QuickActionButton(
                 label = stringResource(id = R.string.overview_action_add_expense),
                 iconRes = R.drawable.ic_add_24dp,
-                isDark = isDark,
                 onClick = onAddExpenseClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionButton(
                 label = stringResource(id = R.string.overview_action_transfer),
                 iconRes = R.drawable.ic_transfer_24dp,
-                isDark = isDark,
                 onClick = onTransferClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionButton(
                 label = stringResource(id = R.string.overview_action_calculator),
                 iconRes = R.drawable.ic_calculator_24dp,
-                isDark = isDark,
                 onClick = onCalculatorClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionVectorButton(
                 label = stringResource(id = R.string.overview_action_export),
                 icon = ExportUploadIcon,
-                isDark = isDark,
                 onClick = onExportClick,
                 modifier = Modifier.weight(1f)
             )
@@ -943,12 +936,11 @@ private fun OverviewQuickActionsSection(
 private fun QuickActionButton(
     label: String,
     @DrawableRes iconRes: Int,
-    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val circleColor = colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
+    val circleColor = colorScheme.primaryContainer
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -987,12 +979,11 @@ private fun QuickActionButton(
 private fun QuickActionVectorButton(
     label: String,
     icon: ImageVector,
-    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val circleColor = colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
+    val circleColor = colorScheme.primaryContainer
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -1091,11 +1082,10 @@ private fun OverviewRecentTransactionRow(
 @Composable
 private fun OverviewSpendingInsightsCard(
     insightText: String,
-    isDark: Boolean,
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val containerColor = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow
+    val containerColor = colorScheme.surfaceContainer
 
     Surface(
         onClick = onClick,

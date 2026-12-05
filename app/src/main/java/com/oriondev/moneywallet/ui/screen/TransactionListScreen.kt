@@ -1480,7 +1480,7 @@ fun CategoryAvatar(
                     resolveAvatarColors(parsedColor, resolvedSurface, resolvedDark)
                 }
             } else {
-                colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+                colorScheme.surfaceContainerLow to colorScheme.onSurfaceVariant
             }
 
             Box(

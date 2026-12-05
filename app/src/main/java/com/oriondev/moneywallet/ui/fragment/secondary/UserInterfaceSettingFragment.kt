@@ -136,9 +136,6 @@ class UserInterfaceSettingFragment : Fragment() {
                         onDynamicColorChanged = { enabled ->
                             context?.let { ThemePreferencesStore.setDynamicColorEnabled(it, enabled) }
                         },
-                        onPaletteSelected = { palette ->
-                            context?.let { ThemePreferencesStore.setPalette(it, palette) }
-                        },
                         onOpenDialog = { dialog ->
                             mDialogState = dialog
                         },

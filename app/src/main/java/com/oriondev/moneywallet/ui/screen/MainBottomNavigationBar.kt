@@ -309,7 +309,7 @@ internal fun MainBottomNavigationBar(
     onSelectSection: (Int) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val barColor = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surface
+    val barColor = if (isDark) colorScheme.surfaceContainerLow else colorScheme.background
 
     Surface(
         color = barColor,
@@ -327,7 +327,7 @@ internal fun MainBottomNavigationBar(
         ) {
             HorizontalDivider(
                 thickness = 1.dp,
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+                color = colorScheme.outlineVariant
             )
             Row(
                 modifier = Modifier

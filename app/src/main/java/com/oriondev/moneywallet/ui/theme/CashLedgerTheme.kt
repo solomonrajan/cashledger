@@ -58,8 +58,83 @@ import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import java.util.concurrent.ConcurrentHashMap
 
-/** Material Amber 500 default seed used to derive the app-wide M3 Tonal Spot color scheme. */
+/** Google Blue primary action seed used when Dynamic Color is disabled or unavailable. */
+const val GOOGLE_BLUE_SEED_COLOR_ARGB: Int = 0xFF1A73E8.toInt()
+
+/** Legacy Material Amber 500 seed preserved for compatibility with Tonal Spot tests. */
 const val AMBER_SEED_COLOR_ARGB: Int = 0xFFFFC107.toInt()
+
+/** Google Neutral Light palette tokens (white-first with light-grey surfaces & Google Blue). */
+private val GoogleLightPrimary = Color(0xFF1A73E8)
+private val GoogleLightOnPrimary = Color(0xFFFFFFFF)
+private val GoogleLightPrimaryContainer = Color(0xFFE8F0FE)
+private val GoogleLightOnPrimaryContainer = Color(0xFF174EA6)
+private val GoogleLightInversePrimary = Color(0xFF8AB4F8)
+private val GoogleLightSecondary = Color(0xFF5F6368)
+private val GoogleLightOnSecondary = Color(0xFFFFFFFF)
+private val GoogleLightSecondaryContainer = Color(0xFFE8F0FE)
+private val GoogleLightOnSecondaryContainer = Color(0xFF174EA6)
+private val GoogleLightTertiary = Color(0xFF1E8E3E)
+private val GoogleLightOnTertiary = Color(0xFFFFFFFF)
+private val GoogleLightTertiaryContainer = Color(0xFFE6F4EA)
+private val GoogleLightOnTertiaryContainer = Color(0xFF0D652D)
+private val GoogleLightBackground = Color(0xFFFFFFFF)
+private val GoogleLightOnBackground = Color(0xFF202124)
+private val GoogleLightSurface = Color(0xFFFAFAFA)
+private val GoogleLightOnSurface = Color(0xFF202124)
+private val GoogleLightSurfaceVariant = Color(0xFFF1F3F4)
+private val GoogleLightOnSurfaceVariant = Color(0xFF5F6368)
+private val GoogleLightInverseSurface = Color(0xFF202124)
+private val GoogleLightInverseOnSurface = Color(0xFFF8F9FA)
+private val GoogleLightError = Color(0xFFD93025)
+private val GoogleLightOnError = Color(0xFFFFFFFF)
+private val GoogleLightErrorContainer = Color(0xFFFCE8E6)
+private val GoogleLightOnErrorContainer = Color(0xFFA50E0E)
+private val GoogleLightOutline = Color(0xFF80868B)
+private val GoogleLightOutlineVariant = Color(0xFFDADCE0)
+private val GoogleLightSurfaceBright = Color(0xFFFFFFFF)
+private val GoogleLightSurfaceContainerLowest = Color(0xFFFFFFFF)
+private val GoogleLightSurfaceContainerLow = Color(0xFFF8F9FA)
+private val GoogleLightSurfaceContainer = Color(0xFFF1F3F4)
+private val GoogleLightSurfaceContainerHigh = Color(0xFFEBEBEB)
+private val GoogleLightSurfaceContainerHighest = Color(0xFFE6E6E6)
+private val GoogleLightSurfaceDim = Color(0xFFDEDEDE)
+
+/** Google Neutral Dark palette tokens used in dark mode when Dynamic Color is off. */
+private val GoogleDarkPrimary = Color(0xFF8AB4F8)
+private val GoogleDarkOnPrimary = Color(0xFF062E6F)
+private val GoogleDarkPrimaryContainer = Color(0xFF174EA6)
+private val GoogleDarkOnPrimaryContainer = Color(0xFFD2E3FC)
+private val GoogleDarkInversePrimary = Color(0xFF1A73E8)
+private val GoogleDarkSecondary = Color(0xFF9AA0A6)
+private val GoogleDarkOnSecondary = Color(0xFF202124)
+private val GoogleDarkSecondaryContainer = Color(0xFF1A3B6E)
+private val GoogleDarkOnSecondaryContainer = Color(0xFFD2E3FC)
+private val GoogleDarkTertiary = Color(0xFF81C995)
+private val GoogleDarkOnTertiary = Color(0xFF0A3818)
+private val GoogleDarkTertiaryContainer = Color(0xFF0D652D)
+private val GoogleDarkOnTertiaryContainer = Color(0xFFCEEAD6)
+private val GoogleDarkBackground = Color(0xFF131314)
+private val GoogleDarkOnBackground = Color(0xFFE8EAED)
+private val GoogleDarkSurface = Color(0xFF131314)
+private val GoogleDarkOnSurface = Color(0xFFE8EAED)
+private val GoogleDarkSurfaceVariant = Color(0xFF28292C)
+private val GoogleDarkOnSurfaceVariant = Color(0xFF9AA0A6)
+private val GoogleDarkInverseSurface = Color(0xFFE8EAED)
+private val GoogleDarkInverseOnSurface = Color(0xFF202124)
+private val GoogleDarkError = Color(0xFFF28B82)
+private val GoogleDarkOnError = Color(0xFF601410)
+private val GoogleDarkErrorContainer = Color(0xFF8C1D18)
+private val GoogleDarkOnErrorContainer = Color(0xFFFCE8E6)
+private val GoogleDarkOutline = Color(0xFF80868B)
+private val GoogleDarkOutlineVariant = Color(0xFF3C4043)
+private val GoogleDarkSurfaceBright = Color(0xFF303134)
+private val GoogleDarkSurfaceDim = Color(0xFF131314)
+private val GoogleDarkSurfaceContainerLowest = Color(0xFF0E0E0F)
+private val GoogleDarkSurfaceContainerLow = Color(0xFF1B1B1D)
+private val GoogleDarkSurfaceContainer = Color(0xFF202124)
+private val GoogleDarkSurfaceContainerHigh = Color(0xFF28292C)
+private val GoogleDarkSurfaceContainerHighest = Color(0xFF303134)
 
 /** Official Material Color Utilities contrast level for High Contrast (WCAG AAA 7:1+ targets). */
 const val HIGH_CONTRAST_LEVEL: Double = 1.0
@@ -162,14 +237,116 @@ fun resolveDynamicSeedColor(
         }
         dynamicScheme.primary.toArgb()
     } catch (_: RuntimeException) {
-        AMBER_SEED_COLOR_ARGB
+        GOOGLE_BLUE_SEED_COLOR_ARGB
     }
 }
 
 /**
- * Resolves a Material Design 3 **Tonal Spot (High Contrast)** [ColorScheme] generated from
- * Android 12+ Dynamic Color (when enabled), the selected preset palette seed, or [ThemeEngine]'s
- * custom/preview color.
+ * Builds the neutral white/light-grey + Google Blue (`#1A73E8`) Material 3 [ColorScheme]
+ * used whenever Dynamic Color is disabled or unavailable.
+ */
+fun buildGoogleNeutralM3ColorScheme(
+    isDark: Boolean,
+    isDeepDark: Boolean = false
+): ColorScheme {
+    if (!isDark) {
+        return lightColorScheme(
+            primary = GoogleLightPrimary,
+            onPrimary = GoogleLightOnPrimary,
+            primaryContainer = GoogleLightPrimaryContainer,
+            onPrimaryContainer = GoogleLightOnPrimaryContainer,
+            inversePrimary = GoogleLightInversePrimary,
+            secondary = GoogleLightSecondary,
+            onSecondary = GoogleLightOnSecondary,
+            secondaryContainer = GoogleLightSecondaryContainer,
+            onSecondaryContainer = GoogleLightOnSecondaryContainer,
+            tertiary = GoogleLightTertiary,
+            onTertiary = GoogleLightOnTertiary,
+            tertiaryContainer = GoogleLightTertiaryContainer,
+            onTertiaryContainer = GoogleLightOnTertiaryContainer,
+            background = GoogleLightBackground,
+            onBackground = GoogleLightOnBackground,
+            surface = GoogleLightSurface,
+            onSurface = GoogleLightOnSurface,
+            surfaceVariant = GoogleLightSurfaceVariant,
+            onSurfaceVariant = GoogleLightOnSurfaceVariant,
+            surfaceTint = GoogleLightPrimary,
+            inverseSurface = GoogleLightInverseSurface,
+            inverseOnSurface = GoogleLightInverseOnSurface,
+            error = GoogleLightError,
+            onError = GoogleLightOnError,
+            errorContainer = GoogleLightErrorContainer,
+            onErrorContainer = GoogleLightOnErrorContainer,
+            outline = GoogleLightOutline,
+            outlineVariant = GoogleLightOutlineVariant,
+            scrim = Color.Black,
+            surfaceBright = GoogleLightSurfaceBright,
+            surfaceDim = GoogleLightSurfaceDim,
+            surfaceContainer = GoogleLightSurfaceContainer,
+            surfaceContainerHigh = GoogleLightSurfaceContainerHigh,
+            surfaceContainerHighest = GoogleLightSurfaceContainerHighest,
+            surfaceContainerLow = GoogleLightSurfaceContainerLow,
+            surfaceContainerLowest = GoogleLightSurfaceContainerLowest
+        )
+    }
+    val base = darkColorScheme(
+        primary = GoogleDarkPrimary,
+        onPrimary = GoogleDarkOnPrimary,
+        primaryContainer = GoogleDarkPrimaryContainer,
+        onPrimaryContainer = GoogleDarkOnPrimaryContainer,
+        inversePrimary = GoogleDarkInversePrimary,
+        secondary = GoogleDarkSecondary,
+        onSecondary = GoogleDarkOnSecondary,
+        secondaryContainer = GoogleDarkSecondaryContainer,
+        onSecondaryContainer = GoogleDarkOnSecondaryContainer,
+        tertiary = GoogleDarkTertiary,
+        onTertiary = GoogleDarkOnTertiary,
+        tertiaryContainer = GoogleDarkTertiaryContainer,
+        onTertiaryContainer = GoogleDarkOnTertiaryContainer,
+        background = GoogleDarkBackground,
+        onBackground = GoogleDarkOnBackground,
+        surface = GoogleDarkSurface,
+        onSurface = GoogleDarkOnSurface,
+        surfaceVariant = GoogleDarkSurfaceVariant,
+        onSurfaceVariant = GoogleDarkOnSurfaceVariant,
+        surfaceTint = GoogleDarkPrimary,
+        inverseSurface = GoogleDarkInverseSurface,
+        inverseOnSurface = GoogleDarkInverseOnSurface,
+        error = GoogleDarkError,
+        onError = GoogleDarkOnError,
+        errorContainer = GoogleDarkErrorContainer,
+        onErrorContainer = GoogleDarkOnErrorContainer,
+        outline = GoogleDarkOutline,
+        outlineVariant = GoogleDarkOutlineVariant,
+        scrim = Color.Black,
+        surfaceBright = GoogleDarkSurfaceBright,
+        surfaceDim = GoogleDarkSurfaceDim,
+        surfaceContainer = GoogleDarkSurfaceContainer,
+        surfaceContainerHigh = GoogleDarkSurfaceContainerHigh,
+        surfaceContainerHighest = GoogleDarkSurfaceContainerHighest,
+        surfaceContainerLow = GoogleDarkSurfaceContainerLow,
+        surfaceContainerLowest = GoogleDarkSurfaceContainerLowest
+    )
+    return if (isDeepDark) {
+        base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = lerp(base.surfaceContainerLow, Color.Black, 0.45f),
+            surfaceContainer = lerp(base.surfaceContainer, Color.Black, 0.40f),
+            surfaceContainerHigh = lerp(base.surfaceContainerHigh, Color.Black, 0.35f),
+            surfaceContainerHighest = lerp(base.surfaceContainerHighest, Color.Black, 0.30f)
+        )
+    } else {
+        base
+    }
+}
+
+/**
+ * Resolves the active Material Design 3 [ColorScheme]:
+ * - Uses Android 12+ Dynamic Color via Tonal Spot (High Contrast) when enabled.
+ * - Uses a custom/preview seed via Tonal Spot when a custom preview color is active.
+ * - Otherwise uses the Google neutral white/light-grey + Google Blue (`#1A73E8`) palette.
  */
 fun buildM3ColorScheme(
     context: Context,
@@ -178,16 +355,12 @@ fun buildM3ColorScheme(
 ): ColorScheme {
     val resolvedDark = isDarkOverride ?: theme.isDark
     val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
-    val seedColor = if (theme is ThemeEngine) {
-        theme.resolveSeedColor(context, resolvedDark)
-    } else {
-        theme.colorPrimary
+    if (theme is ThemeEngine) {
+        return theme.buildColorScheme(context, resolvedDark, isDeepDark)
     }
-    return buildTonalSpotM3ColorScheme(
-        seedColorArgb = seedColor,
+    return buildGoogleNeutralM3ColorScheme(
         isDark = resolvedDark,
-        isDeepDark = isDeepDark,
-        contrastLevel = HIGH_CONTRAST_LEVEL
+        isDeepDark = isDeepDark
     )
 }
 
@@ -410,16 +583,16 @@ fun segmentedListItemColor(colorScheme: ColorScheme, isDark: Boolean): Color {
 
 /**
  * Pure Jetpack Compose Material Design 3 theme wrapper for Cash Ledger.
- * Enforces Tonal Spot with High Contrast (`contrastLevel = 1.0`), supports Android 12+
- * Dynamic Color or curated preset palettes, and exposes theme-independent semantic
- * financial tokens (`incomeColor`, `expenseColor`) via [CompositionLocalProvider].
+ * Uses Android 12+ Dynamic Color via Tonal Spot High Contrast (`contrastLevel = 1.0`) when enabled,
+ * falls back to the Google neutral white/light-grey + Google Blue (`#1A73E8`) palette when disabled,
+ * and exposes theme-independent semantic financial tokens (`incomeColor`, `expenseColor`) via
+ * [CompositionLocalProvider].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CashLedgerTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean? = null,
-    palette: ThemePalette? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -432,18 +605,16 @@ fun CashLedgerTheme(
     }
     val useDynamic = (dynamicColor ?: settings.useDynamicColor) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val resolvedPalette = palette ?: settings.palette
-    val colorScheme = remember(context, resolvedDark, useDynamic, resolvedPalette) {
-        val seedColor = if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            resolveDynamicSeedColor(context, resolvedDark)
+    val colorScheme = remember(context, resolvedDark, useDynamic) {
+        if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            buildTonalSpotM3ColorScheme(
+                seedColorArgb = resolveDynamicSeedColor(context, resolvedDark),
+                isDark = resolvedDark,
+                contrastLevel = HIGH_CONTRAST_LEVEL
+            )
         } else {
-            resolvedPalette.seedColorArgb
+            buildGoogleNeutralM3ColorScheme(isDark = resolvedDark)
         }
-        buildTonalSpotM3ColorScheme(
-            seedColorArgb = seedColor,
-            isDark = resolvedDark,
-            contrastLevel = HIGH_CONTRAST_LEVEL
-        )
     }
     val semanticColors = remember(resolvedDark) {
         cashLedgerSemanticColors(isDark = resolvedDark)
@@ -476,24 +647,25 @@ fun CashLedgerTheme(
         theme.isDark
     }
     val engine = theme as? ThemeEngine
-    val seedColor = if (engine != null) {
-        engine.resolveSeedColor(context, resolvedDark)
-    } else {
-        theme.colorPrimary
-    }
     val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
     val colorScheme = remember(
         themeVersion,
-        seedColor,
+        theme,
         resolvedDark,
         isDeepDark
     ) {
-        buildTonalSpotM3ColorScheme(
-            seedColorArgb = seedColor,
-            isDark = resolvedDark,
-            isDeepDark = isDeepDark,
-            contrastLevel = HIGH_CONTRAST_LEVEL
-        )
+        if (engine != null) {
+            engine.buildColorScheme(
+                context = context,
+                isDarkOverride = resolvedDark,
+                isDeepDarkOverride = isDeepDark
+            )
+        } else {
+            buildGoogleNeutralM3ColorScheme(
+                isDark = resolvedDark,
+                isDeepDark = isDeepDark
+            )
+        }
     }
     val semanticColors = remember(resolvedDark) {
         cashLedgerSemanticColors(isDark = resolvedDark)

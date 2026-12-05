@@ -290,7 +290,7 @@ private fun InsightsHubItemCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                    .background(colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

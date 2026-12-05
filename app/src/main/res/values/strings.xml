@@ -592,12 +592,7 @@
     <string name="setting_title_ui_app_theme">"App theme"</string>
     <string name="setting_summary_ui_app_theme">"Light, dark, or match your system"</string>
     <string name="setting_title_ui_dynamic_color">"Dynamic color (Material You)"</string>
-    <string name="setting_summary_ui_dynamic_color">"Use colors adapted from your wallpaper"</string>
-    <string name="setting_title_ui_color_palette">"Color palette"</string>
-    <string name="setting_summary_ui_color_palette_dynamic">"Turn off dynamic color to choose a preset palette"</string>
-    <string name="palette_cool_blue_slate_title">"Cool Blue"</string>
-    <string name="palette_warm_amber_sand_title">"Warm Amber"</string>
-    <string name="palette_forest_sage_green_title">"Forest Green"</string>
+    <string name="setting_summary_ui_dynamic_color">"Adapt app colors to wallpaper, or use Google neutral palette when off"</string>
     <string name="setting_title_ui_semantic_colors">"Ledger semantic colors"</string>
     <string name="setting_summary_ui_semantic_colors">"High-contrast green and red stay independent of theme"</string>
     <string name="setting_label_ui_income_sample">"Income"</string>

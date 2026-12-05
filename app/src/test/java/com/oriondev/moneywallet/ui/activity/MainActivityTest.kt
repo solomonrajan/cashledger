@@ -117,8 +117,8 @@ class MainActivityTest {
 
                 val theme = ThemeEngine.getTheme()
                 val scheme = buildM3ColorScheme(activity, theme)
-                assertEquals(scheme.surface.toArgb(), activity.resolveColorBehindStatusBar(theme))
-                val expectedNavBg = if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.surface.toArgb()
+                assertEquals(scheme.background.toArgb(), activity.resolveColorBehindStatusBar(theme))
+                val expectedNavBg = if (theme.isDark) scheme.surfaceContainerLow.toArgb() else scheme.background.toArgb()
                 assertEquals(expectedNavBg, activity.resolveColorBehindNavigationBar(theme))
 
                 activity.selectSection(MainActivity.ID_SECTION_TRANSACTIONS)

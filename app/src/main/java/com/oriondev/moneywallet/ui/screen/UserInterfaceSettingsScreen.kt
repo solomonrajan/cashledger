@@ -19,9 +19,6 @@
 
 package com.oriondev.moneywallet.ui.screen
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,8 +49,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -71,17 +66,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,11 +81,8 @@ import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.theme.AppThemeMode
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
-import com.oriondev.moneywallet.ui.theme.HIGH_CONTRAST_LEVEL
 import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
-import com.oriondev.moneywallet.ui.theme.ThemePalette
 import com.oriondev.moneywallet.ui.theme.ThemeSettingsState
-import com.oriondev.moneywallet.ui.theme.buildTonalSpotM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 
@@ -150,7 +138,6 @@ fun UserInterfaceSettingsScreen(
     formatSampleMoney: (CustomDigitsConfig) -> String,
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onDynamicColorChanged: (Boolean) -> Unit,
-    onPaletteSelected: (ThemePalette) -> Unit,
     onOpenDialog: (UserInterfaceDialogState) -> Unit,
     onDismissDialog: () -> Unit,
     onSaveCustomDigits: (CustomDigitsConfig) -> Unit,
@@ -177,7 +164,7 @@ fun UserInterfaceSettingsScreen(
     val endInset = if (fillsWindow) insetsPadding.calculateEndPadding(layoutDirection) else 0.dp
     val bottomInset = insetsPadding.calculateBottomPadding()
 
-    val themeItemCount = if (uiState.isDynamicColorSupported) 4 else 3
+    val themeItemCount = if (uiState.isDynamicColorSupported) 3 else 2
     val appearanceRows = remember(uiState) {
         listOf(
             AppearanceSettingItem(
@@ -266,21 +253,8 @@ fun UserInterfaceSettingsScreen(
                 }
             }
 
-            item(key = "color_palette_item") {
-                val paletteIndex = if (uiState.isDynamicColorSupported) 2 else 1
-                val dynamicColorActive = uiState.isDynamicColorSupported && uiState.themeSettings.useDynamicColor
-                ColorPalettePickerCard(
-                    selectedPalette = uiState.themeSettings.palette,
-                    dynamicColorActive = dynamicColorActive,
-                    isDark = isDark,
-                    shape = settingsSegmentedShape(index = paletteIndex, count = themeItemCount),
-                    containerColor = itemColor,
-                    onPaletteSelected = onPaletteSelected
-                )
-            }
-
             item(key = "semantic_colors_preview_item") {
-                val semanticIndex = if (uiState.isDynamicColorSupported) 3 else 2
+                val semanticIndex = if (uiState.isDynamicColorSupported) 2 else 1
                 SemanticColorsPreviewCard(
                     shape = settingsSegmentedShape(index = semanticIndex, count = themeItemCount),
                     containerColor = itemColor
@@ -474,206 +448,6 @@ private fun DynamicColorToggleCard(
                 modifier = Modifier.testTag("dynamic_color_switch")
             )
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ColorPalettePickerCard(
-    selectedPalette: ThemePalette,
-    dynamicColorActive: Boolean,
-    isDark: Boolean,
-    shape: Shape,
-    containerColor: Color,
-    onPaletteSelected: (ThemePalette) -> Unit
-) {
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (dynamicColorActive) 0.48f else 1f,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "PaletteSectionAlpha"
-    )
-    val activeSummary = if (dynamicColorActive) {
-        stringResource(id = R.string.setting_summary_ui_color_palette_dynamic)
-    } else {
-        stringResource(id = selectedPalette.titleRes)
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .alpha(contentAlpha),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(id = R.string.setting_title_ui_color_palette),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = activeSummary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("color_palette_picker_row"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ThemePalette.entries.forEach { palette ->
-                    val isSelected = !dynamicColorActive && selectedPalette == palette
-                    PaletteSwatchOption(
-                        palette = palette,
-                        isSelected = isSelected,
-                        enabled = !dynamicColorActive,
-                        isDark = isDark,
-                        onClick = { onPaletteSelected(palette) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PaletteSwatchOption(
-    palette: ThemePalette,
-    isSelected: Boolean,
-    enabled: Boolean,
-    isDark: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val paletteScheme = remember(palette, isDark) {
-        buildTonalSpotM3ColorScheme(
-            seedColorArgb = palette.seedColorArgb,
-            isDark = isDark,
-            contrastLevel = HIGH_CONTRAST_LEVEL
-        )
-    }
-    val ringColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "PaletteRingColor"
-    )
-    val tileColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "PaletteTileColor"
-    )
-    val titleColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(tileColor)
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = ringColor,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick
-            )
-            .semantics { selected = isSelected }
-            .padding(horizontal = 8.dp, vertical = 12.dp)
-            .testTag("palette_option_${palette.storageKey}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .border(
-                    width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    shape = CircleShape
-                )
-                .padding(3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-            ) {
-                val halfWidth = size.width / 2f
-                val halfHeight = size.height / 2f
-                drawArc(
-                    color = paletteScheme.primary,
-                    startAngle = 180f,
-                    sweepAngle = 180f,
-                    useCenter = true
-                )
-                drawArc(
-                    color = paletteScheme.primaryContainer,
-                    startAngle = 90f,
-                    sweepAngle = 90f,
-                    useCenter = true
-                )
-                drawArc(
-                    color = paletteScheme.tertiaryContainer,
-                    startAngle = 0f,
-                    sweepAngle = 90f,
-                    useCenter = true
-                )
-                drawLine(
-                    color = Color.Transparent,
-                    start = androidx.compose.ui.geometry.Offset(halfWidth, 0f),
-                    end = androidx.compose.ui.geometry.Offset(halfWidth, halfHeight)
-                )
-            }
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_check_black_24dp),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = stringResource(id = palette.titleRes),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-            color = titleColor,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
