@@ -21,7 +21,6 @@ package com.oriondev.moneywallet.ui.screen
 
 import android.content.ContentResolver
 import android.content.Context
-import android.text.format.DateUtils as AndroidDateUtils
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.oriondev.moneywallet.R
@@ -43,6 +42,94 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+enum class OverviewQuickAction(
+    val storageKey: String,
+    @StringRes val homeLabelRes: Int,
+    @StringRes val sheetLabelRes: Int,
+    val isPinned: Boolean = false
+) {
+    EXPENSE(
+        storageKey = "expense",
+        homeLabelRes = R.string.overview_action_add_expense,
+        sheetLabelRes = R.string.overview_action_add_expense,
+        isPinned = true
+    ),
+    TRANSFER(
+        storageKey = "transfer",
+        homeLabelRes = R.string.overview_action_transfer,
+        sheetLabelRes = R.string.overview_action_transfer,
+        isPinned = true
+    ),
+    SPENDING_OVERVIEW(
+        storageKey = "spending_overview",
+        homeLabelRes = R.string.overview_action_spending_overview_short,
+        sheetLabelRes = R.string.overview_action_spending_overview
+    ),
+    CALCULATOR(
+        storageKey = "calculator",
+        homeLabelRes = R.string.overview_action_calculator,
+        sheetLabelRes = R.string.overview_action_calculator
+    ),
+    EXPORT(
+        storageKey = "export",
+        homeLabelRes = R.string.overview_action_export,
+        sheetLabelRes = R.string.overview_action_export
+    ),
+    NEW_INCOME(
+        storageKey = "new_income",
+        homeLabelRes = R.string.overview_action_income_short,
+        sheetLabelRes = R.string.overview_action_new_income
+    ),
+    NEW_BUDGET(
+        storageKey = "new_budget",
+        homeLabelRes = R.string.overview_action_budget_short,
+        sheetLabelRes = R.string.overview_action_new_budget
+    ),
+    NEW_SAVING(
+        storageKey = "new_saving",
+        homeLabelRes = R.string.overview_action_saving_short,
+        sheetLabelRes = R.string.overview_action_new_saving
+    ),
+    NEW_DEBT(
+        storageKey = "new_debt",
+        homeLabelRes = R.string.overview_action_debt_short,
+        sheetLabelRes = R.string.overview_action_new_debt
+    ),
+    CALENDAR(
+        storageKey = "calendar",
+        homeLabelRes = R.string.overview_action_calendar,
+        sheetLabelRes = R.string.overview_action_calendar
+    );
+
+    companion object {
+        val PINNED_ACTIONS: List<OverviewQuickAction> = entries.filter { it.isPinned }
+        val DEFAULT_DRAGGABLE_ACTIONS: List<OverviewQuickAction> = entries.filter { !it.isPinned }
+
+        fun loadOrderedActions(): List<OverviewQuickAction> {
+            return mergeOrder(PreferenceManager.getOverviewQuickActionOrder())
+        }
+
+        fun mergeOrder(savedKeysCsv: String?): List<OverviewQuickAction> {
+            val parsedDraggable = savedKeysCsv
+                ?.split(',')
+                ?.mapNotNull { key -> entries.firstOrNull { !it.isPinned && it.storageKey == key.trim() } }
+                ?.distinct()
+                .orEmpty()
+            val missing = DEFAULT_DRAGGABLE_ACTIONS.filter { it !in parsedDraggable }
+            return PINNED_ACTIONS + parsedDraggable + missing
+        }
+
+        fun saveOrderedActions(ordered: List<OverviewQuickAction>): List<OverviewQuickAction> {
+            val sanitizedDraggable = ordered.filter { !it.isPinned }.distinct() +
+                DEFAULT_DRAGGABLE_ACTIONS.filter { item -> ordered.none { it == item } }
+            PreferenceManager.setOverviewQuickActionOrder(
+                sanitizedDraggable.joinToString(",") { it.storageKey }
+            )
+            return PINNED_ACTIONS + sanitizedDraggable
+        }
+    }
+}
 
 enum class DashboardPeriod(
     @StringRes val labelRes: Int,
@@ -67,6 +154,7 @@ data class DashboardCategorySummary(
     val categoryId: Long,
     val name: String,
     val icon: Icon?,
+    val usageCount: Int,
     val amount: Long,
     val formattedAmount: String
 )
@@ -74,11 +162,13 @@ data class DashboardCategorySummary(
 @Immutable
 data class DashboardRecentTransaction(
     val id: Long,
-    val title: String,
-    val subtitle: String,
+    val categoryName: String,
+    val description: String,
     val formattedAmount: String,
+    val formattedDate: String,
     val direction: Int,
-    val icon: Icon?
+    val icon: Icon?,
+    val splitCategories: Int = 0
 )
 
 @Immutable
@@ -88,6 +178,7 @@ data class OverviewDashboardUiState(
     val activeWallet: Wallet? = null,
     val wallets: List<Wallet> = emptyList(),
     val totalWalletMoney: Money? = null,
+    val totalBalanceFormatted: String = "",
     val selectedPeriod: DashboardPeriod = DashboardPeriod.THIS_MONTH,
     val totalExpenseFormatted: String = "",
     val deltaText: String = "",
@@ -100,7 +191,6 @@ data class OverviewDashboardUiState(
     val topCategories: List<DashboardCategorySummary> = emptyList(),
     val recentTransactions: List<DashboardRecentTransaction> = emptyList(),
     val hasMoreTransactions: Boolean = false,
-    val insightText: String = "",
     val periodStartDate: Date = Date(),
     val periodEndDate: Date = Date(),
     val isInitialLoading: Boolean = true,
@@ -122,7 +212,7 @@ object OverviewDashboardData {
 
     private const val CHART_BAR_COUNT = 7
     private const val TOP_CATEGORIES_COUNT = 3
-    private const val RECENT_TRANSACTIONS_LIMIT = 5
+    private const val RECENT_TRANSACTIONS_LIMIT = 3
 
     private data class PeriodWindow(
         val start: Date,
@@ -157,7 +247,7 @@ object OverviewDashboardData {
         val formatter = MoneyFormatter.getInstance()
 
         val categoriesMap = loadCategories(resolver)
-        val (currentTotal, previousTotal, currentCategoryTotals, previousCategoryTotals) = queryPeriodSpending(
+        val (currentTotal, previousTotal, currentCategoryTotals, currentCategoryCounts) = queryPeriodSpending(
             resolver = resolver,
             currentWalletId = currentWalletId,
             window = window,
@@ -180,6 +270,19 @@ object OverviewDashboardData {
             )
         }
 
+        val allWalletsMoney = Money().apply {
+            ledger.wallets.forEach { wallet ->
+                val iso = wallet.currency?.iso
+                if (iso != null) {
+                    addMoney(iso, wallet.startMoney + wallet.totalMoney)
+                }
+            }
+        }
+        val totalBalanceFormatted = if (allWalletsMoney.numberOfCurrencies > 0) {
+            formatter.getNotTintedString(allWalletsMoney)
+        } else {
+            formatCompactAmount(formatter, primaryCurrency, 0L)
+        }
         val totalFormatted = formatCompactAmount(formatter, primaryCurrency, currentTotal)
         val comparisonTarget = context.getString(period.comparisonTargetRes)
         val (deltaPercent, deltaIsDecrease, deltaIsSame, deltaText) = computeDelta(
@@ -189,35 +292,29 @@ object OverviewDashboardData {
             comparisonTarget = comparisonTarget
         )
 
-        val topCategories = currentCategoryTotals.entries
-            .sortedByDescending { it.value }
+        val topCategories = currentCategoryCounts.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Long, Int>> { it.value }
+                    .thenByDescending { currentCategoryTotals[it.key] ?: 0L }
+            )
             .take(TOP_CATEGORIES_COUNT)
-            .mapNotNull { (catId, amount) ->
+            .mapNotNull { (catId, usageCount) ->
                 val meta = categoriesMap[catId] ?: return@mapNotNull null
+                val amount = currentCategoryTotals[catId] ?: 0L
                 DashboardCategorySummary(
                     categoryId = catId,
                     name = meta.name,
                     icon = meta.icon,
+                    usageCount = usageCount,
                     amount = amount,
                     formattedAmount = formatCompactAmount(formatter, primaryCurrency, amount)
                 )
             }
 
         val (recentTransactions, hasMoreTransactions) = loadRecentTransactions(
-            context = context,
             resolver = resolver,
             currentWalletId = currentWalletId,
-            formatter = formatter,
-            now = now
-        )
-
-        val insightText = buildInsightText(
-            context = context,
-            period = period,
-            currentTotal = currentTotal,
-            currentCategoryTotals = currentCategoryTotals,
-            previousCategoryTotals = previousCategoryTotals,
-            categoriesMap = categoriesMap
+            formatter = formatter
         )
 
         return OverviewDashboardUiState(
@@ -226,6 +323,7 @@ object OverviewDashboardData {
             activeWallet = activeWallet,
             wallets = ledger.wallets,
             totalWalletMoney = ledger.totalMoney,
+            totalBalanceFormatted = totalBalanceFormatted,
             selectedPeriod = period,
             totalExpenseFormatted = totalFormatted,
             deltaText = deltaText,
@@ -238,7 +336,6 @@ object OverviewDashboardData {
             topCategories = topCategories,
             recentTransactions = recentTransactions,
             hasMoreTransactions = hasMoreTransactions,
-            insightText = insightText,
             periodStartDate = window.start,
             periodEndDate = window.end,
             isInitialLoading = false,
@@ -438,7 +535,7 @@ object OverviewDashboardData {
         val currentTotal: Long,
         val previousTotal: Long,
         val currentCategoryTotals: Map<Long, Long>,
-        val previousCategoryTotals: Map<Long, Long>
+        val currentCategoryCounts: Map<Long, Int>
     )
 
     private fun buildWalletAndReportSelection(currentWalletId: Long): Pair<String, Array<String>?> {
@@ -468,6 +565,7 @@ object OverviewDashboardData {
             "AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('${DateUtils.getSQLDateTimeString(maxEnd)}')"
 
         val projection = arrayOf(
+            Contract.Transaction.ID,
             Contract.Transaction.DATE,
             Contract.Transaction.MONEY,
             Contract.Transaction.CATEGORY_ID,
@@ -477,7 +575,7 @@ object OverviewDashboardData {
         var currentTotal = 0L
         var previousTotal = 0L
         val currentCategories = HashMap<Long, Long>()
-        val previousCategories = HashMap<Long, Long>()
+        val currentCategoryTxIds = HashMap<Long, HashSet<Long>>()
 
         resolver.query(
             DataContentProvider.CONTENT_CATEGORY_LINES,
@@ -486,6 +584,7 @@ object OverviewDashboardData {
             baseArgs,
             null
         )?.use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.ID)
             val dateIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
             val moneyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
             val catIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_ID)
@@ -494,6 +593,7 @@ object OverviewDashboardData {
             while (cursor.moveToNext()) {
                 val dateStr = cursor.getString(dateIdx) ?: continue
                 val date = DateUtils.getDateFromSQLDateTimeString(dateStr)
+                val txId = cursor.getLong(idIdx)
                 val amount = abs(cursor.getLong(moneyIdx))
                 val ownCatId = cursor.getLong(catIdx)
                 val resolvedCatId = if (!cursor.isNull(parentIdx)) {
@@ -507,14 +607,15 @@ object OverviewDashboardData {
                 if (!date.before(window.start) && !date.after(window.end)) {
                     currentTotal += amount
                     currentCategories[resolvedCatId] = (currentCategories[resolvedCatId] ?: 0L) + amount
+                    currentCategoryTxIds.getOrPut(resolvedCatId) { HashSet() }.add(txId)
                 }
                 if (!date.before(window.previousStart) && !date.after(window.previousEnd)) {
                     previousTotal += amount
-                    previousCategories[resolvedCatId] = (previousCategories[resolvedCatId] ?: 0L) + amount
                 }
             }
         }
-        return PeriodSpendingStats(currentTotal, previousTotal, currentCategories, previousCategories)
+        val currentCategoryCounts = currentCategoryTxIds.mapValues { it.value.size }
+        return PeriodSpendingStats(currentTotal, previousTotal, currentCategories, currentCategoryCounts)
     }
 
     private fun queryBucketSpending(
@@ -604,11 +705,9 @@ object OverviewDashboardData {
     }
 
     private fun loadRecentTransactions(
-        context: Context,
         resolver: ContentResolver,
         currentWalletId: Long,
-        formatter: MoneyFormatter,
-        now: Date
+        formatter: MoneyFormatter
     ): Pair<List<DashboardRecentTransaction>, Boolean> {
         val base = if (currentWalletId == PreferenceManager.TOTAL_WALLET_ID) {
             "${Contract.Transaction.WALLET_COUNT_IN_TOTAL} = 1" to null
@@ -625,7 +724,8 @@ object OverviewDashboardData {
             Contract.Transaction.DESCRIPTION,
             Contract.Transaction.DATE,
             Contract.Transaction.MONEY,
-            Contract.Transaction.WALLET_CURRENCY
+            Contract.Transaction.WALLET_CURRENCY,
+            Contract.Transaction.SPLIT_CATEGORIES
         )
 
         val rows = ArrayList<DashboardRecentTransaction>(RECENT_TRANSACTIONS_LIMIT)
@@ -647,6 +747,7 @@ object OverviewDashboardData {
             val dateIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
             val moneyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
             val currencyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_CURRENCY)
+            val splitIdx = cursor.getColumnIndex(Contract.Transaction.SPLIT_CATEGORIES)
 
             while (cursor.moveToNext()) {
                 if (rows.size >= RECENT_TRANSACTIONS_LIMIT) {
@@ -656,108 +757,37 @@ object OverviewDashboardData {
                 val direction = cursor.getInt(dirIdx)
                 val catName = cursor.getString(catNameIdx).orEmpty()
                 val description = cursor.getString(descIdx).orEmpty()
-                val title = description.ifBlank { catName }
                 val dateStr = cursor.getString(dateIdx)
                 val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
-                val subtitle = if (date != null) formatRecentDateTime(date, now) else ""
+                val formattedDate = date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
                 val currencyIso = cursor.getString(currencyIdx)
                 val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
-                val money = abs(cursor.getLong(moneyIdx))
+                val absMoney = abs(cursor.getLong(moneyIdx))
                 val isIncome = direction == Contract.Direction.INCOME
-                val displayMoney = if (!isIncome && showPlusMinus) -money else money
-                val formattedAmount = formatter.getNotTintedString(
-                    currency,
-                    displayMoney,
-                    MoneyFormatter.CurrencyMode.ALWAYS_SHOWN
-                )
+                val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
+                val formattedAmount = if (currency != null) {
+                    formatter.getNotTintedString(currency, displayMoney)
+                } else {
+                    formatter.getNotTintedString(
+                        null,
+                        displayMoney,
+                        MoneyFormatter.CurrencyMode.USER_PREFERENCE
+                    )
+                }
                 rows.add(
                     DashboardRecentTransaction(
                         id = cursor.getLong(idIdx),
-                        title = title,
-                        subtitle = subtitle,
+                        categoryName = catName,
+                        description = description,
                         formattedAmount = formattedAmount,
+                        formattedDate = formattedDate,
                         direction = direction,
-                        icon = IconLoader.parse(cursor.getString(catIconIdx))
+                        icon = IconLoader.parse(cursor.getString(catIconIdx)),
+                        splitCategories = if (splitIdx != -1) cursor.getInt(splitIdx) else 0
                     )
                 )
             }
         }
         return rows to hasMore
-    }
-
-    private fun formatRecentDateTime(date: Date, now: Date): String {
-        val timeText = DateFormatter.getFormattedTime(date)
-        val dateCal = Calendar.getInstance().apply { time = date }
-        val nowCal = Calendar.getInstance().apply { time = now }
-        val yesterdayCal = (nowCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-
-        val datePart = when {
-            isSameDay(dateCal, nowCal) || isSameDay(dateCal, yesterdayCal) ->
-                AndroidDateUtils.getRelativeTimeSpanString(
-                    startOfDay(date).time,
-                    startOfDay(now).time,
-                    AndroidDateUtils.DAY_IN_MILLIS,
-                    AndroidDateUtils.FORMAT_SHOW_DATE
-                ).toString()
-            else -> SimpleDateFormat("MMM d", Locale.getDefault()).format(date)
-        }
-        return "$datePart • $timeText"
-    }
-
-    private fun isSameDay(a: Calendar, b: Calendar): Boolean {
-        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
-            a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
-    }
-
-    private fun buildInsightText(
-        context: Context,
-        period: DashboardPeriod,
-        currentTotal: Long,
-        currentCategoryTotals: Map<Long, Long>,
-        previousCategoryTotals: Map<Long, Long>,
-        categoriesMap: Map<Long, CategoryMeta>
-    ): String {
-        if (currentTotal <= 0L || currentCategoryTotals.isEmpty()) {
-            return context.getString(R.string.overview_insight_default)
-        }
-        val periodPhrase = context.getString(period.labelRes).lowercase(Locale.getDefault())
-        var bestComparison: Triple<String, Int, Boolean>? = null
-        var bestAbsPct = 0
-
-        for ((catId, currentAmt) in currentCategoryTotals) {
-            val prevAmt = previousCategoryTotals[catId] ?: continue
-            if (prevAmt <= 0L) continue
-            val name = categoriesMap[catId]?.name ?: continue
-            val diff = currentAmt - prevAmt
-            val pct = ((abs(diff).toDouble() / prevAmt.toDouble()) * 100.0).roundToInt()
-            if (pct > bestAbsPct && pct >= 5) {
-                bestAbsPct = pct
-                bestComparison = Triple(name, pct, diff < 0L)
-            }
-        }
-
-        if (bestComparison != null) {
-            val (catName, pct, isLess) = bestComparison
-            return if (isLess) {
-                context.getString(
-                    R.string.overview_insight_less,
-                    pct,
-                    catName.lowercase(Locale.getDefault()),
-                    periodPhrase
-                )
-            } else {
-                context.getString(
-                    R.string.overview_insight_more,
-                    pct,
-                    catName.lowercase(Locale.getDefault()),
-                    periodPhrase
-                )
-            }
-        }
-
-        val topEntry = currentCategoryTotals.maxByOrNull { it.value } ?: return context.getString(R.string.overview_insight_default)
-        val topName = categoriesMap[topEntry.key]?.name ?: return context.getString(R.string.overview_insight_default)
-        val sharePct = ((topEntry.value.toDouble() / currentTotal.toDouble()) * 100.0).roundToInt()
-        return context.getString(R.string.overview_insight_top_category, topName, sharePct, periodPhrase)
     }
 }

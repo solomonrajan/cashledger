@@ -68,6 +68,7 @@ object PreferenceManager {
     private const val MAP_TILE_SERVER = "map_tile_server"
     private const val COLLAPSED_CATEGORIES = "collapsed_categories"
     private const val COLLAPSED_PERIODS = "collapsed_periods"
+    private const val OVERVIEW_QUICK_ACTION_ORDER = "overview_quick_action_order"
 
     private const val LAST_DATA_CHANGE_TIME = "last_data_change_time"
 
@@ -480,6 +481,16 @@ object PreferenceManager {
             }
         }
         localBroadcastManager.sendBroadcast(intent)
+    }
+
+    @JvmStatic
+    fun getOverviewQuickActionOrder(): String? {
+        return prefs.getString(OVERVIEW_QUICK_ACTION_ORDER, null)
+    }
+
+    @JvmStatic
+    fun setOverviewQuickActionOrder(order: String) {
+        prefs.edit().putString(OVERVIEW_QUICK_ACTION_ORDER, order).apply()
     }
 
     @JvmStatic

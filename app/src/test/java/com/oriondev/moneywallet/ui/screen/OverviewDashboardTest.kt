@@ -24,11 +24,13 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.TestDatabases
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
+import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,18 +54,23 @@ class OverviewDashboardTest {
         mContext = ApplicationProvider.getApplicationContext()
         TestDatabases.useFreshDatabase(mContext)
         mResolver = mContext.contentResolver
-        mWalletId = insertWallet("Main", 0)
+        PreferenceManager.setOverviewQuickActionOrder("")
+        mWalletId = insertWallet("Main", 0, startMoney = 10000L)
         PreferenceManager.setCurrentWallet(mContext, mWalletId, "Main")
     }
 
     @Test
-    fun recentActivityCapsAtLatestFiveTransactionsAndSetsHasMore() {
+    fun recentActivityCapsAtLatestThreeTransactionsAndUsesTransactionListFormatting() {
         val foodId = insertCategory("Food")
         val now = Date()
-        for (i in 1..8) {
+        var latestDate = now
+        for (i in 1..6) {
             val cal = Calendar.getInstance().apply {
                 time = now
                 add(Calendar.HOUR_OF_DAY, -i)
+            }
+            if (i == 1) {
+                latestDate = cal.time
             }
             insertTransaction(
                 walletId = mWalletId,
@@ -75,13 +82,24 @@ class OverviewDashboardTest {
         }
 
         val state = OverviewDashboardData.load(mContext, DashboardPeriod.THIS_MONTH, now)
-        assertEquals(5, state.recentTransactions.size)
+        assertEquals(3, state.recentTransactions.size)
         assertTrue(state.hasMoreTransactions)
-        assertEquals(listOf("Item 1", "Item 2", "Item 3", "Item 4", "Item 5"), state.recentTransactions.map { it.title })
+        assertEquals(
+            listOf("Item 1", "Item 2", "Item 3"),
+            state.recentTransactions.map { it.description }
+        )
+        assertEquals(listOf("Food", "Food", "Food"), state.recentTransactions.map { it.categoryName })
+        assertEquals(
+            DateFormatter.getFormattedDateTime(latestDate),
+            state.recentTransactions.first().formattedDate
+        )
     }
 
     @Test
-    fun topCategoriesChartAndDeltaReflectPeriodExpenses() {
+    fun topCategoriesRankByUsageFrequencyAndHeroShowsAllWalletsTotal() {
+        val secondWalletId = insertWallet("Savings", 1, startMoney = 5000L)
+        assertTrue(secondWalletId > 0L)
+
         val foodId = insertCategory("Food")
         val travelId = insertCategory("Travel")
         val shoppingId = insertCategory("Shopping")
@@ -93,32 +111,91 @@ class OverviewDashboardTest {
             add(Calendar.MONTH, -1)
         }
 
-        // Current month expenses: Food 7940, Travel 5960, Shopping 4970, Utilities 1000
-        insertTransaction(mWalletId, foodId, "Lunch", 7940L, now)
-        insertTransaction(mWalletId, travelId, "Bus", 5960L, now)
-        insertTransaction(mWalletId, shoppingId, "Store", 4970L, now)
-        insertTransaction(mWalletId, utilitiesId, "Power", 1000L, now)
+        // Shopping: 4 tx (total 200), Food: 3 tx (total 300), Travel: 2 tx (total 400), Utilities: 1 tx (total 5000)
+        repeat(4) { i ->
+            val t = Calendar.getInstance().apply {
+                time = now
+                add(Calendar.MINUTE, -(i + 1))
+            }.time
+            insertTransaction(mWalletId, shoppingId, "Shop $i", 50L, t)
+        }
+        repeat(3) { i ->
+            val t = Calendar.getInstance().apply {
+                time = now
+                add(Calendar.MINUTE, -(i + 10))
+            }.time
+            insertTransaction(mWalletId, foodId, "Meal $i", 100L, t)
+        }
+        repeat(2) { i ->
+            val t = Calendar.getInstance().apply {
+                time = now
+                add(Calendar.MINUTE, -(i + 20))
+            }.time
+            insertTransaction(mWalletId, travelId, "Trip $i", 200L, t)
+        }
+        insertTransaction(mWalletId, utilitiesId, "Power", 5000L, now)
 
-        // Previous month expense: Shopping 10000 -> current total 19870 > 10000, Shopping 50% less
-        insertTransaction(mWalletId, shoppingId, "Prev Store", 10000L, prevMonthCal.time)
+        // Previous month expense: Shopping 1000
+        insertTransaction(mWalletId, shoppingId, "Prev Store", 1000L, prevMonthCal.time)
 
         val state = OverviewDashboardData.load(mContext, DashboardPeriod.THIS_MONTH, now)
         assertEquals(3, state.topCategories.size)
-        assertEquals(listOf("Food", "Travel", "Shopping"), state.topCategories.map { it.name })
+        assertEquals(
+            listOf("Shopping", "Food", "Travel"),
+            state.topCategories.map { it.name }
+        )
+        assertEquals(listOf(4, 3, 2), state.topCategories.map { it.usageCount })
+        // Total balance of all wallets = 10000 + 5000 - expenses(200 + 300 + 400 + 5000 + 1000 = 6900) = 8100 (₹81.00)
+        assertFalse(state.totalBalanceFormatted == state.totalExpenseFormatted)
+        assertTrue(state.totalBalanceFormatted.contains("81"))
         assertEquals(7, state.chartPoints.size)
-        assertEquals(19870L, state.chartPoints.last().amount)
+        assertEquals(5900L, state.chartPoints.last().amount)
         assertTrue(state.chartPoints.last().isHighlighted)
-        assertFalse(state.hasMoreTransactions)
-        assertEquals(99, state.deltaPercent)
-        assertFalse(state.deltaIsDecrease)
     }
 
-    private fun insertWallet(name: String, index: Int): Long {
+    @Test
+    fun quickActionsPinExpenseAndTransferAndPersistDraggableOrder() {
+        val initial = OverviewQuickAction.loadOrderedActions()
+        assertEquals(
+            listOf(
+                OverviewQuickAction.EXPENSE,
+                OverviewQuickAction.TRANSFER,
+                OverviewQuickAction.SPENDING_OVERVIEW,
+                OverviewQuickAction.CALCULATOR
+            ),
+            initial.take(4)
+        )
+        assertFalse(mContext.getString(R.string.overview_action_add_expense).contains('\n'))
+        assertEquals("Spending Overview", mContext.getString(R.string.overview_action_spending_overview))
+
+        // Attempt to move TRANSFER/EXPENSE in saveOrderedActions -> pinned positions stay locked first & second
+        val reorderedAttempt = listOf(
+            OverviewQuickAction.EXPORT,
+            OverviewQuickAction.TRANSFER,
+            OverviewQuickAction.SPENDING_OVERVIEW,
+            OverviewQuickAction.EXPENSE,
+            OverviewQuickAction.CALENDAR
+        )
+        val saved = OverviewQuickAction.saveOrderedActions(reorderedAttempt)
+        val reloaded = OverviewQuickAction.loadOrderedActions()
+        assertEquals(saved, reloaded)
+        assertEquals(
+            listOf(
+                OverviewQuickAction.EXPENSE,
+                OverviewQuickAction.TRANSFER,
+                OverviewQuickAction.EXPORT,
+                OverviewQuickAction.SPENDING_OVERVIEW
+            ),
+            reloaded.take(4)
+        )
+    }
+
+    private fun insertWallet(name: String, index: Int, startMoney: Long = 0L): Long {
         val values = ContentValues().apply {
             put(Contract.Wallet.NAME, name)
             put(Contract.Wallet.ICON, ICON)
             put(Contract.Wallet.CURRENCY, "INR")
-            put(Contract.Wallet.START_MONEY, 0L)
+            put(Contract.Wallet.START_MONEY, startMoney)
             put(Contract.Wallet.COUNT_IN_TOTAL, true)
             put(Contract.Wallet.ARCHIVED, false)
             put(Contract.Wallet.INDEX, index)
