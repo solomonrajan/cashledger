@@ -472,7 +472,7 @@ private fun HomeTopAppBar(
     val searchPillColor = if (isDark) {
         MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
+        MaterialTheme.colorScheme.surfaceContainer
     }
 
     Box(

@@ -36,6 +36,7 @@ import com.oriondev.moneywallet.ui.theme.GOOGLE_BLUE_SEED_COLOR_ARGB
 import com.oriondev.moneywallet.ui.theme.HIGH_CONTRAST_LEVEL
 import com.oriondev.moneywallet.ui.theme.ThemePreferencesStore
 import com.oriondev.moneywallet.ui.theme.ThemeSettingsState
+import com.oriondev.moneywallet.ui.theme.buildDynamicM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.buildGoogleNeutralM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.buildTonalSpotM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.resolveDynamicSeedColor
@@ -126,11 +127,10 @@ class ThemeEngine private constructor(context: Context) : ITheme {
             )
         }
         if (isDynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return buildTonalSpotM3ColorScheme(
-                seedColorArgb = noAlpha(resolveDynamicSeedColor(context, isDarkOverride)),
+            return buildDynamicM3ColorScheme(
+                context = context,
                 isDark = isDarkOverride,
-                isDeepDark = isDeepDarkOverride,
-                contrastLevel = HIGH_CONTRAST_LEVEL
+                isDeepDark = isDeepDarkOverride
             )
         }
         if (mPreferences.contains(COLOR_PRIMARY)) {
@@ -196,14 +196,14 @@ class ThemeEngine private constructor(context: Context) : ITheme {
     override val colorCardBackground: Int
         get() {
             val scheme = getTonalSpotColorScheme()
-            return if (isDark) scheme.surfaceContainerHigh.toArgb() else scheme.surfaceContainerLowest.toArgb()
+            return if (isDark) scheme.surfaceContainer.toArgb() else scheme.surfaceContainerLow.toArgb()
         }
 
     override val colorWindowForeground: Int
-        get() = getTonalSpotColorScheme().surface.toArgb()
+        get() = getTonalSpotColorScheme().background.toArgb()
 
     override val colorWindowBackground: Int
-        get() = getTonalSpotColorScheme().surfaceContainer.toArgb()
+        get() = getTonalSpotColorScheme().background.toArgb()
 
     override val colorRipple: Int
         get() = DEFAULT_COLOR_RIPPLE[getResolvedIndex()]

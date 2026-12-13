@@ -147,8 +147,9 @@ class CashLedgerThemeTonalSpotTest {
         )
         assertEquals(
             ThemeEngine.getTheme().colorWindowBackground,
-            lightScheme.surfaceContainer.toArgb()
+            lightScheme.background.toArgb()
         )
+        assertFalse(ThemeEngine.getTheme().colorWindowBackground == lightScheme.surfaceContainer.toArgb())
         assertFalse(lightScheme.surface == Color.Black)
 
         ThemeEngine.setMode(ThemeEngine.Mode.DARK)

@@ -30,7 +30,6 @@ import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.TestDatabases
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
-import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,81 +58,74 @@ class OverviewDashboardTest {
     }
 
     @Test
-    fun recentActivityCapsAtLatestThreeTransactionsAndUsesTransactionListFormatting() {
-        val foodId = insertCategory("Food")
+    fun flowsKeptPercentageAndAccountSegmentsReflectLedger() {
+        val savingsId = insertWallet("Savings", 1, startMoney = 25000L)
+        assertTrue(savingsId > 0L)
+
+        val salaryId = insertCategory("Salary", Contract.CategoryType.INCOME)
+        val foodId = insertCategory("Food", Contract.CategoryType.EXPENSE)
         val now = Date()
-        var latestDate = now
-        for (i in 1..6) {
-            val cal = Calendar.getInstance().apply {
-                time = now
-                add(Calendar.HOUR_OF_DAY, -i)
-            }
-            if (i == 1) {
-                latestDate = cal.time
-            }
-            insertTransaction(
-                walletId = mWalletId,
-                categoryId = foodId,
-                description = "Item $i",
-                money = i * 100L,
-                date = cal.time
-            )
-        }
+        val prevMonth = Calendar.getInstance().apply {
+            time = now
+            add(Calendar.MONTH, -1)
+        }.time
+
+        insertTransaction(mWalletId, salaryId, "Salary", 10000L, now, Contract.Direction.INCOME)
+        insertTransaction(mWalletId, foodId, "Lunch", 4000L, now, Contract.Direction.EXPENSE)
+        insertTransaction(mWalletId, salaryId, "Prev Salary", 8000L, prevMonth, Contract.Direction.INCOME)
+        insertTransaction(mWalletId, foodId, "Prev Lunch", 2000L, prevMonth, Contract.Direction.EXPENSE)
 
         val state = OverviewDashboardData.load(mContext, DashboardPeriod.THIS_MONTH, now)
-        assertEquals(3, state.recentTransactions.size)
-        assertTrue(state.hasMoreTransactions)
-        assertEquals(
-            listOf("Item 1", "Item 2", "Item 3"),
-            state.recentTransactions.map { it.description }
-        )
-        assertEquals(listOf("Food", "Food", "Food"), state.recentTransactions.map { it.categoryName })
-        assertEquals(
-            DateFormatter.getFormattedDateTime(latestDate),
-            state.recentTransactions.first().formattedDate
-        )
+        assertEquals(2, state.accountCount)
+        assertEquals(2, state.accountSegments.size)
+        assertEquals("Savings", state.accountSegments.first().name)
+        assertTrue(state.periodIncomeFormatted.contains("100"))
+        assertTrue(state.periodExpenseFormatted.contains("40"))
+        assertTrue(state.periodKeptFormatted.contains("60"))
+        assertEquals(60, state.keptPercent)
+        assertEquals(25, state.incomeDeltaPercent)
+        assertEquals(true, state.incomeDeltaIsUp)
+        assertEquals(100, state.expenseDeltaPercent)
+        assertEquals(false, state.expenseDeltaIsDecrease)
     }
 
     @Test
-    fun netWorthCombinesAllWalletsBalancesLiabilitiesAndReceivables() {
+    fun netWorthDebtsAndRecurringCountsAggregateAccurately() {
         val secondWalletId = insertWallet("Savings", 1, startMoney = 5000L)
         assertTrue(secondWalletId > 0L)
 
-        val foodId = insertCategory("Food")
+        val foodId = insertCategory("Food", Contract.CategoryType.EXPENSE)
         val now = Date()
-        val prevMonthCal = Calendar.getInstance().apply {
-            time = now
-            add(Calendar.MONTH, -1)
-        }
 
-        // Current month expense: 3000; previous month expense: 2000 -> total balances = 10000 + 5000 - 5000 = 10000
-        insertTransaction(mWalletId, foodId, "Meal", 3000L, now)
-        insertTransaction(mWalletId, foodId, "Prev Meal", 2000L, prevMonthCal.time)
+        // Main: 10000 - 3000 = 7000; Savings: 5000 -> total wallet balances = 12000 (₹120.00)
+        insertTransaction(mWalletId, foodId, "Meal", 3000L, now, Contract.Direction.EXPENSE)
 
         // Add unsettled liability (DEBT) of 4000 and receivable (CREDIT) of 1000 without master cash tx
-        // Net worth = 10000 + 1000 - 4000 = 7000 (₹70.00)
+        // Net worth = 12000 + 1000 - 4000 = 9000 (₹90.00)
         insertDebt(mWalletId, Contract.DebtType.DEBT, "Credit Card", 4000L, now)
         insertDebt(secondWalletId, Contract.DebtType.CREDIT, "Friend", 1000L, now)
 
         val state = OverviewDashboardData.load(mContext, DashboardPeriod.THIS_MONTH, now)
-        assertFalse(state.netWorthFormatted == state.totalExpenseFormatted)
-        assertTrue("Expected net worth around ₹70, got ${state.netWorthFormatted}", state.netWorthFormatted.contains("70"))
+        assertEquals(0, state.recurringCount)
+        assertTrue(state.hasDebtToPay)
+        assertTrue(state.hasDebtToReceive)
+        assertEquals(2, state.activeDebtCount)
+        assertFalse(state.netWorthFormatted == state.periodExpenseFormatted)
+        assertTrue("Expected net worth around ₹90, got ${state.netWorthFormatted}", state.netWorthFormatted.contains("90"))
         assertTrue(
             "Expected breakdown to include balances and liabilities, got ${state.netWorthBreakdownText}",
-            state.netWorthBreakdownText.contains("100") && state.netWorthBreakdownText.contains("40")
+            state.netWorthBreakdownText.contains("120") && state.netWorthBreakdownText.contains("40")
         )
-        assertEquals(7, state.chartPoints.size)
-        assertEquals(3000L, state.chartPoints.last().amount)
-        assertTrue(state.chartPoints.last().isHighlighted)
-        assertEquals(50, state.deltaPercent)
-        assertFalse(state.deltaIsDecrease)
     }
 
     @Test
-    fun primaryActionButtonLabelsResolveCleanly() {
+    fun primaryActionAndCardLabelsResolveCleanly() {
         assertEquals("Add Transaction", mContext.getString(R.string.overview_action_add_transaction))
         assertEquals("Add Transfer", mContext.getString(R.string.overview_action_add_transfer))
         assertEquals("Net worth", mContext.getString(R.string.overview_net_worth))
+        assertEquals("Accounts", mContext.getString(R.string.overview_accounts_title))
+        assertEquals("Debt status", mContext.getString(R.string.overview_debt_status_title))
+        assertEquals("Budget status", mContext.getString(R.string.overview_budget_status_title))
     }
 
     private fun insertDebt(
@@ -171,11 +163,11 @@ class OverviewDashboardTest {
         return if (uri != null) ContentUris.parseId(uri) else -1L
     }
 
-    private fun insertCategory(name: String): Long {
+    private fun insertCategory(name: String, type: Contract.CategoryType): Long {
         val values = ContentValues().apply {
             put(Contract.Category.NAME, name)
             put(Contract.Category.ICON, ICON)
-            put(Contract.Category.TYPE, Contract.CategoryType.EXPENSE.value)
+            put(Contract.Category.TYPE, type.value)
             put(Contract.Category.SHOW_REPORT, true)
         }
         val uri = mResolver.insert(DataContentProvider.CONTENT_CATEGORIES, values)
@@ -187,14 +179,15 @@ class OverviewDashboardTest {
         categoryId: Long,
         description: String,
         money: Long,
-        date: Date
+        date: Date,
+        direction: Int
     ): Long {
         val values = ContentValues().apply {
             put(Contract.Transaction.MONEY, money)
             put(Contract.Transaction.DATE, DateUtils.getSQLDateTimeString(date))
             put(Contract.Transaction.DESCRIPTION, description)
             put(Contract.Transaction.CATEGORY_ID, categoryId)
-            put(Contract.Transaction.DIRECTION, Contract.Direction.EXPENSE)
+            put(Contract.Transaction.DIRECTION, direction)
             put(Contract.Transaction.TYPE, NewEditTransactionActivity.TYPE_STANDARD)
             put(Contract.Transaction.WALLET_ID, walletId)
             put(Contract.Transaction.CONFIRMED, true)

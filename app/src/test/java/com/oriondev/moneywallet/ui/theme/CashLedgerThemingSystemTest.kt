@@ -194,7 +194,7 @@ class CashLedgerThemingSystemTest {
 
     @Test
     @Config(sdk = [Build.VERSION_CODES.S])
-    fun dynamicColorOnAndroid12AdaptsThroughTonalSpotHighContrast() = runBlocking {
+    fun dynamicColorOnAndroid12UsesStandardReadableContrastAndUnifiedCanvas() = runBlocking {
         ThemePreferencesStore.updateSettings(
             context = mContext,
             mode = AppThemeMode.LIGHT,
@@ -208,12 +208,30 @@ class CashLedgerThemingSystemTest {
             scheme.onPrimary.toArgb(),
             scheme.primary.toArgb()
         )
-        val outlineContrast = ColorUtils.calculateContrast(
-            scheme.outline.toArgb(),
-            scheme.surface.toArgb()
+        val primaryContainerContrast = ColorUtils.calculateContrast(
+            scheme.onPrimaryContainer.toArgb(),
+            scheme.primaryContainer.toArgb()
         )
-        assertTrue("Dynamic primary contrast=$primaryContrast < 7.0", primaryContrast >= WCAG_AAA_CONTRAST_RATIO)
-        assertTrue("Dynamic outline contrast=$outlineContrast < 7.0", outlineContrast >= WCAG_AAA_CONTRAST_RATIO)
+        val secondaryContainerContrast = ColorUtils.calculateContrast(
+            scheme.onSecondaryContainer.toArgb(),
+            scheme.secondaryContainer.toArgb()
+        )
+        val onSurfaceContrast = ColorUtils.calculateContrast(
+            scheme.onSurface.toArgb(),
+            scheme.background.toArgb()
+        )
+        assertTrue("Dynamic primary contrast=$primaryContrast < 4.5", primaryContrast >= 4.5)
+        assertTrue("Dynamic primaryContainer contrast=$primaryContainerContrast < 4.5", primaryContainerContrast >= 4.5)
+        assertTrue("Dynamic secondaryContainer contrast=$secondaryContainerContrast < 4.5", secondaryContainerContrast >= 4.5)
+        assertTrue("Dynamic onSurface vs background contrast=$onSurfaceContrast < 4.5", onSurfaceContrast >= 4.5)
+
+        val neutralLight = buildGoogleNeutralM3ColorScheme(isDark = false)
+        val pageCanvas = segmentedListCanvasColor(neutralLight, isDark = false)
+        assertEquals(neutralLight.background, pageCanvas)
+        assertFalse(
+            "Page canvas should differ from bottom navigation bar surfaceContainer",
+            pageCanvas == neutralLight.surfaceContainer
+        )
     }
 
     @Test

@@ -43,8 +43,6 @@ import com.oriondev.moneywallet.ui.activity.MainNavigationHost
 import com.oriondev.moneywallet.ui.activity.NewEditItemActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransferActivity
-import com.oriondev.moneywallet.ui.activity.SearchActivity
-import com.oriondev.moneywallet.ui.activity.TransactionListActivity
 import com.oriondev.moneywallet.ui.activity.WalletListActivity
 import com.oriondev.moneywallet.ui.screen.DashboardPeriod
 import com.oriondev.moneywallet.ui.screen.OverviewDashboardLoader
@@ -67,6 +65,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
     private var mSelectedPeriod by mutableStateOf(DashboardPeriod.THIS_MONTH)
     private var mUiState by mutableStateOf(OverviewDashboardUiState())
     private var mShowWalletSelector by mutableStateOf(false)
+    private var mHideAmounts by mutableStateOf(false)
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -93,6 +92,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         if (savedInstanceState != null) {
             val ordinal = savedInstanceState.getInt(SS_PERIOD_ORDINAL, DashboardPeriod.THIS_MONTH.ordinal)
             mSelectedPeriod = DashboardPeriod.entries.getOrElse(ordinal) { DashboardPeriod.THIS_MONTH }
+            mHideAmounts = savedInstanceState.getBoolean(SS_HIDE_AMOUNTS, false)
         }
     }
 
@@ -106,7 +106,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                val onSearchClickCb = remember(this) { { startActivity(Intent(activity, SearchActivity::class.java)) } }
                 val onOpenWalletSelectorCb = remember(this) { { mShowWalletSelector = true } }
                 val onDismissWalletSelectorCb = remember(this) { { mShowWalletSelector = false } }
                 val onSelectWalletCb = remember(this) {
@@ -123,15 +122,24 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                     }
                 }
                 val onPeriodSelectedCb = remember(this) { { period: DashboardPeriod -> selectPeriod(period) } }
+                val onToggleHideAmountsCb = remember(this) { { mHideAmounts = !mHideAmounts } }
+                val onOpenReportsCb = remember(this) {
+                    { navigateToSection(MainActivity.ID_SECTION_OVERVIEW) }
+                }
+                val onOpenRecurrencesCb = remember(this) {
+                    { navigateToSection(MainActivity.ID_SECTION_RECURRENCES) }
+                }
+                val onOpenDebtsCb = remember(this) {
+                    { navigateToSection(MainActivity.ID_SECTION_DEBTS) }
+                }
+                val onOpenBudgetsCb = remember(this) {
+                    { navigateToSection(MainActivity.ID_SECTION_BUDGETS) }
+                }
+                val onOpenAccountsCb = remember(this) {
+                    { startActivity(Intent(activity, WalletListActivity::class.java)) }
+                }
                 val onAddTransactionCb = remember(this) { { launchNewTransaction() } }
                 val onAddTransferCb = remember(this) { { launchNewTransfer() } }
-                val onSeeAllTxCb = remember(this) {
-                    {
-                        (activity as? MainNavigationHost)?.navigateToSection(MainActivity.ID_SECTION_TRANSACTIONS)
-                            ?: startActivity(Intent(activity, TransactionListActivity::class.java))
-                    }
-                }
-                val onRecentTxClickCb = remember(this) { { id: Long -> openEditTransaction(id) } }
 
                 CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
                     val appearance = rememberFinancialAppearanceConfig(mTheme, themeVersion = mThemeVersion)
@@ -139,16 +147,20 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                         uiState = mUiState,
                         appearance = appearance,
                         showWalletSelector = mShowWalletSelector,
-                        onSearchClick = onSearchClickCb,
+                        hideAmounts = mHideAmounts,
                         onOpenWalletSelector = onOpenWalletSelectorCb,
                         onDismissWalletSelector = onDismissWalletSelectorCb,
                         onSelectWallet = onSelectWalletCb,
                         onManageWalletsClick = onManageWalletsCb,
                         onPeriodSelected = onPeriodSelectedCb,
+                        onToggleHideAmounts = onToggleHideAmountsCb,
+                        onOpenReportsClick = onOpenReportsCb,
+                        onOpenRecurrencesClick = onOpenRecurrencesCb,
+                        onOpenAccountsClick = onOpenAccountsCb,
+                        onOpenDebtsClick = onOpenDebtsCb,
+                        onOpenBudgetsClick = onOpenBudgetsCb,
                         onAddTransactionClick = onAddTransactionCb,
-                        onAddTransferClick = onAddTransferCb,
-                        onSeeAllTransactionsClick = onSeeAllTxCb,
-                        onRecentTransactionClick = onRecentTxClickCb
+                        onAddTransferClick = onAddTransferCb
                     )
                 }
             }
@@ -167,6 +179,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(SS_PERIOD_ORDINAL, mSelectedPeriod.ordinal)
+        outState.putBoolean(SS_HIDE_AMOUNTS, mHideAmounts)
     }
 
     override fun onThemeChanged(theme: ITheme) {
@@ -186,6 +199,10 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
     private fun refreshDashboard() {
         mUiState = mUiState.copy(isRefreshing = true)
         LoaderManager.getInstance(this).restartLoader(LOADER_DASHBOARD, null, mLoaderCallbacks)
+    }
+
+    private fun navigateToSection(sectionId: Int) {
+        (activity as? MainNavigationHost)?.navigateToSection(sectionId)
     }
 
     private fun selectPeriod(period: DashboardPeriod) {
@@ -212,17 +229,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         startActivity(intent)
     }
 
-    private fun openEditTransaction(id: Long) {
-        if (id <= 0L) {
-            return
-        }
-        val intent = Intent(activity, NewEditTransactionActivity::class.java).apply {
-            putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.EDIT_ITEM)
-            putExtra(NewEditItemActivity.ID, id)
-        }
-        startActivity(intent)
-    }
-
     private val mLoaderCallbacks = object : LoaderManager.LoaderCallbacks<OverviewDashboardUiState> {
         override fun onCreateLoader(id: Int, args: Bundle?): Loader<OverviewDashboardUiState> {
             return OverviewDashboardLoader(requireContext(), mSelectedPeriod)
@@ -245,5 +251,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
     companion object {
         private const val LOADER_DASHBOARD = 201
         private const val SS_PERIOD_ORDINAL = "OverviewDashboardFragment::PeriodOrdinal"
+        private const val SS_HIDE_AMOUNTS = "OverviewDashboardFragment::HideAmounts"
     }
 }

@@ -343,8 +343,48 @@ fun buildGoogleNeutralM3ColorScheme(
 }
 
 /**
+ * Resolves the wallpaper-based Android 12+ Material You dynamic [ColorScheme] with standard
+ * pastel container roles (preserving legibility of icons & tonal containers), falling back to
+ * standard-contrast Tonal Spot if the system dynamic palette API throws.
+ */
+@RequiresApi(Build.VERSION_CODES.S)
+fun buildDynamicM3ColorScheme(
+    context: Context,
+    isDark: Boolean,
+    isDeepDark: Boolean = false
+): ColorScheme {
+    val dynamicBase = try {
+        if (isDark) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+    } catch (_: RuntimeException) {
+        buildTonalSpotM3ColorScheme(
+            seedColorArgb = resolveDynamicSeedColor(context, isDark),
+            isDark = isDark,
+            isDeepDark = isDeepDark,
+            contrastLevel = 0.0
+        )
+    }
+    return if (isDark && isDeepDark) {
+        dynamicBase.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = lerp(dynamicBase.surfaceContainerLow, Color.Black, 0.45f),
+            surfaceContainer = lerp(dynamicBase.surfaceContainer, Color.Black, 0.40f),
+            surfaceContainerHigh = lerp(dynamicBase.surfaceContainerHigh, Color.Black, 0.35f),
+            surfaceContainerHighest = lerp(dynamicBase.surfaceContainerHighest, Color.Black, 0.30f)
+        )
+    } else {
+        dynamicBase
+    }
+}
+
+/**
  * Resolves the active Material Design 3 [ColorScheme]:
- * - Uses Android 12+ Dynamic Color via Tonal Spot (High Contrast) when enabled.
+ * - Uses Android 12+ Material You Dynamic Color when enabled.
  * - Uses a custom/preview seed via Tonal Spot when a custom preview color is active.
  * - Otherwise uses the Google neutral white/light-grey + Google Blue (`#1A73E8`) palette.
  */
@@ -566,19 +606,19 @@ private fun ensureAaaForeground(
 }
 
 /**
- * Background canvas behind Material 3 segmented list cards.
- * Uses a tinted tonal container in light mode so `surfaceContainerLowest` cards stand out,
- * and `surface` in dark mode so `surfaceContainer` cards stand out.
+ * Unified canvas background shared across all screens (`background`), keeping pages cleanly
+ * separated from the bottom Material 3 Navigation Bar (`surfaceContainer`).
  */
+@Suppress("UNUSED_PARAMETER")
 fun segmentedListCanvasColor(colorScheme: ColorScheme, isDark: Boolean): Color {
-    return if (isDark) colorScheme.surface else colorScheme.surfaceContainer
+    return colorScheme.background
 }
 
 /**
- * Default container color for an unselected Material 3 segmented list item.
+ * Default container color for an unselected Material 3 segmented list item against [segmentedListCanvasColor].
  */
 fun segmentedListItemColor(colorScheme: ColorScheme, isDark: Boolean): Color {
-    return if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest
+    return if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow
 }
 
 /**
@@ -607,10 +647,9 @@ fun CashLedgerTheme(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colorScheme = remember(context, resolvedDark, useDynamic) {
         if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            buildTonalSpotM3ColorScheme(
-                seedColorArgb = resolveDynamicSeedColor(context, resolvedDark),
-                isDark = resolvedDark,
-                contrastLevel = HIGH_CONTRAST_LEVEL
+            buildDynamicM3ColorScheme(
+                context = context,
+                isDark = resolvedDark
             )
         } else {
             buildGoogleNeutralM3ColorScheme(isDark = resolvedDark)

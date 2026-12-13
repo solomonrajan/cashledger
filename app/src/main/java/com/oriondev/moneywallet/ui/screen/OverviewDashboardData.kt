@@ -21,56 +21,40 @@ package com.oriondev.moneywallet.ui.screen
 
 import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.CurrencyUnit
-import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.model.Money
 import com.oriondev.moneywallet.model.Wallet
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.utils.CurrencyManager
-import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
-import com.oriondev.moneywallet.utils.IconLoader
 import com.oriondev.moneywallet.utils.MoneyFormatter
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 enum class DashboardPeriod(
-    @StringRes val labelRes: Int,
-    @StringRes val comparisonTargetRes: Int
+    @StringRes val labelRes: Int
 ) {
-    THIS_MONTH(R.string.period_this_month, R.string.overview_previous_month),
-    LAST_MONTH(R.string.period_last_month, R.string.overview_previous_two_months_ago),
-    THIS_WEEK(R.string.period_this_week, R.string.overview_previous_week),
-    THIS_YEAR(R.string.period_this_year, R.string.overview_previous_year)
+    THIS_MONTH(R.string.period_this_month),
+    LAST_MONTH(R.string.period_last_month),
+    THIS_WEEK(R.string.period_this_week),
+    THIS_YEAR(R.string.period_this_year)
 }
 
 @Immutable
-data class DashboardBarPoint(
-    val label: String,
-    val amount: Long,
-    val formattedAmount: String,
-    val isHighlighted: Boolean
-)
-
-@Immutable
-data class DashboardRecentTransaction(
-    val id: Long,
-    val categoryName: String,
-    val description: String,
-    val formattedAmount: String,
-    val formattedDate: String,
-    val direction: Int,
-    val icon: Icon?,
-    val splitCategories: Int = 0
+data class DashboardAccountSegment(
+    val walletId: Long,
+    val name: String,
+    val balance: Long,
+    val formattedBalance: String,
+    val fraction: Float
 )
 
 @Immutable
@@ -80,19 +64,33 @@ data class OverviewDashboardUiState(
     val activeWallet: Wallet? = null,
     val wallets: List<Wallet> = emptyList(),
     val totalWalletMoney: Money? = null,
+    val recurringCount: Int = 0,
     val netWorthFormatted: String = "",
     val netWorthBreakdownText: String = "",
     val selectedPeriod: DashboardPeriod = DashboardPeriod.THIS_MONTH,
-    val totalExpenseFormatted: String = "",
-    val deltaText: String = "",
-    val deltaPercent: Int? = null,
-    val deltaIsDecrease: Boolean = false,
-    val deltaIsSame: Boolean = false,
-    val chartPoints: List<DashboardBarPoint> = emptyList(),
-    val chartStartLabel: String = "",
-    val chartEndLabel: String = "",
-    val recentTransactions: List<DashboardRecentTransaction> = emptyList(),
-    val hasMoreTransactions: Boolean = false,
+    val periodIncomeFormatted: String = "",
+    val incomeDeltaPercent: Int? = null,
+    val incomeDeltaIsUp: Boolean? = null,
+    val periodExpenseFormatted: String = "",
+    val expenseDeltaPercent: Int? = null,
+    val expenseDeltaIsDecrease: Boolean? = null,
+    val periodKeptFormatted: String = "",
+    val keptPercent: Int? = null,
+    val keptSummaryText: String = "",
+    val keptDeltaPercent: Int? = null,
+    val keptDeltaIsUp: Boolean? = null,
+    val totalAccountsBalanceFormatted: String = "",
+    val accountCount: Int = 0,
+    val accountSegments: List<DashboardAccountSegment> = emptyList(),
+    val debtToPayFormatted: String = "",
+    val debtToReceiveFormatted: String = "",
+    val activeDebtCount: Int = 0,
+    val hasDebtToPay: Boolean = false,
+    val hasDebtToReceive: Boolean = false,
+    val budgetSpentFormatted: String = "",
+    val budgetLimitFormatted: String = "",
+    val budgetProgressFraction: Float = 0f,
+    val activeBudgetCount: Int = 0,
     val periodStartDate: Date = Date(),
     val periodEndDate: Date = Date(),
     val isInitialLoading: Boolean = true,
@@ -112,21 +110,38 @@ internal class OverviewDashboardLoader(
 
 object OverviewDashboardData {
 
-    private const val CHART_BAR_COUNT = 7
-    private const val RECENT_TRANSACTIONS_LIMIT = 3
+    private const val MAX_ACCOUNT_SEGMENTS = 5
 
     private data class PeriodWindow(
         val start: Date,
         val end: Date,
         val previousStart: Date,
-        val previousEnd: Date,
-        val buckets: List<Pair<Date, Date>>,
-        val bucketLabels: List<String>
+        val previousEnd: Date
     )
 
-    private data class NetWorthSummary(
+    private data class WealthAndDebtSummary(
         val netWorthFormatted: String,
-        val breakdownText: String
+        val breakdownText: String,
+        val totalAccountsBalanceFormatted: String,
+        val debtToPayFormatted: String,
+        val debtToReceiveFormatted: String,
+        val activeDebtCount: Int,
+        val hasDebtToPay: Boolean,
+        val hasDebtToReceive: Boolean
+    )
+
+    private data class PeriodFlowStats(
+        val currentIncome: Long,
+        val previousIncome: Long,
+        val currentExpense: Long,
+        val previousExpense: Long
+    )
+
+    private data class BudgetStatusSummary(
+        val activeBudgetCount: Int,
+        val spentFormatted: String,
+        val limitFormatted: String,
+        val progressFraction: Float
     )
 
     fun load(
@@ -145,48 +160,61 @@ object OverviewDashboardData {
         val primaryCurrency = resolvePrimaryCurrency(activeWallet, ledger.wallets)
         val formatter = MoneyFormatter.getInstance()
 
-        val (currentTotal, previousTotal) = queryPeriodSpending(
-            resolver = resolver,
-            currentWalletId = currentWalletId,
-            window = window
-        )
-
-        val bucketTotals = queryBucketSpending(
-            resolver = resolver,
-            currentWalletId = currentWalletId,
-            buckets = window.buckets
-        )
-
-        val chartPoints = window.buckets.indices.map { idx ->
-            val amount = bucketTotals[idx]
-            DashboardBarPoint(
-                label = window.bucketLabels[idx],
-                amount = amount,
-                formattedAmount = formatCompactAmount(formatter, primaryCurrency, amount),
-                isHighlighted = idx == window.buckets.lastIndex
-            )
-        }
-
-        val netWorthSummary = queryNetWorthSummary(
+        val recurringCount = queryRecurringCount(resolver)
+        val wealthAndDebt = queryWealthAndDebtSummary(
             context = context,
             resolver = resolver,
             wallets = ledger.wallets,
             primaryCurrency = primaryCurrency,
             formatter = formatter
         )
-        val totalFormatted = formatCompactAmount(formatter, primaryCurrency, currentTotal)
-        val comparisonTarget = context.getString(period.comparisonTargetRes)
-        val (deltaPercent, deltaIsDecrease, deltaIsSame, deltaText) = computeDelta(
-            context = context,
-            currentTotal = currentTotal,
-            previousTotal = previousTotal,
-            comparisonTarget = comparisonTarget
+        val accountSegments = buildAccountSegments(
+            wallets = ledger.wallets,
+            primaryCurrency = primaryCurrency,
+            formatter = formatter
         )
-
-        val (recentTransactions, hasMoreTransactions) = loadRecentTransactions(
+        val flows = queryPeriodFlows(
             resolver = resolver,
             currentWalletId = currentWalletId,
+            window = window
+        )
+        val budgetStatus = queryBudgetStatus(
+            resolver = resolver,
+            primaryCurrency = primaryCurrency,
             formatter = formatter
+        )
+
+        val currentKept = flows.currentIncome - flows.currentExpense
+        val previousKept = flows.previousIncome - flows.previousExpense
+        val keptPercent = if (flows.currentIncome > 0L) {
+            ((currentKept.toDouble() / flows.currentIncome.toDouble()) * 100.0)
+                .roundToInt()
+                .coerceIn(-999, 100)
+        } else {
+            null
+        }
+        val keptSummaryText = if (flows.currentIncome > 0L || flows.currentExpense > 0L) {
+            context.getString(
+                R.string.overview_kept_summary,
+                formatCompactAmount(formatter, primaryCurrency, currentKept),
+                formatCompactAmount(formatter, primaryCurrency, flows.currentIncome)
+            )
+        } else {
+            ""
+        }
+
+        val (incomeDeltaPct, incomeDeltaIsUp) = computeDeltaPercent(
+            current = flows.currentIncome,
+            previous = flows.previousIncome
+        )
+        val (expenseDeltaPct, expenseIsIncrease) = computeDeltaPercent(
+            current = flows.currentExpense,
+            previous = flows.previousExpense
+        )
+        val expenseDeltaIsDecrease = expenseIsIncrease?.let { !it }
+        val (keptDeltaPct, keptDeltaIsUp) = computeDeltaPercent(
+            current = currentKept,
+            previous = previousKept
         )
 
         return OverviewDashboardUiState(
@@ -195,19 +223,33 @@ object OverviewDashboardData {
             activeWallet = activeWallet,
             wallets = ledger.wallets,
             totalWalletMoney = ledger.totalMoney,
-            netWorthFormatted = netWorthSummary.netWorthFormatted,
-            netWorthBreakdownText = netWorthSummary.breakdownText,
+            recurringCount = recurringCount,
+            netWorthFormatted = wealthAndDebt.netWorthFormatted,
+            netWorthBreakdownText = wealthAndDebt.breakdownText,
             selectedPeriod = period,
-            totalExpenseFormatted = totalFormatted,
-            deltaText = deltaText,
-            deltaPercent = deltaPercent,
-            deltaIsDecrease = deltaIsDecrease,
-            deltaIsSame = deltaIsSame,
-            chartPoints = chartPoints,
-            chartStartLabel = window.bucketLabels.firstOrNull().orEmpty(),
-            chartEndLabel = window.bucketLabels.lastOrNull().orEmpty(),
-            recentTransactions = recentTransactions,
-            hasMoreTransactions = hasMoreTransactions,
+            periodIncomeFormatted = formatCompactAmount(formatter, primaryCurrency, flows.currentIncome),
+            incomeDeltaPercent = incomeDeltaPct,
+            incomeDeltaIsUp = incomeDeltaIsUp,
+            periodExpenseFormatted = formatCompactAmount(formatter, primaryCurrency, flows.currentExpense),
+            expenseDeltaPercent = expenseDeltaPct,
+            expenseDeltaIsDecrease = expenseDeltaIsDecrease,
+            periodKeptFormatted = formatCompactAmount(formatter, primaryCurrency, currentKept),
+            keptPercent = keptPercent,
+            keptSummaryText = keptSummaryText,
+            keptDeltaPercent = keptDeltaPct,
+            keptDeltaIsUp = keptDeltaIsUp,
+            totalAccountsBalanceFormatted = wealthAndDebt.totalAccountsBalanceFormatted,
+            accountCount = ledger.wallets.size,
+            accountSegments = accountSegments,
+            debtToPayFormatted = wealthAndDebt.debtToPayFormatted,
+            debtToReceiveFormatted = wealthAndDebt.debtToReceiveFormatted,
+            activeDebtCount = wealthAndDebt.activeDebtCount,
+            hasDebtToPay = wealthAndDebt.hasDebtToPay,
+            hasDebtToReceive = wealthAndDebt.hasDebtToReceive,
+            budgetSpentFormatted = budgetStatus.spentFormatted,
+            budgetLimitFormatted = budgetStatus.limitFormatted,
+            budgetProgressFraction = budgetStatus.progressFraction,
+            activeBudgetCount = budgetStatus.activeBudgetCount,
             periodStartDate = window.start,
             periodEndDate = window.end,
             isInitialLoading = false,
@@ -238,10 +280,19 @@ object OverviewDashboardData {
         )
     }
 
-    private fun buildPeriodWindow(period: DashboardPeriod, now: Date): PeriodWindow {
-        val monthFormat = SimpleDateFormat("MMM", Locale.getDefault())
-        val dayFormat = SimpleDateFormat("EEE", Locale.getDefault())
+    private fun formatMoneyOrZero(
+        formatter: MoneyFormatter,
+        money: Money,
+        primaryCurrency: CurrencyUnit?
+    ): String {
+        return if (money.numberOfCurrencies > 0) {
+            formatter.getNotTintedString(money)
+        } else {
+            formatCompactAmount(formatter, primaryCurrency, 0L)
+        }
+    }
 
+    private fun buildPeriodWindow(period: DashboardPeriod, now: Date): PeriodWindow {
         return when (period) {
             DashboardPeriod.THIS_MONTH, DashboardPeriod.LAST_MONTH -> {
                 val anchor = Calendar.getInstance().apply {
@@ -256,21 +307,7 @@ object OverviewDashboardData {
                 val prevAnchor = (anchor.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
                 val prevStart = startOfMonth(prevAnchor)
                 val prevEnd = endOfMonth(prevAnchor)
-
-                val buckets = ArrayList<Pair<Date, Date>>(CHART_BAR_COUNT)
-                val labels = ArrayList<String>(CHART_BAR_COUNT)
-                for (offset in (CHART_BAR_COUNT - 1) downTo 0) {
-                    val cal = (anchor.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
-                    val bStart = startOfMonth(cal)
-                    val bEnd = if (offset == 0 && period == DashboardPeriod.THIS_MONTH) {
-                        endOfDay(now)
-                    } else {
-                        endOfMonth(cal)
-                    }
-                    buckets.add(bStart to bEnd)
-                    labels.add(monthFormat.format(bStart))
-                }
-                PeriodWindow(start, end, prevStart, prevEnd, buckets, labels)
+                PeriodWindow(start, end, prevStart, prevEnd)
             }
 
             DashboardPeriod.THIS_WEEK -> {
@@ -289,18 +326,7 @@ object OverviewDashboardData {
                     time = start
                     add(Calendar.MILLISECOND, -1)
                 }.time
-
-                val buckets = ArrayList<Pair<Date, Date>>(CHART_BAR_COUNT)
-                val labels = ArrayList<String>(CHART_BAR_COUNT)
-                for (i in 0 until CHART_BAR_COUNT) {
-                    val dayCal = Calendar.getInstance().apply {
-                        time = start
-                        add(Calendar.DAY_OF_YEAR, i)
-                    }
-                    buckets.add(startOfDay(dayCal.time) to endOfDay(dayCal.time))
-                    labels.add(dayFormat.format(dayCal.time))
-                }
-                PeriodWindow(start, end, prevStart, prevEnd, buckets, labels)
+                PeriodWindow(start, end, prevStart, prevEnd)
             }
 
             DashboardPeriod.THIS_YEAR -> {
@@ -319,17 +345,7 @@ object OverviewDashboardData {
                     set(cal.get(Calendar.YEAR) - 1, Calendar.DECEMBER, 31, 23, 59, 59)
                     set(Calendar.MILLISECOND, 999)
                 }.time
-
-                val buckets = ArrayList<Pair<Date, Date>>(CHART_BAR_COUNT)
-                val labels = ArrayList<String>(CHART_BAR_COUNT)
-                for (offset in (CHART_BAR_COUNT - 1) downTo 0) {
-                    val bCal = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
-                    val bStart = startOfMonth(bCal)
-                    val bEnd = if (offset == 0) endOfDay(now) else endOfMonth(bCal)
-                    buckets.add(bStart to bEnd)
-                    labels.add(monthFormat.format(bStart))
-                }
-                PeriodWindow(yearStart, end, prevYearStart, prevYearEnd, buckets, labels)
+                PeriodWindow(yearStart, end, prevYearStart, prevYearEnd)
             }
         }
     }
@@ -376,13 +392,39 @@ object OverviewDashboardData {
         return cal.time
     }
 
-    private fun queryNetWorthSummary(
+    private fun queryRecurringCount(resolver: ContentResolver): Int {
+        val txCount = countRows(
+            resolver = resolver,
+            uri = DataContentProvider.CONTENT_RECURRENT_TRANSACTIONS,
+            projection = arrayOf(Contract.RecurrentTransaction.ID),
+            selection = "${Contract.RecurrentTransaction.WALLET_ARCHIVED} = 0"
+        )
+        val transferCount = countRows(
+            resolver = resolver,
+            uri = DataContentProvider.CONTENT_RECURRENT_TRANSFERS,
+            projection = arrayOf(Contract.RecurrentTransfer.ID),
+            selection = "${Contract.RecurrentTransfer.WALLET_FROM_ARCHIVED} = 0 " +
+                "AND ${Contract.RecurrentTransfer.WALLET_TO_ARCHIVED} = 0"
+        )
+        return txCount + transferCount
+    }
+
+    private fun countRows(
+        resolver: ContentResolver,
+        uri: Uri,
+        projection: Array<String>,
+        selection: String
+    ): Int {
+        return resolver.query(uri, projection, selection, null, null)?.use { it.count } ?: 0
+    }
+
+    private fun queryWealthAndDebtSummary(
         context: Context,
         resolver: ContentResolver,
         wallets: List<Wallet>,
         primaryCurrency: CurrencyUnit?,
         formatter: MoneyFormatter
-    ): NetWorthSummary {
+    ): WealthAndDebtSummary {
         val balancesMoney = Money()
         wallets.forEach { wallet ->
             val iso = wallet.currency?.iso
@@ -392,6 +434,8 @@ object OverviewDashboardData {
         }
         val netWorthMoney = Money().apply { addMoney(balancesMoney) }
         val liabilitiesMoney = Money()
+        val receivablesMoney = Money()
+        var activeDebtCount = 0
 
         val debtProjection = arrayOf(
             Contract.Debt.TYPE,
@@ -417,12 +461,14 @@ object OverviewDashboardData {
                 if (remaining <= 0L) {
                     continue
                 }
+                activeDebtCount++
                 when (Contract.DebtType.fromValue(cursor.getInt(typeIdx))) {
                     Contract.DebtType.DEBT -> {
                         liabilitiesMoney.addMoney(currencyIso, remaining)
                         netWorthMoney.removeMoney(currencyIso, remaining)
                     }
                     Contract.DebtType.CREDIT -> {
+                        receivablesMoney.addMoney(currencyIso, remaining)
                         netWorthMoney.addMoney(currencyIso, remaining)
                     }
                     null -> Unit
@@ -430,264 +476,204 @@ object OverviewDashboardData {
             }
         }
 
-        val netWorthFormatted = if (netWorthMoney.numberOfCurrencies > 0) {
-            formatter.getNotTintedString(netWorthMoney)
-        } else {
-            formatCompactAmount(formatter, primaryCurrency, 0L)
-        }
+        val totalAccountsFormatted = formatMoneyOrZero(formatter, balancesMoney, primaryCurrency)
+        val netWorthFormatted = formatMoneyOrZero(formatter, netWorthMoney, primaryCurrency)
 
-        val hasLiabilities = liabilitiesMoney.currencyMoneys.values.any { it > 0L }
-        val breakdownText = if (hasLiabilities) {
-            val balancesText = if (balancesMoney.numberOfCurrencies > 0) {
-                formatter.getNotTintedString(balancesMoney)
-            } else {
-                formatCompactAmount(formatter, primaryCurrency, 0L)
-            }
+        val hasDebtToPay = liabilitiesMoney.currencyMoneys.values.any { it > 0L }
+        val hasDebtToReceive = receivablesMoney.currencyMoneys.values.any { it > 0L }
+        val breakdownText = if (hasDebtToPay) {
             val liabilitiesText = formatter.getNotTintedString(liabilitiesMoney)
-            context.getString(R.string.overview_net_worth_breakdown, balancesText, liabilitiesText)
+            context.getString(R.string.overview_net_worth_breakdown, totalAccountsFormatted, liabilitiesText)
         } else {
             ""
         }
-        return NetWorthSummary(
+
+        val debtToPayFormatted = formatMoneyOrZero(formatter, liabilitiesMoney, primaryCurrency)
+        val debtToReceiveFormatted = if (hasDebtToReceive) {
+            formatter.getNotTintedString(receivablesMoney)
+        } else {
+            ""
+        }
+
+        return WealthAndDebtSummary(
             netWorthFormatted = netWorthFormatted,
-            breakdownText = breakdownText
+            breakdownText = breakdownText,
+            totalAccountsBalanceFormatted = totalAccountsFormatted,
+            debtToPayFormatted = debtToPayFormatted,
+            debtToReceiveFormatted = debtToReceiveFormatted,
+            activeDebtCount = activeDebtCount,
+            hasDebtToPay = hasDebtToPay,
+            hasDebtToReceive = hasDebtToReceive
         )
     }
 
-    private data class PeriodSpendingStats(
-        val currentTotal: Long,
-        val previousTotal: Long
-    )
+    private fun buildAccountSegments(
+        wallets: List<Wallet>,
+        primaryCurrency: CurrencyUnit?,
+        formatter: MoneyFormatter
+    ): List<DashboardAccountSegment> {
+        val positiveWallets = wallets
+            .map { wallet -> wallet to (wallet.startMoney + wallet.totalMoney) }
+            .filter { (_, balance) -> balance > 0L }
+            .sortedByDescending { (_, balance) -> balance }
 
-    private fun buildWalletAndReportSelection(currentWalletId: Long): Pair<String, Array<String>?> {
-        val base = if (currentWalletId == PreferenceManager.TOTAL_WALLET_ID) {
+        if (positiveWallets.isEmpty()) {
+            return emptyList()
+        }
+
+        val totalPositive = positiveWallets.sumOf { it.second }.toDouble()
+        if (totalPositive <= 0.0) {
+            return emptyList()
+        }
+
+        return positiveWallets.take(MAX_ACCOUNT_SEGMENTS).map { (wallet, balance) ->
+            DashboardAccountSegment(
+                walletId = wallet.id,
+                name = wallet.name.orEmpty(),
+                balance = balance,
+                formattedBalance = formatCompactAmount(formatter, wallet.currency ?: primaryCurrency, balance),
+                fraction = (balance.toDouble() / totalPositive).toFloat().coerceIn(0.05f, 1f)
+            )
+        }
+    }
+
+    private fun queryBudgetStatus(
+        resolver: ContentResolver,
+        primaryCurrency: CurrencyUnit?,
+        formatter: MoneyFormatter
+    ): BudgetStatusSummary {
+        val projection = arrayOf(
+            Contract.Budget.MONEY,
+            Contract.Budget.PROGRESS,
+            Contract.Budget.CURRENCY
+        )
+        val selection = "${Contract.Budget.END_DATE} >= DATE('now', 'localtime')"
+        val spentMoney = Money()
+        val limitMoney = Money()
+        var activeCount = 0
+        var spentSum = 0L
+        var limitSum = 0L
+
+        resolver.query(
+            DataContentProvider.CONTENT_BUDGETS,
+            projection,
+            selection,
+            null,
+            null
+        )?.use { cursor ->
+            val moneyIdx = cursor.getColumnIndexOrThrow(Contract.Budget.MONEY)
+            val progressIdx = cursor.getColumnIndexOrThrow(Contract.Budget.PROGRESS)
+            val currencyIdx = cursor.getColumnIndexOrThrow(Contract.Budget.CURRENCY)
+            while (cursor.moveToNext()) {
+                val limit = abs(cursor.getLong(moneyIdx))
+                val spent = abs(cursor.getLong(progressIdx))
+                val iso = cursor.getString(currencyIdx) ?: primaryCurrency?.iso
+                activeCount++
+                spentSum += spent
+                limitSum += limit
+                if (iso != null) {
+                    spentMoney.addMoney(iso, spent)
+                    limitMoney.addMoney(iso, limit)
+                }
+            }
+        }
+
+        val fraction = if (limitSum > 0L) {
+            (spentSum.toDouble() / limitSum.toDouble()).toFloat().coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        return BudgetStatusSummary(
+            activeBudgetCount = activeCount,
+            spentFormatted = formatMoneyOrZero(formatter, spentMoney, primaryCurrency),
+            limitFormatted = formatMoneyOrZero(formatter, limitMoney, primaryCurrency),
+            progressFraction = fraction
+        )
+    }
+
+    private fun queryPeriodFlows(
+        resolver: ContentResolver,
+        currentWalletId: Long,
+        window: PeriodWindow
+    ): PeriodFlowStats {
+        val walletFilter = if (currentWalletId == PreferenceManager.TOTAL_WALLET_ID) {
             "${Contract.Transaction.WALLET_COUNT_IN_TOTAL} = 1" to null
         } else {
             "${Contract.Transaction.WALLET_ID} = ?" to arrayOf(currentWalletId.toString())
         }
-        val selection = "${base.first} AND ${Contract.Transaction.CONFIRMED} = '1' " +
-            "AND ${Contract.Transaction.COUNT_IN_TOTAL} = '1' " +
-            "AND ${Contract.Transaction.REPORT_FILTER} " +
-            "AND ${Contract.Transaction.DIRECTION} = ${Contract.Direction.EXPENSE} " +
-            "AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('now', 'localtime')"
-        return selection to base.second
-    }
-
-    private fun queryPeriodSpending(
-        resolver: ContentResolver,
-        currentWalletId: Long,
-        window: PeriodWindow
-    ): PeriodSpendingStats {
-        val (baseSelection, baseArgs) = buildWalletAndReportSelection(currentWalletId)
         val minStart = if (window.previousStart.before(window.start)) window.previousStart else window.start
         val maxEnd = if (window.end.after(window.previousEnd)) window.end else window.previousEnd
-        val fullSelection = "$baseSelection AND DATETIME(${Contract.Transaction.DATE}) >= DATETIME('${DateUtils.getSQLDateTimeString(minStart)}') " +
-            "AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('${DateUtils.getSQLDateTimeString(maxEnd)}')"
+        val selection = "${walletFilter.first} AND ${Contract.Transaction.CONFIRMED} = '1' " +
+            "AND ${Contract.Transaction.COUNT_IN_TOTAL} = '1' " +
+            "AND ${Contract.Transaction.REPORT_FILTER} " +
+            "AND DATETIME(${Contract.Transaction.DATE}) >= DATETIME('${DateUtils.getSQLDateTimeString(minStart)}') " +
+            "AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('${DateUtils.getSQLDateTimeString(maxEnd)}') " +
+            "AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('now', 'localtime')"
 
         val projection = arrayOf(
             Contract.Transaction.DATE,
-            Contract.Transaction.MONEY
+            Contract.Transaction.MONEY,
+            Contract.Transaction.DIRECTION
         )
 
-        var currentTotal = 0L
-        var previousTotal = 0L
+        var currentIncome = 0L
+        var previousIncome = 0L
+        var currentExpense = 0L
+        var previousExpense = 0L
 
         resolver.query(
             DataContentProvider.CONTENT_CATEGORY_LINES,
             projection,
-            fullSelection,
-            baseArgs,
+            selection,
+            walletFilter.second,
             null
         )?.use { cursor ->
             val dateIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
             val moneyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
+            val dirIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DIRECTION)
 
             while (cursor.moveToNext()) {
                 val dateStr = cursor.getString(dateIdx) ?: continue
                 val date = DateUtils.getDateFromSQLDateTimeString(dateStr)
                 val amount = abs(cursor.getLong(moneyIdx))
+                val direction = cursor.getInt(dirIdx)
+                val inCurrent = !date.before(window.start) && !date.after(window.end)
+                val inPrevious = !date.before(window.previousStart) && !date.after(window.previousEnd)
 
-                if (!date.before(window.start) && !date.after(window.end)) {
-                    currentTotal += amount
-                }
-                if (!date.before(window.previousStart) && !date.after(window.previousEnd)) {
-                    previousTotal += amount
-                }
-            }
-        }
-        return PeriodSpendingStats(currentTotal, previousTotal)
-    }
-
-    private fun queryBucketSpending(
-        resolver: ContentResolver,
-        currentWalletId: Long,
-        buckets: List<Pair<Date, Date>>
-    ): LongArray {
-        val totals = LongArray(buckets.size)
-        if (buckets.isEmpty()) {
-            return totals
-        }
-        val minDate = buckets.minOf { it.first }
-        val maxDate = buckets.maxOf { it.second }
-        val (baseSelection, baseArgs) = buildWalletAndReportSelection(currentWalletId)
-        val fullSelection = "$baseSelection AND DATETIME(${Contract.Transaction.DATE}) >= DATETIME('${DateUtils.getSQLDateTimeString(minDate)}') " +
-            "AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('${DateUtils.getSQLDateTimeString(maxDate)}')"
-        val projection = arrayOf(Contract.Transaction.DATE, Contract.Transaction.MONEY)
-
-        resolver.query(
-            DataContentProvider.CONTENT_CATEGORY_LINES,
-            projection,
-            fullSelection,
-            baseArgs,
-            null
-        )?.use { cursor ->
-            val dateIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
-            val moneyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
-            while (cursor.moveToNext()) {
-                val dateStr = cursor.getString(dateIdx) ?: continue
-                val date = DateUtils.getDateFromSQLDateTimeString(dateStr)
-                val amount = abs(cursor.getLong(moneyIdx))
-                for (i in buckets.indices) {
-                    val (bStart, bEnd) = buckets[i]
-                    if (!date.before(bStart) && !date.after(bEnd)) {
-                        totals[i] += amount
-                        break
+                when (direction) {
+                    Contract.Direction.INCOME -> {
+                        if (inCurrent) currentIncome += amount
+                        if (inPrevious) previousIncome += amount
+                    }
+                    Contract.Direction.EXPENSE -> {
+                        if (inCurrent) currentExpense += amount
+                        if (inPrevious) previousExpense += amount
                     }
                 }
             }
         }
-        return totals
-    }
-
-    private data class DeltaResult(
-        val percent: Int?,
-        val isDecrease: Boolean,
-        val isSame: Boolean,
-        val text: String
-    )
-
-    private fun computeDelta(
-        context: Context,
-        currentTotal: Long,
-        previousTotal: Long,
-        comparisonTarget: String
-    ): DeltaResult {
-        if (previousTotal <= 0L) {
-            return DeltaResult(
-                percent = null,
-                isDecrease = false,
-                isSame = false,
-                text = context.getString(R.string.overview_delta_no_prior)
-            )
-        }
-        val diff = currentTotal - previousTotal
-        val pct = ((abs(diff).toDouble() / previousTotal.toDouble()) * 100.0).roundToInt()
-        return when {
-            diff == 0L || pct == 0 -> DeltaResult(
-                percent = 0,
-                isDecrease = false,
-                isSame = true,
-                text = context.getString(R.string.overview_delta_same, comparisonTarget)
-            )
-            diff < 0L -> DeltaResult(
-                percent = pct,
-                isDecrease = true,
-                isSame = false,
-                text = context.getString(R.string.overview_delta_less, pct, comparisonTarget)
-            )
-            else -> DeltaResult(
-                percent = pct,
-                isDecrease = false,
-                isSame = false,
-                text = context.getString(R.string.overview_delta_more, pct, comparisonTarget)
-            )
-        }
-    }
-
-    private fun loadRecentTransactions(
-        resolver: ContentResolver,
-        currentWalletId: Long,
-        formatter: MoneyFormatter
-    ): Pair<List<DashboardRecentTransaction>, Boolean> {
-        val base = if (currentWalletId == PreferenceManager.TOTAL_WALLET_ID) {
-            "${Contract.Transaction.WALLET_COUNT_IN_TOTAL} = 1" to null
-        } else {
-            "${Contract.Transaction.WALLET_ID} = ?" to arrayOf(currentWalletId.toString())
-        }
-        val selection = "${base.first} AND DATETIME(${Contract.Transaction.DATE}) <= DATETIME('now', 'localtime')"
-        val sortOrder = "${Contract.Transaction.DATE} DESC, ${Contract.Transaction.ID} DESC"
-        val projection = arrayOf(
-            Contract.Transaction.ID,
-            Contract.Transaction.DIRECTION,
-            Contract.Transaction.CATEGORY_NAME,
-            Contract.Transaction.CATEGORY_ICON,
-            Contract.Transaction.DESCRIPTION,
-            Contract.Transaction.DATE,
-            Contract.Transaction.MONEY,
-            Contract.Transaction.WALLET_CURRENCY,
-            Contract.Transaction.SPLIT_CATEGORIES
+        return PeriodFlowStats(
+            currentIncome = currentIncome,
+            previousIncome = previousIncome,
+            currentExpense = currentExpense,
+            previousExpense = previousExpense
         )
+    }
 
-        val rows = ArrayList<DashboardRecentTransaction>(RECENT_TRANSACTIONS_LIMIT)
-        var hasMore = false
-        val showPlusMinus = formatter.isShowSymbolEnabled
-
-        resolver.query(
-            DataContentProvider.CONTENT_TRANSACTIONS,
-            projection,
-            selection,
-            base.second,
-            sortOrder
-        )?.use { cursor ->
-            val idIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.ID)
-            val dirIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DIRECTION)
-            val catNameIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_NAME)
-            val catIconIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_ICON)
-            val descIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DESCRIPTION)
-            val dateIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
-            val moneyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
-            val currencyIdx = cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_CURRENCY)
-            val splitIdx = cursor.getColumnIndex(Contract.Transaction.SPLIT_CATEGORIES)
-
-            while (cursor.moveToNext()) {
-                if (rows.size >= RECENT_TRANSACTIONS_LIMIT) {
-                    hasMore = true
-                    break
-                }
-                val direction = cursor.getInt(dirIdx)
-                val catName = cursor.getString(catNameIdx).orEmpty()
-                val description = cursor.getString(descIdx).orEmpty()
-                val dateStr = cursor.getString(dateIdx)
-                val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
-                val formattedDate = date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
-                val currencyIso = cursor.getString(currencyIdx)
-                val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
-                val absMoney = abs(cursor.getLong(moneyIdx))
-                val isIncome = direction == Contract.Direction.INCOME
-                val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
-                val formattedAmount = if (currency != null) {
-                    formatter.getNotTintedString(currency, displayMoney)
-                } else {
-                    formatter.getNotTintedString(
-                        null,
-                        displayMoney,
-                        MoneyFormatter.CurrencyMode.USER_PREFERENCE
-                    )
-                }
-                rows.add(
-                    DashboardRecentTransaction(
-                        id = cursor.getLong(idIdx),
-                        categoryName = catName,
-                        description = description,
-                        formattedAmount = formattedAmount,
-                        formattedDate = formattedDate,
-                        direction = direction,
-                        icon = IconLoader.parse(cursor.getString(catIconIdx)),
-                        splitCategories = if (splitIdx != -1) cursor.getInt(splitIdx) else 0
-                    )
-                )
-            }
+    private fun computeDeltaPercent(
+        current: Long,
+        previous: Long
+    ): Pair<Int?, Boolean?> {
+        if (previous <= 0L) {
+            return null to null
         }
-        return rows to hasMore
+        val diff = current - previous
+        val pct = ((abs(diff).toDouble() / previous.toDouble()) * 100.0).roundToInt()
+        return if (diff == 0L || pct == 0) {
+            0 to null
+        } else {
+            pct to (diff > 0L)
+        }
     }
 }

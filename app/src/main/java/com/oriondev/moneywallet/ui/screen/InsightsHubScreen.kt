@@ -296,7 +296,7 @@ private fun InsightsHubItemCard(
                 Icon(
                     painter = painterResource(id = item.iconRes),
                     contentDescription = null,
-                    tint = colorScheme.primary,
+                    tint = colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(20.dp)
                 )
             }

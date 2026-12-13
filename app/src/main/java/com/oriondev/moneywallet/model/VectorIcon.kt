@@ -31,6 +31,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -111,7 +112,12 @@ class VectorIcon : Icon {
                     imageView.clearColorFilter()
                 }
             } else {
-                imageView.clearColorFilter()
+                val fallbackTint = runCatching { ThemeEngine.getTheme().textColorSecondary }.getOrNull()
+                if (fallbackTint != null) {
+                    imageView.setColorFilter(fallbackTint)
+                } else {
+                    imageView.clearColorFilter()
+                }
             }
 
             if (hasColor) {
