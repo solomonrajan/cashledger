@@ -19,16 +19,31 @@
 
 package com.oriondev.moneywallet.ui.screen
 
+import android.animation.ValueAnimator
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,8 +85,10 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,11 +96,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -95,6 +114,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.graphics.shapes.Morph
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
 import com.oriondev.moneywallet.ui.theme.GoogleSansFlexSlantedAccentFontFamily
@@ -225,6 +245,113 @@ private val ArrowUpSmallIcon: ImageVector by lazy {
     }.build()
 }
 
+private fun isAmbientAnimationEnabled(): Boolean {
+    return !Build.FINGERPRINT.equals("robolectric", ignoreCase = true) &&
+        ValueAnimator.areAnimatorsEnabled()
+}
+
+private data class HeroAmbientShapeState(
+    val primaryMorphProgress: Float,
+    val secondaryMorphProgress: Float,
+    val primaryRotation: Float,
+    val secondaryRotation: Float
+)
+
+@Composable
+private fun rememberHeroAmbientShapes(enabled: Boolean): HeroAmbientShapeState {
+    if (!enabled) {
+        return remember {
+            HeroAmbientShapeState(
+                primaryMorphProgress = 0.5f,
+                secondaryMorphProgress = 0.5f,
+                primaryRotation = 18f,
+                secondaryRotation = -14f
+            )
+        }
+    }
+    val ambientTransition = rememberInfiniteTransition(label = "HeroShapesAmbient")
+    val primaryMorphAnim by ambientTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "PrimaryMorphProgress"
+    )
+    val secondaryMorphAnim by ambientTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "SecondaryMorphProgress"
+    )
+    val primaryRotAnim by ambientTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 28000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "PrimaryRotation"
+    )
+    val secondaryRotAnim by ambientTransition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 34000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "SecondaryRotation"
+    )
+    return HeroAmbientShapeState(
+        primaryMorphProgress = primaryMorphAnim,
+        secondaryMorphProgress = secondaryMorphAnim,
+        primaryRotation = primaryRotAnim,
+        secondaryRotation = secondaryRotAnim
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Modifier.expressivePressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.97f
+): Modifier {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "ExpressivePressScale"
+    )
+    return this.scale(scale)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun DrawScope.drawMorphPolygon(
+    morph: Morph,
+    progress: Float,
+    center: Offset,
+    targetSize: Float,
+    rotationDeg: Float,
+    color: Color
+) {
+    val path = morph.toPath(progress = progress)
+    val bounds = path.getBounds()
+    val maxDim = maxOf(bounds.width, bounds.height, 0.001f)
+    val scaleFactor = targetSize / maxDim
+    withTransform({
+        translate(left = center.x, top = center.y)
+        rotate(degrees = rotationDeg, pivot = Offset.Zero)
+        scale(scaleX = scaleFactor, scaleY = scaleFactor, pivot = Offset.Zero)
+        translate(left = -bounds.center.x, top = -bounds.center.y)
+    }) {
+        drawPath(path = path, color = color)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OverviewDashboardScreen(
@@ -308,6 +435,12 @@ internal fun OverviewDashboardScreen(
                     )
                 }
             } else {
+                var sectionsVisible by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    sectionsVisible = true
+                }
+                val motionScheme = MaterialTheme.motionScheme
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -315,29 +448,43 @@ internal fun OverviewDashboardScreen(
                         .testTag("overview_dashboard_body"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OverviewHeroCompositeCard(
-                        uiState = uiState,
-                        isDark = isDark,
-                        hideAmounts = hideAmounts,
-                        incomeColor = incomeColor,
-                        expenseColor = expenseColor,
-                        onPeriodSelected = onPeriodSelected,
-                        onToggleHideAmounts = onToggleHideAmounts,
-                        onNetWorthClick = onOpenNetWorthOverview,
+                    AnimatedVisibility(
+                        visible = sectionsVisible,
+                        enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                            slideInVertically(motionScheme.defaultSpatialSpec()) { -it / 8 },
                         modifier = Modifier.weight(1.16f)
-                    )
+                    ) {
+                        OverviewHeroCompositeCard(
+                            uiState = uiState,
+                            isDark = isDark,
+                            hideAmounts = hideAmounts,
+                            incomeColor = incomeColor,
+                            expenseColor = expenseColor,
+                            onPeriodSelected = onPeriodSelected,
+                            onToggleHideAmounts = onToggleHideAmounts,
+                            onNetWorthClick = onOpenNetWorthOverview,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
-                    OverviewSectionContent(
-                        uiState = uiState,
-                        isDark = isDark,
-                        hideAmounts = hideAmounts,
-                        incomeColor = incomeColor,
-                        expenseColor = expenseColor,
-                        onOpenAccountsClick = onOpenAccountsClick,
-                        onOpenDebtsClick = onOpenDebtsClick,
-                        onOpenBudgetsClick = onOpenBudgetsClick,
+                    AnimatedVisibility(
+                        visible = sectionsVisible,
+                        enter = fadeIn(motionScheme.slowEffectsSpec()) +
+                            slideInVertically(motionScheme.slowSpatialSpec()) { it / 6 },
                         modifier = Modifier.weight(1.20f)
-                    )
+                    ) {
+                        OverviewSectionContent(
+                            uiState = uiState,
+                            isDark = isDark,
+                            hideAmounts = hideAmounts,
+                            onOpenAccountsClick = onOpenAccountsClick,
+                            onOpenDebtsClick = onOpenDebtsClick,
+                            onOpenBudgetsClick = onOpenBudgetsClick,
+                            incomeColor = incomeColor,
+                            expenseColor = expenseColor,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
                     OverviewRecurringCard(
                         recurringCount = uiState.recurringCount,
@@ -385,8 +532,13 @@ private fun OverviewHeroCompositeCard(
     val subTileColor = segmentedListItemColor(colorScheme, isDark)
     val maskedText = stringResource(R.string.overview_masked_amount)
     val netWorthDisplay = if (hideAmounts) maskedText else uiState.netWorthFormatted
-    val burstShape = MaterialShapes.SoftBurst.toShape()
     val sunnyShape = MaterialShapes.Sunny.toShape()
+
+    val primaryMorph = remember { Morph(MaterialShapes.SoftBurst, MaterialShapes.Cookie9Sided) }
+    val secondaryMorph = remember { Morph(MaterialShapes.Clover4Leaf, MaterialShapes.Sunny) }
+    val accentMorph = remember { Morph(MaterialShapes.Flower, MaterialShapes.Puffy) }
+    val runAmbientAnimation = remember { isAmbientAnimationEnabled() }
+    val ambientShapes = rememberHeroAmbientShapes(enabled = runAmbientAnimation)
 
     Column(
         modifier = modifier
@@ -401,39 +553,31 @@ private fun OverviewHeroCompositeCard(
                 .background(colorScheme.primaryContainer)
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val blobPath = Path().apply {
-                    moveTo(size.width * 0.42f, 0f)
-                    cubicTo(
-                        size.width * 0.60f,
-                        size.height * 0.36f,
-                        size.width * 0.52f,
-                        size.height * 0.88f,
-                        size.width * 0.88f,
-                        size.height
-                    )
-                    lineTo(size.width, size.height)
-                    lineTo(size.width, 0f)
-                    close()
-                }
-                drawPath(
-                    path = blobPath,
-                    color = colorScheme.primary.copy(alpha = 0.08f)
+                drawMorphPolygon(
+                    morph = primaryMorph,
+                    progress = ambientShapes.primaryMorphProgress,
+                    center = Offset(size.width * 0.86f, size.height * 0.24f),
+                    targetSize = size.height * 1.05f,
+                    rotationDeg = ambientShapes.primaryRotation,
+                    color = colorScheme.primary.copy(alpha = 0.12f)
                 )
-                drawCircle(
-                    color = colorScheme.tertiary.copy(alpha = 0.07f),
-                    radius = size.height * 0.42f,
-                    center = Offset(size.width * 0.14f, size.height * 0.94f)
+                drawMorphPolygon(
+                    morph = secondaryMorph,
+                    progress = ambientShapes.secondaryMorphProgress,
+                    center = Offset(size.width * 0.12f, size.height * 0.88f),
+                    targetSize = size.height * 0.82f,
+                    rotationDeg = ambientShapes.secondaryRotation,
+                    color = colorScheme.tertiary.copy(alpha = 0.10f)
+                )
+                drawMorphPolygon(
+                    morph = accentMorph,
+                    progress = ambientShapes.primaryMorphProgress,
+                    center = Offset(size.width * 0.56f, size.height * 0.94f),
+                    targetSize = size.height * 0.48f,
+                    rotationDeg = -ambientShapes.primaryRotation * 0.6f,
+                    color = colorScheme.secondary.copy(alpha = 0.08f)
                 )
             }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .size(92.dp)
-                    .clip(burstShape)
-                    .background(colorScheme.primary.copy(alpha = 0.06f))
-            )
 
             Column(
                 modifier = Modifier
@@ -500,19 +644,21 @@ private fun OverviewHeroCompositeCard(
                     targetState = netWorthDisplay,
                     transitionSpec = {
                         (fadeIn(motionScheme.defaultEffectsSpec()) +
-                            scaleIn(motionScheme.fastSpatialSpec(), initialScale = 0.96f)) togetherWith
-                            fadeOut(motionScheme.fastEffectsSpec())
+                            slideInVertically(motionScheme.fastSpatialSpec()) { it / 4 } +
+                            scaleIn(motionScheme.fastSpatialSpec(), initialScale = 0.90f)) togetherWith
+                            (fadeOut(motionScheme.fastEffectsSpec()) +
+                                scaleOut(motionScheme.fastEffectsSpec(), targetScale = 0.95f))
                     },
                     label = "NetWorthDisplayTransition"
                 ) { valueText ->
                     Text(
                         text = valueText,
-                        style = MaterialTheme.typography.displaySmallEmphasized.copy(
+                        style = MaterialTheme.typography.displayMediumEmphasized.copy(
                             fontFamily = GoogleSansCodeFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 34.sp,
-                            lineHeight = 38.sp,
-                            letterSpacing = (-0.6).sp,
+                            fontSize = 40.sp,
+                            lineHeight = 44.sp,
+                            letterSpacing = (-1.0).sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colorScheme.onPrimaryContainer,
@@ -813,6 +959,8 @@ private fun HeroFlowTileBody(
     valueColor: Color
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -832,17 +980,28 @@ private fun HeroFlowTileBody(
             )
         }
 
-        Text(
-            text = amount,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontFamily = GoogleSansCodeFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        AnimatedContent(
+            targetState = amount,
+            transitionSpec = {
+                (fadeIn(motionScheme.defaultEffectsSpec()) +
+                    slideInVertically(motionScheme.fastSpatialSpec()) { it / 3 }) togetherWith
+                    (fadeOut(motionScheme.fastEffectsSpec()) +
+                        slideOutVertically(motionScheme.fastEffectsSpec()) { -it / 3 })
+            },
+            label = "FlowTileAmountTransition"
+        ) { displayValue ->
+            Text(
+                text = displayValue,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = GoogleSansCodeFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         if (deltaPercent != null) {
             Row(
@@ -906,9 +1065,8 @@ private fun OverviewSectionContent(
             cardColor = cardColor,
             hideAmounts = hideAmounts,
             maskedText = maskedText,
-            incomeColor = incomeColor,
             onClick = onOpenAccountsClick,
-            modifier = Modifier.weight(1.12f)
+            modifier = Modifier.weight(1.06f)
         )
 
         Row(
@@ -951,11 +1109,12 @@ private fun AccountsOverviewCard(
     cardColor: Color,
     hideAmounts: Boolean,
     maskedText: String,
-    incomeColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
     val badgeShape = MaterialShapes.Cookie9Sided.toShape()
     val countText = if (uiState.accountCount > 0) {
         pluralStringResource(R.plurals.overview_accounts_count, uiState.accountCount, uiState.accountCount)
@@ -966,16 +1125,18 @@ private fun AccountsOverviewCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .expressivePressScale(interactionSource)
             .testTag("overview_accounts_card"),
         shape = MaterialTheme.shapes.large,
         color = cardColor,
+        interactionSource = interactionSource,
         onClick = onClick
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1016,55 +1177,53 @@ private fun AccountsOverviewCard(
                 )
             }
 
-            Text(
-                text = if (hideAmounts) maskedText else uiState.totalAccountsBalanceFormatted,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = GoogleSansCodeFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
             val segments = uiState.accountSegments
             if (segments.isNotEmpty()) {
                 val leadSegment = segments.first()
                 val trailingSegments = segments.drop(1)
-                val leadWeight = if (trailingSegments.isEmpty()) 1f else leadSegment.fraction.coerceIn(0.45f, 0.78f)
+                val targetLeadWeight = if (trailingSegments.isEmpty()) {
+                    1f
+                } else {
+                    leadSegment.fraction.coerceIn(0.45f, 0.72f)
+                }
+                val animatedLeadWeight by animateFloatAsState(
+                    targetValue = targetLeadWeight,
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    label = "AccountsLeadBarWeight"
+                )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 64.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .weight(leadWeight)
+                            .weight(animatedLeadWeight)
                             .fillMaxHeight()
                             .clip(MaterialTheme.shapes.medium)
                             .background(colorScheme.primary)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         contentAlignment = Alignment.BottomStart
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = leadSegment.name,
-                                style = MaterialTheme.typography.labelMediumEmphasized,
+                                style = MaterialTheme.typography.labelLargeEmphasized,
                                 color = colorScheme.onPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = if (hideAmounts) maskedText else leadSegment.formattedBalance,
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = GoogleSansCodeFontFamily,
+                                    fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = "tnum"
                                 ),
-                                color = colorScheme.onPrimary.copy(alpha = 0.88f),
+                                color = colorScheme.onPrimary.copy(alpha = 0.92f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1072,45 +1231,96 @@ private fun AccountsOverviewCard(
                     }
 
                     if (trailingSegments.isNotEmpty()) {
-                        val segmentColors = listOf(
-                            incomeColor,
-                            colorScheme.tertiary,
-                            colorScheme.secondary,
-                            colorScheme.surfaceContainerHighest
+                        val topSecondary = trailingSegments.first()
+                        val remaining = trailingSegments.drop(1).take(2)
+                        val trailingContainers = listOf(
+                            colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer,
+                            colorScheme.surfaceContainerHighest to colorScheme.onSurface
                         )
+
                         Column(
                             modifier = Modifier
-                                .weight(1f - leadWeight)
+                                .weight(1f - animatedLeadWeight)
                                 .fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(segmentColors[0])
-                            )
-                            if (trailingSegments.size > 1) {
+                                    .weight(1.1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colorScheme.secondaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.BottomStart
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = topSecondary.name,
+                                        style = MaterialTheme.typography.labelSmallEmphasized,
+                                        color = colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (remaining.isEmpty()) {
+                                        Text(
+                                            text = if (hideAmounts) maskedText else topSecondary.formattedBalance,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = GoogleSansCodeFontFamily,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (remaining.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .weight(1f),
+                                        .weight(0.9f),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    trailingSegments.drop(1).take(2).forEachIndexed { idx, seg ->
+                                    remaining.forEachIndexed { idx, seg ->
+                                        val (bg, fg) = trailingContainers[idx % trailingContainers.size]
                                         Box(
                                             modifier = Modifier
-                                                .weight(seg.fraction.coerceAtLeast(0.15f))
+                                                .weight(seg.fraction.coerceAtLeast(0.20f))
                                                 .fillMaxHeight()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(segmentColors[(idx + 1) % segmentColors.size])
-                                        )
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(bg)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            Text(
+                                                text = seg.name,
+                                                style = MaterialTheme.typography.labelSmallEmphasized,
+                                                color = fg,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.overview_no_accounts),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -1131,11 +1341,15 @@ private fun DebtStatusCard(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val badgeShape = MaterialShapes.Clover4Leaf.toShape()
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
-        modifier = modifier.testTag("overview_debt_card"),
+        modifier = modifier
+            .expressivePressScale(interactionSource)
+            .testTag("overview_debt_card"),
         shape = MaterialTheme.shapes.large,
         color = cardColor,
+        interactionSource = interactionSource,
         onClick = onClick
     ) {
         Column(
@@ -1253,6 +1467,7 @@ private fun BudgetStatusCard(
     val colorScheme = MaterialTheme.colorScheme
     val motionScheme = MaterialTheme.motionScheme
     val badgeShape = MaterialShapes.Sunny.toShape()
+    val interactionSource = remember { MutableInteractionSource() }
     val animatedProgress by animateFloatAsState(
         targetValue = uiState.budgetProgressFraction,
         animationSpec = motionScheme.defaultSpatialSpec(),
@@ -1260,9 +1475,12 @@ private fun BudgetStatusCard(
     )
 
     Surface(
-        modifier = modifier.testTag("overview_budget_card"),
+        modifier = modifier
+            .expressivePressScale(interactionSource)
+            .testTag("overview_budget_card"),
         shape = MaterialTheme.shapes.large,
         color = cardColor,
+        interactionSource = interactionSource,
         onClick = onClick
     ) {
         Column(
@@ -1369,6 +1587,23 @@ private fun OverviewRecurringCard(
     val colorScheme = MaterialTheme.colorScheme
     val cardColor = segmentedListItemColor(colorScheme, isDark)
     val badgeShape = MaterialShapes.Cookie7Sided.toShape()
+    val interactionSource = remember { MutableInteractionSource() }
+    val runAmbientAnimation = remember { isAmbientAnimationEnabled() }
+    val badgeScale = if (runAmbientAnimation && recurringCount > 0) {
+        val badgePulseTransition = rememberInfiniteTransition(label = "RecurringBadgePulse")
+        val animatedScale by badgePulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.10f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "RecurringBadgeScale"
+        )
+        animatedScale
+    } else {
+        1f
+    }
     val recurringText = if (recurringCount > 0) {
         pluralStringResource(R.plurals.overview_recurring_count, recurringCount, recurringCount)
     } else {
@@ -1378,9 +1613,11 @@ private fun OverviewRecurringCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .expressivePressScale(interactionSource, pressedScale = 0.98f)
             .testTag("overview_recurring_card"),
         shape = MaterialTheme.shapes.medium,
         color = cardColor,
+        interactionSource = interactionSource,
         onClick = onClick
     ) {
         Row(
@@ -1397,6 +1634,7 @@ private fun OverviewRecurringCard(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
+                        .scale(badgeScale)
                         .clip(badgeShape)
                         .background(colorScheme.tertiaryContainer),
                     contentAlignment = Alignment.Center

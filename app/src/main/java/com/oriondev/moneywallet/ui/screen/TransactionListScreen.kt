@@ -951,7 +951,12 @@ internal fun TransactionListPane(
                                         showPlusMinus = showPlusMinus,
                                         palette = palette,
                                         onItemClick = onTransactionClick,
-                                        onItemLongClick = onTransactionLongClick
+                                        onItemLongClick = onTransactionLongClick,
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                            placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                                        )
                                     )
                                 }
                             }
@@ -1304,7 +1309,8 @@ private fun TransactionRowCard(
     showPlusMinus: Boolean,
     palette: TransactionRowPalette,
     onItemClick: (TransactionRowItem) -> Unit,
-    onItemLongClick: (TransactionRowItem) -> Unit
+    onItemLongClick: (TransactionRowItem) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val backgroundColor = when {
         isSelected -> palette.selectedItemColor
@@ -1348,7 +1354,7 @@ private fun TransactionRowCard(
     val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(itemShape)
             .background(backgroundColor)

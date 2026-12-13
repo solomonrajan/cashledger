@@ -21,8 +21,10 @@ package com.oriondev.moneywallet.ui.screen
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,9 +64,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -246,7 +251,12 @@ internal fun InsightsHubScreen(
                             item = row,
                             index = sectionIndex * 7 + index,
                             shape = hubItemShape(index, section.items.size),
-                            containerColor = itemColor
+                            containerColor = itemColor,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                            )
                         )
                     }
                 }
@@ -273,9 +283,17 @@ private fun InsightsHubItemCard(
     item: InsightsHubRowItem,
     index: Int,
     shape: Shape,
-    containerColor: Color
+    containerColor: Color,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "InsightsRowPressScale"
+    )
     val expressiveBadges = listOf(
         MaterialShapes.SoftBurst.toShape(),
         MaterialShapes.Cookie9Sided.toShape(),
@@ -287,16 +305,18 @@ private fun InsightsHubItemCard(
     val badgeShape = expressiveBadges[index % expressiveBadges.size]
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .scale(scale)
             .testTag("insights_item_${item.key}"),
         shape = shape,
-        color = containerColor
+        color = containerColor,
+        interactionSource = interactionSource,
+        onClick = item.onClick
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = item.onClick)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
