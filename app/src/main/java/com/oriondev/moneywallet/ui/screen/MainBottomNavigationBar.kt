@@ -20,6 +20,7 @@
 package com.oriondev.moneywallet.ui.screen
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -36,7 +38,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -44,7 +48,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
@@ -320,11 +323,13 @@ private val MAIN_BOTTOM_TABS = listOf(
  * specifications (80dp container height, `surfaceContainer` fill, `secondaryContainer`
  * stadium pill active indicator, and filled/outlined icon state transitions).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MainBottomNavigationBar(
     selectedSectionId: Int,
     onSelectSection: (Int) -> Unit
 ) {
+    val motionScheme = MaterialTheme.motionScheme
     val itemColors = NavigationBarItemDefaults.colors(
         selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -346,6 +351,11 @@ internal fun MainBottomNavigationBar(
         MAIN_BOTTOM_TABS.forEach { tab ->
             val isSelected = selectedSectionId == tab.sectionId
             val labelText = stringResource(id = tab.labelRes)
+            val iconScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.08f else 1f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "BottomNavIconScale"
+            )
 
             NavigationBarItem(
                 selected = isSelected,
@@ -354,14 +364,19 @@ internal fun MainBottomNavigationBar(
                     Icon(
                         imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                         contentDescription = labelText,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier
+                            .size(24.dp)
+                            .scale(iconScale)
                     )
                 },
                 label = {
                     Text(
                         text = labelText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        style = if (isSelected) {
+                            MaterialTheme.typography.labelMediumEmphasized
+                        } else {
+                            MaterialTheme.typography.labelMedium
+                        },
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis

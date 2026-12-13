@@ -25,10 +25,13 @@ import android.content.res.Resources
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -46,9 +49,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.color.utilities.Hct
@@ -183,9 +191,66 @@ fun cashLedgerSemanticColors(isDark: Boolean): CashLedgerSemanticColors {
     }
 }
 
-val GoogleSansFontFamily = FontFamily(
-    Font(R.font.google_sans)
+@OptIn(ExperimentalTextApi::class)
+private fun googleSansFlexVariableFont(
+    weight: FontWeight,
+    opticalSizeSp: Float,
+    width: Float = 100f,
+    roundness: Float = 40f,
+    slant: Float = 0f
+): Font = Font(
+    resId = R.font.google_sans_flex_variable,
+    weight = weight,
+    style = FontStyle.Normal,
+    variationSettings = FontVariation.Settings(
+        FontVariation.weight(weight.weight),
+        FontVariation.opticalSizing(opticalSizeSp.sp),
+        FontVariation.width(width),
+        FontVariation.slant(slant),
+        FontVariation.Setting("ROND", roundness)
+    )
 )
+
+/** Wide, rounded optical-size hero display axis tuning for Google Sans Flex. */
+val GoogleSansFlexDisplayFontFamily = FontFamily(
+    googleSansFlexVariableFont(FontWeight.Medium, opticalSizeSp = 36f, width = 108f, roundness = 75f),
+    googleSansFlexVariableFont(FontWeight.SemiBold, opticalSizeSp = 36f, width = 108f, roundness = 75f),
+    googleSansFlexVariableFont(FontWeight.Bold, opticalSizeSp = 36f, width = 110f, roundness = 80f),
+    googleSansFlexVariableFont(FontWeight.ExtraBold, opticalSizeSp = 36f, width = 112f, roundness = 85f)
+)
+
+/** Editorial headline Google Sans Flex axis tuning (`opsz` 24, rounded geometric feel). */
+val GoogleSansFlexHeadlineFontFamily = FontFamily(
+    googleSansFlexVariableFont(FontWeight.Normal, opticalSizeSp = 24f, width = 104f, roundness = 55f),
+    googleSansFlexVariableFont(FontWeight.Medium, opticalSizeSp = 24f, width = 104f, roundness = 55f),
+    googleSansFlexVariableFont(FontWeight.SemiBold, opticalSizeSp = 24f, width = 105f, roundness = 60f),
+    googleSansFlexVariableFont(FontWeight.Bold, opticalSizeSp = 24f, width = 106f, roundness = 65f)
+)
+
+/** Expressive emphasized labels and interactive controls (`wdth` 106, high `ROND`). */
+val GoogleSansFlexEmphasizedFontFamily = FontFamily(
+    googleSansFlexVariableFont(FontWeight.Medium, opticalSizeSp = 18f, width = 104f, roundness = 65f),
+    googleSansFlexVariableFont(FontWeight.SemiBold, opticalSizeSp = 18f, width = 106f, roundness = 70f),
+    googleSansFlexVariableFont(FontWeight.Bold, opticalSizeSp = 18f, width = 108f, roundness = 75f),
+    googleSansFlexVariableFont(FontWeight.ExtraBold, opticalSizeSp = 18f, width = 110f, roundness = 80f)
+)
+
+/** Subtle italic-slanted editorial accent (`slnt = -6`, rounded `ROND = 65`) for highlights. */
+val GoogleSansFlexSlantedAccentFontFamily = FontFamily(
+    googleSansFlexVariableFont(FontWeight.Normal, opticalSizeSp = 14f, width = 102f, roundness = 65f, slant = -6f),
+    googleSansFlexVariableFont(FontWeight.Medium, opticalSizeSp = 14f, width = 102f, roundness = 65f, slant = -6f),
+    googleSansFlexVariableFont(FontWeight.SemiBold, opticalSizeSp = 14f, width = 104f, roundness = 70f, slant = -6f)
+)
+
+/** Balanced body & UI reading configuration for Google Sans Flex (`opsz` 14, subtle roundness). */
+val GoogleSansFlexBodyFontFamily = FontFamily(
+    googleSansFlexVariableFont(FontWeight.Normal, opticalSizeSp = 14f, width = 100f, roundness = 35f),
+    googleSansFlexVariableFont(FontWeight.Medium, opticalSizeSp = 14f, width = 100f, roundness = 40f),
+    googleSansFlexVariableFont(FontWeight.SemiBold, opticalSizeSp = 14f, width = 101f, roundness = 45f),
+    googleSansFlexVariableFont(FontWeight.Bold, opticalSizeSp = 14f, width = 102f, roundness = 50f)
+)
+
+val GoogleSansFontFamily = GoogleSansFlexBodyFontFamily
 
 val GoogleSansCodeFontFamily = FontFamily(
     Font(R.font.google_sans_code_regular, FontWeight.Normal),
@@ -194,22 +259,95 @@ val GoogleSansCodeFontFamily = FontFamily(
 
 private val BaseTypography = Typography()
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+val CashLedgerExpressiveShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+    largeIncreased = RoundedCornerShape(28.dp),
+    extraLargeIncreased = RoundedCornerShape(36.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp)
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val CashLedgerTypography = Typography(
-    displayLarge = BaseTypography.displayLarge.copy(fontFamily = GoogleSansFontFamily),
-    displayMedium = BaseTypography.displayMedium.copy(fontFamily = GoogleSansFontFamily),
-    displaySmall = BaseTypography.displaySmall.copy(fontFamily = GoogleSansFontFamily),
-    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = GoogleSansFontFamily),
-    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = GoogleSansFontFamily),
-    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = GoogleSansFontFamily),
-    titleLarge = BaseTypography.titleLarge.copy(fontFamily = GoogleSansFontFamily),
-    titleMedium = BaseTypography.titleMedium.copy(fontFamily = GoogleSansFontFamily),
-    titleSmall = BaseTypography.titleSmall.copy(fontFamily = GoogleSansFontFamily),
-    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = GoogleSansFontFamily),
-    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = GoogleSansFontFamily),
-    bodySmall = BaseTypography.bodySmall.copy(fontFamily = GoogleSansFontFamily),
-    labelLarge = BaseTypography.labelLarge.copy(fontFamily = GoogleSansFontFamily),
-    labelMedium = BaseTypography.labelMedium.copy(fontFamily = GoogleSansFontFamily),
-    labelSmall = BaseTypography.labelSmall.copy(fontFamily = GoogleSansFontFamily)
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = GoogleSansFlexDisplayFontFamily),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = GoogleSansFlexDisplayFontFamily),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = GoogleSansFlexDisplayFontFamily),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = GoogleSansFlexHeadlineFontFamily),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = GoogleSansFlexHeadlineFontFamily),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = GoogleSansFlexHeadlineFontFamily),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = GoogleSansFlexHeadlineFontFamily),
+    titleMedium = BaseTypography.titleMedium.copy(fontFamily = GoogleSansFlexHeadlineFontFamily),
+    titleSmall = BaseTypography.titleSmall.copy(fontFamily = GoogleSansFlexEmphasizedFontFamily),
+    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = GoogleSansFlexBodyFontFamily),
+    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = GoogleSansFlexBodyFontFamily),
+    bodySmall = BaseTypography.bodySmall.copy(fontFamily = GoogleSansFlexBodyFontFamily),
+    labelLarge = BaseTypography.labelLarge.copy(fontFamily = GoogleSansFlexEmphasizedFontFamily),
+    labelMedium = BaseTypography.labelMedium.copy(fontFamily = GoogleSansFlexBodyFontFamily),
+    labelSmall = BaseTypography.labelSmall.copy(fontFamily = GoogleSansFlexBodyFontFamily),
+    displayLargeEmphasized = BaseTypography.displayLargeEmphasized.copy(
+        fontFamily = GoogleSansFlexDisplayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    displayMediumEmphasized = BaseTypography.displayMediumEmphasized.copy(
+        fontFamily = GoogleSansFlexDisplayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    displaySmallEmphasized = BaseTypography.displaySmallEmphasized.copy(
+        fontFamily = GoogleSansFlexDisplayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    headlineLargeEmphasized = BaseTypography.headlineLargeEmphasized.copy(
+        fontFamily = GoogleSansFlexDisplayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    headlineMediumEmphasized = BaseTypography.headlineMediumEmphasized.copy(
+        fontFamily = GoogleSansFlexDisplayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    headlineSmallEmphasized = BaseTypography.headlineSmallEmphasized.copy(
+        fontFamily = GoogleSansFlexHeadlineFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    titleLargeEmphasized = BaseTypography.titleLargeEmphasized.copy(
+        fontFamily = GoogleSansFlexEmphasizedFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    titleMediumEmphasized = BaseTypography.titleMediumEmphasized.copy(
+        fontFamily = GoogleSansFlexEmphasizedFontFamily,
+        fontWeight = FontWeight.SemiBold
+    ),
+    titleSmallEmphasized = BaseTypography.titleSmallEmphasized.copy(
+        fontFamily = GoogleSansFlexEmphasizedFontFamily,
+        fontWeight = FontWeight.SemiBold
+    ),
+    bodyLargeEmphasized = BaseTypography.bodyLargeEmphasized.copy(
+        fontFamily = GoogleSansFlexBodyFontFamily,
+        fontWeight = FontWeight.Medium
+    ),
+    bodyMediumEmphasized = BaseTypography.bodyMediumEmphasized.copy(
+        fontFamily = GoogleSansFlexBodyFontFamily,
+        fontWeight = FontWeight.Medium
+    ),
+    bodySmallEmphasized = BaseTypography.bodySmallEmphasized.copy(
+        fontFamily = GoogleSansFlexBodyFontFamily,
+        fontWeight = FontWeight.Medium
+    ),
+    labelLargeEmphasized = BaseTypography.labelLargeEmphasized.copy(
+        fontFamily = GoogleSansFlexEmphasizedFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    labelMediumEmphasized = BaseTypography.labelMediumEmphasized.copy(
+        fontFamily = GoogleSansFlexEmphasizedFontFamily,
+        fontWeight = FontWeight.SemiBold
+    ),
+    labelSmallEmphasized = BaseTypography.labelSmallEmphasized.copy(
+        fontFamily = GoogleSansFlexEmphasizedFontFamily,
+        fontWeight = FontWeight.SemiBold
+    )
 )
 
 /**
@@ -659,10 +797,11 @@ fun CashLedgerTheme(
         cashLedgerSemanticColors(isDark = resolvedDark)
     }
     CompositionLocalProvider(LocalCashLedgerColors provides semanticColors) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            typography = CashLedgerTypography,
             motionScheme = CashLedgerMotionScheme,
+            shapes = CashLedgerExpressiveShapes,
+            typography = CashLedgerTypography,
             content = content
         )
     }
@@ -710,10 +849,11 @@ fun CashLedgerTheme(
         cashLedgerSemanticColors(isDark = resolvedDark)
     }
     CompositionLocalProvider(LocalCashLedgerColors provides semanticColors) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            typography = CashLedgerTypography,
             motionScheme = CashLedgerMotionScheme,
+            shapes = CashLedgerExpressiveShapes,
+            typography = CashLedgerTypography,
             content = content
         )
     }

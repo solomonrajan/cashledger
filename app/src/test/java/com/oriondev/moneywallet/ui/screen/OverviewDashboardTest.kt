@@ -25,11 +25,15 @@ import android.content.ContentValues
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.background.OverviewDataLoader
+import com.oriondev.moneywallet.model.Group
+import com.oriondev.moneywallet.model.OverviewSetting
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.TestDatabases
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
+import com.oriondev.moneywallet.ui.fragment.singlepanel.OverviewSinglePanelFragment
 import com.oriondev.moneywallet.utils.DateUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,6 +130,40 @@ class OverviewDashboardTest {
         assertEquals("Accounts", mContext.getString(R.string.overview_accounts_title))
         assertEquals("Debt status", mContext.getString(R.string.overview_debt_status_title))
         assertEquals("Budget status", mContext.getString(R.string.overview_budget_status_title))
+        assertEquals("All Wallets Overview", mContext.getString(R.string.overview_all_wallets_title))
+    }
+
+    @Test
+    fun allWalletsOverviewModeIncludesTransactionsAcrossEveryCountInTotalWallet() {
+        val secondWalletId = insertWallet("Second", 1, startMoney = 20000L)
+        val salaryId = insertCategory("Salary", Contract.CategoryType.INCOME)
+        val foodId = insertCategory("Food", Contract.CategoryType.EXPENSE)
+        val now = Date()
+
+        insertTransaction(mWalletId, salaryId, "Income 1", 10000L, now, Contract.Direction.INCOME)
+        insertTransaction(secondWalletId, foodId, "Expense 2", 3000L, now, Contract.Direction.EXPENSE)
+
+        val fragment = OverviewSinglePanelFragment.newInstance(allWallets = true)
+        assertEquals(R.string.overview_all_wallets_title, fragment.resolveTitleRes())
+        assertFalse(fragment.isShowingCurrentWallet())
+
+        val startOfDay = Calendar.getInstance().apply {
+            time = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+        }.time
+        val endOfDay = Calendar.getInstance().apply {
+            time = now
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+        }.time
+
+        val setting = OverviewSetting(startOfDay, endOfDay, Group.DAILY, OverviewSetting.CashFlow.NET_INCOMES)
+        val allWalletsData = OverviewDataLoader(mContext, setting, mAllWallets = true).loadInBackground()
+        assertTrue(allWalletsData.getPeriodCount() > 0)
+        assertEquals(7000L, allWalletsData.getPeriodMoney(0).netIncomes.getMoney("INR"))
     }
 
     private fun insertDebt(

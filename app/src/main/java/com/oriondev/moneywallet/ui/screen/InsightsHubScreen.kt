@@ -49,25 +49,28 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
@@ -101,10 +104,10 @@ data class InsightsHubUiState(
     val sections: List<InsightsHubSection> = emptyList()
 )
 
-private val HubSingleShape = RoundedCornerShape(20.dp)
-private val HubTopShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-private val HubMiddleShape = RoundedCornerShape(4.dp)
-private val HubBottomShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+private val HubSingleShape = RoundedCornerShape(24.dp)
+private val HubTopShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+private val HubMiddleShape = RoundedCornerShape(6.dp)
+private val HubBottomShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
 
 private fun hubItemShape(index: Int, count: Int): Shape {
     return when {
@@ -115,7 +118,7 @@ private fun hubItemShape(index: Int, count: Int): Shape {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun InsightsHubScreen(
     uiState: InsightsHubUiState,
@@ -140,8 +143,7 @@ internal fun InsightsHubScreen(
                 title = {
                     Text(
                         text = stringResource(id = R.string.nav_insights),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -229,8 +231,7 @@ internal fun InsightsHubScreen(
                     item(key = "hub_header_$sectionIndex") {
                         Text(
                             text = stringResource(id = section.titleRes),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                             color = colorScheme.primary,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -243,6 +244,7 @@ internal fun InsightsHubScreen(
                     ) { index, row ->
                         InsightsHubItemCard(
                             item = row,
+                            index = sectionIndex * 7 + index,
                             shape = hubItemShape(index, section.items.size),
                             containerColor = itemColor
                         )
@@ -265,13 +267,25 @@ internal fun InsightsHubScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InsightsHubItemCard(
     item: InsightsHubRowItem,
+    index: Int,
     shape: Shape,
     containerColor: Color
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val expressiveBadges = listOf(
+        MaterialShapes.SoftBurst.toShape(),
+        MaterialShapes.Cookie9Sided.toShape(),
+        MaterialShapes.Sunny.toShape(),
+        MaterialShapes.Clover4Leaf.toShape(),
+        MaterialShapes.Puffy.toShape(),
+        MaterialShapes.Flower.toShape()
+    )
+    val badgeShape = expressiveBadges[index % expressiveBadges.size]
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -289,8 +303,9 @@ private fun InsightsHubItemCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(colorScheme.primaryContainer, CircleShape),
+                    .size(42.dp)
+                    .clip(badgeShape)
+                    .background(colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -306,8 +321,7 @@ private fun InsightsHubItemCard(
             ) {
                 Text(
                     text = stringResource(id = item.titleRes),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

@@ -92,13 +92,20 @@ class OverviewSinglePanelFragment : SinglePanelFragment(), OverviewSettingPicker
         mOverviewSettingPicker = OverviewSettingPicker.createPicker(fragmentManager, TAG_SETTING_PICKER)
     }
 
+    private val isAllWalletsMode: Boolean
+        get() = arguments?.getBoolean(ARG_ALL_WALLETS, false) == true
+
+    internal fun resolveTitleRes(): Int = getTitleRes()
+
+    internal fun isShowingCurrentWallet(): Boolean = showsCurrentWallet()
+
     @StringRes
     override fun getTitleRes(): Int {
-        return R.string.menu_overview
+        return if (isAllWalletsMode) R.string.overview_all_wallets_title else R.string.menu_overview
     }
 
     override fun showsCurrentWallet(): Boolean {
-        return true
+        return !isAllWalletsMode
     }
 
     @MenuRes
@@ -128,7 +135,7 @@ class OverviewSinglePanelFragment : SinglePanelFragment(), OverviewSettingPicker
             com.oriondev.moneywallet.model.Group.DAILY,
             OverviewSetting.CashFlow.NET_INCOMES
         )
-        return OverviewDataLoader(requireContext(), setting)
+        return OverviewDataLoader(requireContext(), setting, mAllWallets = isAllWalletsMode)
     }
 
     override fun onLoadFinished(loader: Loader<OverviewData>, data: OverviewData?) {
@@ -154,5 +161,14 @@ class OverviewSinglePanelFragment : SinglePanelFragment(), OverviewSettingPicker
     companion object {
         private const val LOADER_OVERVIEW_DATA = 34848
         private const val TAG_SETTING_PICKER = "OverviewSinglePanelFragment::Tag::OverviewSettingPicker"
+        private const val ARG_ALL_WALLETS = "OverviewSinglePanelFragment::Arg::AllWallets"
+
+        fun newInstance(allWallets: Boolean = false): OverviewSinglePanelFragment {
+            return OverviewSinglePanelFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_ALL_WALLETS, allWallets)
+                }
+            }
+        }
     }
 }

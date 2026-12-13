@@ -49,6 +49,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -307,19 +309,19 @@ private data class AppearanceSettingItem(
     val onClick: () -> Unit
 )
 
-private val SettingsSingleShape = RoundedCornerShape(20.dp)
+private val SettingsSingleShape = RoundedCornerShape(24.dp)
 private val SettingsTopShape = RoundedCornerShape(
-    topStart = 20.dp,
-    topEnd = 20.dp,
-    bottomStart = 4.dp,
-    bottomEnd = 4.dp
+    topStart = 24.dp,
+    topEnd = 24.dp,
+    bottomStart = 6.dp,
+    bottomEnd = 6.dp
 )
-private val SettingsMiddleShape = RoundedCornerShape(4.dp)
+private val SettingsMiddleShape = RoundedCornerShape(6.dp)
 private val SettingsBottomShape = RoundedCornerShape(
-    topStart = 4.dp,
-    topEnd = 4.dp,
-    bottomStart = 20.dp,
-    bottomEnd = 20.dp
+    topStart = 6.dp,
+    topEnd = 6.dp,
+    bottomStart = 24.dp,
+    bottomEnd = 24.dp
 )
 
 private fun settingsSegmentedShape(index: Int, count: Int): Shape {
@@ -331,12 +333,12 @@ private fun settingsSegmentedShape(index: Int, count: Int): Shape {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsSectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .fillMaxWidth()
@@ -344,6 +346,7 @@ private fun SettingsSectionHeader(title: String) {
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppThemeModeCard(
     selectedMode: AppThemeMode,
@@ -365,8 +368,7 @@ private fun AppThemeModeCard(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(id = R.string.setting_title_ui_app_theme),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -392,7 +394,11 @@ private fun AppThemeModeCard(
                         label = {
                             Text(
                                 text = stringResource(id = mode.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = if (selectedMode == mode) {
+                                    MaterialTheme.typography.labelMediumEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelMedium
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -727,6 +733,7 @@ private fun SingleChoiceSelectionDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CustomDigitsDialog(
     initialConfig: CustomDigitsConfig,
@@ -739,11 +746,11 @@ private fun CustomDigitsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
         title = {
             Text(
                 text = stringResource(id = R.string.setting_title_ui_custom_digits),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleLargeEmphasized
             )
         },
         text = {
@@ -802,15 +809,24 @@ private fun CustomDigitsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onConfirm(config)
-                onDismiss()
-            }) {
-                Text(text = stringResource(id = android.R.string.ok))
+            TextButton(
+                onClick = {
+                    onConfirm(config)
+                    onDismiss()
+                },
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Text(
+                    text = stringResource(id = android.R.string.ok),
+                    style = MaterialTheme.typography.labelLargeEmphasized
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text(text = stringResource(id = android.R.string.cancel))
             }
         }

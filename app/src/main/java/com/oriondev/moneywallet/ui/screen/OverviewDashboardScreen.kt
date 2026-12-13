@@ -20,6 +20,12 @@
 package com.oriondev.moneywallet.ui.screen
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -48,17 +55,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,9 +96,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.model.Wallet
-import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
+import com.oriondev.moneywallet.ui.theme.GoogleSansFlexSlantedAccentFontFamily
 import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
 import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 
@@ -214,20 +225,19 @@ private val ArrowUpSmallIcon: ImageVector by lazy {
     }.build()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OverviewDashboardScreen(
     uiState: OverviewDashboardUiState,
     appearance: FinancialAppearanceConfig,
     showWalletSelector: Boolean,
     hideAmounts: Boolean,
-    onOpenWalletSelector: () -> Unit,
     onDismissWalletSelector: () -> Unit,
     onSelectWallet: (Long, String?) -> Unit,
     onManageWalletsClick: () -> Unit,
     onPeriodSelected: (DashboardPeriod) -> Unit,
     onToggleHideAmounts: () -> Unit,
-    onOpenReportsClick: () -> Unit,
+    onOpenNetWorthOverview: () -> Unit,
     onOpenRecurrencesClick: () -> Unit,
     onOpenAccountsClick: () -> Unit,
     onOpenDebtsClick: () -> Unit,
@@ -271,12 +281,18 @@ internal fun OverviewDashboardScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OverviewTopBrandRow(
-                activeWallet = uiState.activeWallet,
-                isTotalWallet = uiState.currentWalletId == PreferenceManager.TOTAL_WALLET_ID,
-                isDark = isDark,
-                onReportsClick = onOpenReportsClick,
-                onAvatarClick = onOpenWalletSelector
+            Text(
+                text = stringResource(R.string.overview_header_title),
+                style = MaterialTheme.typography.headlineMediumEmphasized.copy(
+                    letterSpacing = (-0.4).sp
+                ),
+                color = colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .testTag("overview_brand_title")
             )
 
             if (uiState.isInitialLoading && uiState.netWorthFormatted.isEmpty()) {
@@ -286,20 +302,18 @@ internal fun OverviewDashboardScreen(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    LoadingIndicator(
+                        modifier = Modifier.size(48.dp),
+                        color = colorScheme.primary
+                    )
                 }
             } else {
-                OverviewGreetingHeader(
-                    recurringCount = uiState.recurringCount,
-                    onRecurringClick = onOpenRecurrencesClick
-                )
-
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("overview_dashboard_body"),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OverviewHeroCompositeCard(
                         uiState = uiState,
@@ -309,7 +323,8 @@ internal fun OverviewDashboardScreen(
                         expenseColor = expenseColor,
                         onPeriodSelected = onPeriodSelected,
                         onToggleHideAmounts = onToggleHideAmounts,
-                        onNetWorthClick = onOpenAccountsClick
+                        onNetWorthClick = onOpenNetWorthOverview,
+                        modifier = Modifier.weight(1.16f)
                     )
 
                     OverviewSectionContent(
@@ -320,7 +335,14 @@ internal fun OverviewDashboardScreen(
                         expenseColor = expenseColor,
                         onOpenAccountsClick = onOpenAccountsClick,
                         onOpenDebtsClick = onOpenDebtsClick,
-                        onOpenBudgetsClick = onOpenBudgetsClick
+                        onOpenBudgetsClick = onOpenBudgetsClick,
+                        modifier = Modifier.weight(1.20f)
+                    )
+
+                    OverviewRecurringCard(
+                        recurringCount = uiState.recurringCount,
+                        isDark = isDark,
+                        onClick = onOpenRecurrencesClick
                     )
 
                     OverviewBottomActionRow(
@@ -345,158 +367,7 @@ internal fun OverviewDashboardScreen(
     }
 }
 
-@Composable
-private fun OverviewTopBrandRow(
-    activeWallet: Wallet?,
-    isTotalWallet: Boolean,
-    isDark: Boolean,
-    onReportsClick: () -> Unit,
-    onAvatarClick: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val walletContentDesc = activeWallet?.name ?: stringResource(R.string.total_wallet_name)
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Surface(
-            modifier = Modifier.size(38.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = colorScheme.primaryContainer
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_icon_account_balance_wallet),
-                    contentDescription = stringResource(R.string.overview_header_title),
-                    modifier = Modifier.size(22.dp),
-                    tint = colorScheme.onPrimaryContainer
-                )
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                modifier = Modifier.size(38.dp),
-                shape = CircleShape,
-                color = colorScheme.surfaceContainerLow
-            ) {
-                IconButton(
-                    onClick = onReportsClick,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_equalizer_24dp),
-                        contentDescription = stringResource(R.string.overview_reports_shortcut),
-                        modifier = Modifier.size(20.dp),
-                        tint = colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (activeWallet != null && !isTotalWallet) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAvatarClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CategoryAvatar(
-                        icon = activeWallet.icon,
-                        size = 38.dp,
-                        containerSurface = colorScheme.background,
-                        isDarkSurface = isDark,
-                        contentDescription = walletContentDesc
-                    )
-                }
-            } else {
-                Surface(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAvatarClick),
-                    shape = CircleShape,
-                    color = colorScheme.secondaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_icon_account_balance_wallet),
-                            contentDescription = walletContentDesc,
-                            modifier = Modifier.size(20.dp),
-                            tint = colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverviewGreetingHeader(
-    recurringCount: Int,
-    onRecurringClick: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val recurringText = if (recurringCount > 0) {
-        pluralStringResource(R.plurals.overview_recurring_count, recurringCount, recurringCount)
-    } else {
-        stringResource(R.string.overview_no_recurring)
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.overview_header_title),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.2).sp
-            ),
-            color = colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onRecurringClick)
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(colorScheme.tertiaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_icon_account_balance_wallet),
-                    contentDescription = null,
-                    modifier = Modifier.size(11.dp),
-                    tint = colorScheme.onTertiaryContainer
-                )
-            }
-            Text(
-                text = recurringText,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OverviewHeroCompositeCard(
     uiState: OverviewDashboardUiState,
@@ -506,32 +377,37 @@ private fun OverviewHeroCompositeCard(
     expenseColor: Color,
     onPeriodSelected: (DashboardPeriod) -> Unit,
     onToggleHideAmounts: () -> Unit,
-    onNetWorthClick: () -> Unit
+    onNetWorthClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val subTileColor = segmentedListItemColor(colorScheme, isDark)
     val maskedText = stringResource(R.string.overview_masked_amount)
     val netWorthDisplay = if (hideAmounts) maskedText else uiState.netWorthFormatted
+    val burstShape = MaterialShapes.SoftBurst.toShape()
+    val sunnyShape = MaterialShapes.Sunny.toShape()
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp)),
+            .clip(MaterialTheme.shapes.extraLarge),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f)
                 .background(colorScheme.primaryContainer)
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val blobPath = Path().apply {
-                    moveTo(size.width * 0.45f, 0f)
+                    moveTo(size.width * 0.42f, 0f)
                     cubicTo(
-                        size.width * 0.62f,
-                        size.height * 0.35f,
-                        size.width * 0.56f,
-                        size.height * 0.85f,
+                        size.width * 0.60f,
+                        size.height * 0.36f,
+                        size.width * 0.52f,
+                        size.height * 0.88f,
                         size.width * 0.88f,
                         size.height
                     )
@@ -544,17 +420,26 @@ private fun OverviewHeroCompositeCard(
                     color = colorScheme.primary.copy(alpha = 0.08f)
                 )
                 drawCircle(
-                    color = colorScheme.tertiary.copy(alpha = 0.06f),
+                    color = colorScheme.tertiary.copy(alpha = 0.07f),
                     radius = size.height * 0.42f,
-                    center = Offset(size.width * 0.14f, size.height * 0.92f)
+                    center = Offset(size.width * 0.14f, size.height * 0.94f)
                 )
             }
 
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(92.dp)
+                    .clip(burstShape)
+                    .background(colorScheme.primary.copy(alpha = 0.06f))
+            )
+
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -563,28 +448,29 @@ private fun OverviewHeroCompositeCard(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onNetWorthClick)
-                            .padding(vertical = 2.dp),
+                            .padding(horizontal = 2.dp, vertical = 3.dp)
+                            .testTag("overview_net_worth_button"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.overview_net_worth),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            color = colorScheme.onPrimaryContainer.copy(alpha = 0.90f)
                         )
                         Icon(
                             painter = painterResource(R.drawable.ic_chevron_right_black_24dp),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                            tint = colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                         )
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         PeriodSelectorChip(
                             selectedPeriod = uiState.selectedPeriod,
@@ -593,8 +479,9 @@ private fun OverviewHeroCompositeCard(
 
                         IconButton(
                             onClick = onToggleHideAmounts,
+                            shapes = IconButtonDefaults.shapes(),
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(32.dp)
                                 .testTag("overview_toggle_visibility")
                         ) {
                             Icon(
@@ -603,27 +490,37 @@ private fun OverviewHeroCompositeCard(
                                     if (hideAmounts) R.string.overview_show_amounts else R.string.overview_hide_amounts
                                 ),
                                 modifier = Modifier.size(18.dp),
-                                tint = colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                                tint = colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             )
                         }
                     }
                 }
 
-                Text(
-                    text = netWorthDisplay,
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontFamily = GoogleSansCodeFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp,
-                        lineHeight = 36.sp,
-                        letterSpacing = (-0.6).sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("overview_net_worth_value")
-                )
+                AnimatedContent(
+                    targetState = netWorthDisplay,
+                    transitionSpec = {
+                        (fadeIn(motionScheme.defaultEffectsSpec()) +
+                            scaleIn(motionScheme.fastSpatialSpec(), initialScale = 0.96f)) togetherWith
+                            fadeOut(motionScheme.fastEffectsSpec())
+                    },
+                    label = "NetWorthDisplayTransition"
+                ) { valueText ->
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.displaySmallEmphasized.copy(
+                            fontFamily = GoogleSansCodeFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 34.sp,
+                            lineHeight = 38.sp,
+                            letterSpacing = (-0.6).sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("overview_net_worth_value")
+                    )
+                }
 
                 val keptPercent = uiState.keptPercent
                 val summaryLine = when {
@@ -638,23 +535,34 @@ private fun OverviewHeroCompositeCard(
                     ) {
                         if (keptPercent != null) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = colorScheme.surface.copy(alpha = 0.75f)
+                                shape = CircleShape,
+                                color = colorScheme.surface.copy(alpha = 0.78f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_saving_24dp),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = if (keptPercent >= 0) incomeColor else expenseColor
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(sunnyShape)
+                                            .background(
+                                                (if (keptPercent >= 0) incomeColor else expenseColor)
+                                                    .copy(alpha = 0.16f)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_saving_24dp),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(10.dp),
+                                            tint = if (keptPercent >= 0) incomeColor else expenseColor
+                                        )
+                                    }
                                     Text(
                                         text = stringResource(R.string.overview_kept_percent, keptPercent),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.labelMediumEmphasized,
                                         color = if (keptPercent >= 0) incomeColor else expenseColor,
                                         maxLines = 1
                                     )
@@ -665,8 +573,10 @@ private fun OverviewHeroCompositeCard(
                         if (summaryLine.isNotEmpty()) {
                             Text(
                                 text = summaryLine,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = GoogleSansFlexSlantedAccentFontFamily
+                                ),
+                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -727,6 +637,7 @@ private fun OverviewHeroCompositeCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PeriodSelectorChip(
     selectedPeriod: DashboardPeriod,
@@ -739,7 +650,7 @@ private fun PeriodSelectorChip(
         Surface(
             modifier = Modifier.testTag("overview_period_pill"),
             shape = CircleShape,
-            color = colorScheme.surface.copy(alpha = 0.56f),
+            color = colorScheme.surface.copy(alpha = 0.62f),
             onClick = { expanded = true }
         ) {
             Row(
@@ -749,7 +660,7 @@ private fun PeriodSelectorChip(
             ) {
                 Text(
                     text = stringResource(selectedPeriod.labelRes),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
                     color = colorScheme.onPrimaryContainer,
                     maxLines = 1
                 )
@@ -771,7 +682,11 @@ private fun PeriodSelectorChip(
                     text = {
                         Text(
                             text = stringResource(period.labelRes),
-                            fontWeight = if (period == selectedPeriod) FontWeight.Bold else FontWeight.Medium
+                            style = if (period == selectedPeriod) {
+                                MaterialTheme.typography.labelLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            }
                         )
                     },
                     onClick = {
@@ -784,6 +699,7 @@ private fun PeriodSelectorChip(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HeroFlowSubTile(
     label: String,
@@ -811,7 +727,7 @@ private fun HeroFlowSubTile(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .background(chipBackground),
                     contentAlignment = Alignment.Center
                 ) {
@@ -861,7 +777,7 @@ private fun HeroFlowKeptTile(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .background(accentColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -885,6 +801,7 @@ private fun HeroFlowKeptTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HeroFlowTileBody(
     label: String,
@@ -900,7 +817,7 @@ private fun HeroFlowTileBody(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -909,7 +826,7 @@ private fun HeroFlowTileBody(
             badgeContent()
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMediumEmphasized,
                 color = colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
@@ -940,7 +857,7 @@ private fun HeroFlowTileBody(
                 )
                 Text(
                     text = "$deltaPercent%",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelSmallEmphasized,
                     color = deltaColor,
                     maxLines = 1
                 )
@@ -956,6 +873,7 @@ private fun HeroFlowTileBody(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OverviewSectionContent(
     uiState: OverviewDashboardUiState,
@@ -965,19 +883,20 @@ private fun OverviewSectionContent(
     expenseColor: Color,
     onOpenAccountsClick: () -> Unit,
     onOpenDebtsClick: () -> Unit,
-    onOpenBudgetsClick: () -> Unit
+    onOpenBudgetsClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val cardColor = segmentedListItemColor(colorScheme, isDark)
     val maskedText = stringResource(R.string.overview_masked_amount)
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = stringResource(R.string.overview_section_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = colorScheme.onSurface,
             maxLines = 1
         )
@@ -988,11 +907,14 @@ private fun OverviewSectionContent(
             hideAmounts = hideAmounts,
             maskedText = maskedText,
             incomeColor = incomeColor,
-            onClick = onOpenAccountsClick
+            onClick = onOpenAccountsClick,
+            modifier = Modifier.weight(1.12f)
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.92f),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             DebtStatusCard(
@@ -1003,7 +925,9 @@ private fun OverviewSectionContent(
                 incomeColor = incomeColor,
                 expenseColor = expenseColor,
                 onClick = onOpenDebtsClick,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
 
             BudgetStatusCard(
@@ -1012,12 +936,15 @@ private fun OverviewSectionContent(
                 hideAmounts = hideAmounts,
                 maskedText = maskedText,
                 onClick = onOpenBudgetsClick,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AccountsOverviewCard(
     uiState: OverviewDashboardUiState,
@@ -1025,9 +952,11 @@ private fun AccountsOverviewCard(
     hideAmounts: Boolean,
     maskedText: String,
     incomeColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val badgeShape = MaterialShapes.Cookie9Sided.toShape()
     val countText = if (uiState.accountCount > 0) {
         pluralStringResource(R.plurals.overview_accounts_count, uiState.accountCount, uiState.accountCount)
     } else {
@@ -1035,16 +964,16 @@ private fun AccountsOverviewCard(
     }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("overview_accounts_card"),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = cardColor,
         onClick = onClick
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1055,32 +984,34 @@ private fun AccountsOverviewCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colorScheme.surfaceContainerHigh),
+                            .size(24.dp)
+                            .clip(badgeShape)
+                            .background(colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_icon_account_balance),
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = colorScheme.onSurfaceVariant
+                            modifier = Modifier.size(13.dp),
+                            tint = colorScheme.onPrimaryContainer
                         )
                     }
                     Text(
                         text = stringResource(R.string.overview_accounts_title),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         color = colorScheme.onSurfaceVariant
                     )
                 }
 
                 Text(
                     text = countText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = GoogleSansFlexSlantedAccentFontFamily
+                    ),
                     color = colorScheme.onSurfaceVariant
                 )
             }
@@ -1106,22 +1037,23 @@ private fun AccountsOverviewCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .weight(leadWeight)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(colorScheme.primary)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                         contentAlignment = Alignment.BottomStart
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = leadSegment.name,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.labelMediumEmphasized,
                                 color = colorScheme.onPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1150,13 +1082,13 @@ private fun AccountsOverviewCard(
                             modifier = Modifier
                                 .weight(1f - leadWeight)
                                 .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(segmentColors[0])
                             )
                             if (trailingSegments.size > 1) {
@@ -1164,14 +1096,14 @@ private fun AccountsOverviewCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     trailingSegments.drop(1).take(2).forEachIndexed { idx, seg ->
                                         Box(
                                             modifier = Modifier
                                                 .weight(seg.fraction.coerceAtLeast(0.15f))
                                                 .fillMaxHeight()
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(10.dp))
                                                 .background(segmentColors[(idx + 1) % segmentColors.size])
                                         )
                                     }
@@ -1185,6 +1117,7 @@ private fun AccountsOverviewCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DebtStatusCard(
     uiState: OverviewDashboardUiState,
@@ -1197,118 +1130,117 @@ private fun DebtStatusCard(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val badgeShape = MaterialShapes.Clover4Leaf.toShape()
+
     Surface(
         modifier = modifier.testTag("overview_debt_card"),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = cardColor,
         onClick = onClick
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(badgeShape)
+                        .background(colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_debt_24dp),
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                            tint = colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.overview_debt_status_title),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        painter = painterResource(R.drawable.ic_debt_24dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = colorScheme.onTertiaryContainer
                     )
                 }
+                Text(
+                    text = stringResource(R.string.overview_debt_status_title),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            when {
-                uiState.activeDebtCount == 0 -> {
-                    Text(
-                        text = stringResource(R.string.overview_debt_none),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.overview_debt_settled),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = incomeColor,
-                        maxLines = 1
-                    )
-                }
-                uiState.hasDebtToPay -> {
-                    Text(
-                        text = if (hideAmounts) maskedText else uiState.debtToPayFormatted,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = GoogleSansCodeFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = expenseColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val subtitle = if (uiState.hasDebtToReceive && !hideAmounts) {
-                        stringResource(R.string.overview_debt_to_receive, uiState.debtToReceiveFormatted)
-                    } else {
-                        "${stringResource(R.string.overview_debt_to_pay)} • ${
-                            stringResource(R.string.overview_active_count, uiState.activeDebtCount)
-                        }"
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                when {
+                    uiState.activeDebtCount == 0 -> {
+                        Text(
+                            text = stringResource(R.string.overview_debt_none),
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.overview_debt_settled),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = incomeColor,
+                            maxLines = 1
+                        )
                     }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                else -> {
-                    Text(
-                        text = if (hideAmounts) maskedText else uiState.debtToReceiveFormatted,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = GoogleSansCodeFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = incomeColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.overview_active_count, uiState.activeDebtCount),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                    uiState.hasDebtToPay -> {
+                        Text(
+                            text = if (hideAmounts) maskedText else uiState.debtToPayFormatted,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = GoogleSansCodeFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = expenseColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitle = if (uiState.hasDebtToReceive && !hideAmounts) {
+                            stringResource(R.string.overview_debt_to_receive, uiState.debtToReceiveFormatted)
+                        } else {
+                            "${stringResource(R.string.overview_debt_to_pay)} • ${
+                                stringResource(R.string.overview_active_count, uiState.activeDebtCount)
+                            }"
+                        }
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = if (hideAmounts) maskedText else uiState.debtToReceiveFormatted,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = GoogleSansCodeFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = incomeColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.overview_active_count, uiState.activeDebtCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BudgetStatusCard(
     uiState: OverviewDashboardUiState,
@@ -1319,17 +1251,25 @@ private fun BudgetStatusCard(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val badgeShape = MaterialShapes.Sunny.toShape()
+    val animatedProgress by animateFloatAsState(
+        targetValue = uiState.budgetProgressFraction,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "BudgetProgressAnimation"
+    )
+
     Surface(
         modifier = modifier.testTag("overview_budget_card"),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = cardColor,
         onClick = onClick
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1337,21 +1277,21 @@ private fun BudgetStatusCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colorScheme.surfaceContainerHigh),
+                        .size(22.dp)
+                        .clip(badgeShape)
+                        .background(colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_budget_24dp),
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = colorScheme.onSurfaceVariant
+                        modifier = Modifier.size(12.dp),
+                        tint = colorScheme.onSecondaryContainer
                     )
                 }
                 Text(
                     text = stringResource(R.string.overview_budget_status_title),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1359,62 +1299,141 @@ private fun BudgetStatusCard(
             }
 
             if (uiState.activeBudgetCount == 0) {
-                Text(
-                    text = stringResource(R.string.overview_budget_none),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(R.string.overview_active_count, 0),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            } else {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = if (hideAmounts) maskedText else uiState.budgetSpentFormatted,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = GoogleSansCodeFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
+                        text = stringResource(R.string.overview_budget_none),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         color = colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (!hideAmounts) {
-                        Text(
-                            text = stringResource(R.string.overview_budget_of_limit, uiState.budgetLimitFormatted),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.overview_active_count, 0),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (hideAmounts) maskedText else uiState.budgetSpentFormatted,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = GoogleSansCodeFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!hideAmounts) {
+                            Text(
+                                text = stringResource(R.string.overview_budget_of_limit, uiState.budgetLimitFormatted),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
+                        }
+                    }
 
-                LinearProgressIndicator(
-                    progress = { uiState.budgetProgressFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape),
-                    color = colorScheme.primary,
-                    trackColor = colorScheme.surfaceContainerHighest,
-                    strokeCap = StrokeCap.Round
-                )
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(CircleShape),
+                        color = colorScheme.primary,
+                        trackColor = colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round
+                    )
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OverviewRecurringCard(
+    recurringCount: Int,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val cardColor = segmentedListItemColor(colorScheme, isDark)
+    val badgeShape = MaterialShapes.Cookie7Sided.toShape()
+    val recurringText = if (recurringCount > 0) {
+        pluralStringResource(R.plurals.overview_recurring_count, recurringCount, recurringCount)
+    } else {
+        stringResource(R.string.overview_no_recurring)
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("overview_recurring_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = cardColor,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(badgeShape)
+                        .background(colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_icon_account_balance_wallet),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = colorScheme.onTertiaryContainer
+                    )
+                }
+                Text(
+                    text = recurringText,
+                    style = MaterialTheme.typography.titleSmallEmphasized.copy(
+                        fontFamily = if (recurringCount == 0) {
+                            GoogleSansFlexSlantedAccentFontFamily
+                        } else {
+                            MaterialTheme.typography.titleSmallEmphasized.fontFamily
+                        }
+                    ),
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right_black_24dp),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OverviewBottomActionRow(
     onAddTransactionClick: () -> Unit,
@@ -1427,47 +1446,38 @@ private fun OverviewBottomActionRow(
     ) {
         Button(
             onClick = onAddTransactionClick,
+            shapes = ButtonDefaults.shapes(),
             modifier = Modifier
-                .weight(1.55f)
-                .height(54.dp)
+                .weight(1f)
+                .height(ButtonDefaults.MediumContainerHeight)
                 .testTag("overview_add_transaction"),
-            shape = RoundedCornerShape(18.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp)
+            contentPadding = PaddingValues(horizontal = 20.dp)
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_add_24dp),
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = stringResource(R.string.overview_action_add_transaction),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        FilledTonalButton(
+        FilledTonalIconButton(
             onClick = onAddTransferClick,
+            shapes = IconButtonDefaults.shapes(),
             modifier = Modifier
-                .weight(1.05f)
-                .height(48.dp)
-                .testTag("overview_add_transfer"),
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp)
+                .size(width = 64.dp, height = ButtonDefaults.MediumContainerHeight)
+                .testTag("overview_add_transfer")
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_transfer_24dp),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = stringResource(R.string.overview_action_add_transfer),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                contentDescription = stringResource(R.string.overview_action_add_transfer),
+                modifier = Modifier.size(22.dp)
             )
         }
     }

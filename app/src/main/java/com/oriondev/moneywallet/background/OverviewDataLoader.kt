@@ -54,7 +54,8 @@ import java.util.Date
  */
 class OverviewDataLoader(
     context: Context,
-    private val mOverviewSetting: OverviewSetting
+    private val mOverviewSetting: OverviewSetting,
+    private val mAllWallets: Boolean = false
 ) : AbstractGenericLoader<OverviewData>(context) {
 
     override fun getObservedUri(): Uri = DataContentProvider.CONTENT_ALL
@@ -72,7 +73,11 @@ class OverviewDataLoader(
         )
         var selection: String
         var selectionArgs: Array<String>?
-        val currentWallet = PreferenceManager.getCurrentWallet()
+        val currentWallet = if (mAllWallets) {
+            PreferenceManager.TOTAL_WALLET_ID
+        } else {
+            PreferenceManager.getCurrentWallet()
+        }
         if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
             selection = Contract.Transaction.WALLET_COUNT_IN_TOTAL + " = 1"
             selectionArgs = null

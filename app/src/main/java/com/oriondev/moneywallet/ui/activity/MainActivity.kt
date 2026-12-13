@@ -218,6 +218,23 @@ class MainActivity : BaseActivity(),
         selectSection(sectionId)
     }
 
+    override fun navigateToAllWalletsOverview() {
+        if (isPrimaryTab(mCurrentSelection)) {
+            mReturnPrimaryTab = mCurrentSelection
+        }
+        mCurrentSelection = ID_SECTION_OVERVIEW
+        mBottomNavView?.isVisible = false
+        mFragmentContainer?.requestApplyInsets()
+        resetStatusBarIconsToAppBar()
+        val fragment = OverviewSinglePanelFragment.newInstance(allWallets = true)
+        mCurrentFragment = fragment
+        supportFragmentManager
+            .beginTransaction()
+            .replace(R.id.fragment_container, fragment, getTagById(ID_SECTION_OVERVIEW))
+            .commit()
+        onThemeSystemBarIcons(ThemeEngine.getTheme())
+    }
+
     internal fun onDrawerSectionSelected(identifier: Int) {
         selectSection(identifier)
     }

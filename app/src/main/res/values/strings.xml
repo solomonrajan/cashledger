@@ -864,6 +864,7 @@
     <string name="overview_show_amounts">"Show amounts"</string>
     <string name="overview_masked_amount">"••••••"</string>
     <string name="overview_reports_shortcut">"Reports &amp; Charts"</string>
+    <string name="overview_all_wallets_title">"All Wallets Overview"</string>
     <string name="overview_action_add_transaction">"Add Transaction"</string>
     <string name="overview_action_add_transfer">"Add Transfer"</string>
 

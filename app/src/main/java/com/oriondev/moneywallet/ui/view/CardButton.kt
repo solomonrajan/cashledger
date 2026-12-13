@@ -25,6 +25,7 @@ import android.content.res.Resources
 import android.util.AttributeSet
 import android.util.TypedValue
 import androidx.appcompat.widget.AppCompatButton
+import com.google.android.material.theme.overlay.MaterialThemeOverlay
 import com.oriondev.moneywallet.R
 
 /**
@@ -32,16 +33,19 @@ import com.oriondev.moneywallet.R
  */
 open class CardButton : AppCompatButton {
 
-    constructor(context: Context) : super(context) {
+    constructor(context: Context) : super(MaterialThemeOverlay.wrap(context, null, 0, 0)) {
         initialize(resources)
     }
 
-    constructor(context: Context, attrs: AttributeSet?) : super(context, attrs) {
+    constructor(context: Context, attrs: AttributeSet?) : super(
+        MaterialThemeOverlay.wrap(context, attrs, 0, 0),
+        attrs
+    ) {
         initialize(resources)
     }
 
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(
-        context,
+        MaterialThemeOverlay.wrap(context, attrs, defStyleAttr, 0),
         attrs,
         defStyleAttr
     ) {

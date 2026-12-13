@@ -21,6 +21,7 @@ package com.oriondev.moneywallet.ui.theme
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
@@ -278,10 +279,16 @@ class CashLedgerThemingSystemTest {
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Test
-    fun conciseThemeModeLabelsResolveCleanly() {
+    fun conciseThemeModeLabelsAndExpressiveTypographyResolveCleanly() {
         assertEquals("System", mContext.getString(AppThemeMode.SYSTEM_DEFAULT.labelRes))
         assertEquals("Light", mContext.getString(AppThemeMode.LIGHT.labelRes))
         assertEquals("Dark", mContext.getString(AppThemeMode.DARK.labelRes))
+        assertEquals(GoogleSansFlexDisplayFontFamily, CashLedgerTypography.displaySmallEmphasized.fontFamily)
+        assertEquals(GoogleSansFlexHeadlineFontFamily, CashLedgerTypography.titleLarge.fontFamily)
+        assertEquals(GoogleSansFlexEmphasizedFontFamily, CashLedgerTypography.labelLargeEmphasized.fontFamily)
+        assertEquals(GoogleSansFlexBodyFontFamily, CashLedgerTypography.bodyMedium.fontFamily)
+        assertFalse(CashLedgerTypography.displaySmallEmphasized.fontFamily == GoogleSansCodeFontFamily)
     }
 }

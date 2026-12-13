@@ -73,7 +73,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,7 +82,9 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
@@ -93,6 +94,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -787,7 +789,7 @@ internal fun DetailTopAppBar(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TransactionListPane(
     uiState: TransactionListUiState,
@@ -816,7 +818,10 @@ internal fun TransactionListPane(
                         .padding(bottom = emptyBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    LoadingIndicator(
+                        modifier = Modifier.size(48.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
             uiState.groups.isEmpty() -> {
@@ -833,15 +838,15 @@ internal fun TransactionListPane(
                         modifier = Modifier.widthIn(max = 360.dp)
                     ) {
                         Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.size(72.dp)
+                            shape = MaterialShapes.Cookie9Sided.toShape(),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(76.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_shopping_cart_24dp),
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(32.dp)
                                 )
                             }
@@ -958,19 +963,19 @@ internal fun TransactionListPane(
     }
 }
 
-internal val SegmentedSingleShape = RoundedCornerShape(20.dp)
+internal val SegmentedSingleShape = RoundedCornerShape(24.dp)
 private val SegmentedTopShape = RoundedCornerShape(
-    topStart = 20.dp,
-    topEnd = 20.dp,
-    bottomStart = 4.dp,
-    bottomEnd = 4.dp
+    topStart = 24.dp,
+    topEnd = 24.dp,
+    bottomStart = 6.dp,
+    bottomEnd = 6.dp
 )
-private val SegmentedMiddleShape = RoundedCornerShape(4.dp)
+private val SegmentedMiddleShape = RoundedCornerShape(6.dp)
 private val SegmentedBottomShape = RoundedCornerShape(
-    topStart = 4.dp,
-    topEnd = 4.dp,
-    bottomStart = 20.dp,
-    bottomEnd = 20.dp
+    topStart = 6.dp,
+    topEnd = 6.dp,
+    bottomStart = 24.dp,
+    bottomEnd = 24.dp
 )
 
 internal fun staticSegmentedItemShape(
@@ -1287,7 +1292,7 @@ internal fun PeriodHeaderCard(
     }
 }
 
-private val HeaderCardShape = RoundedCornerShape(12.dp)
+private val HeaderCardShape = RoundedCornerShape(16.dp)
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1545,6 +1550,7 @@ fun CategoryAvatar(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun EmptyDetailPlaceholder() {
     Box(
@@ -1559,15 +1565,15 @@ internal fun EmptyDetailPlaceholder() {
             modifier = Modifier.widthIn(max = 320.dp)
         ) {
             Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(72.dp)
+                shape = MaterialShapes.SoftBurst.toShape(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(76.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_receipt_black_24dp),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(32.dp)
                     )
                 }
@@ -1596,7 +1602,10 @@ internal fun TransactionDetailContent(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator()
+            LoadingIndicator(
+                modifier = Modifier.size(48.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
         }
         return
     }

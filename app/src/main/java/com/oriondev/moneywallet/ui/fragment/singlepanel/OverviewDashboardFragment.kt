@@ -106,7 +106,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                val onOpenWalletSelectorCb = remember(this) { { mShowWalletSelector = true } }
                 val onDismissWalletSelectorCb = remember(this) { { mShowWalletSelector = false } }
                 val onSelectWalletCb = remember(this) {
                     { walletId: Long, walletName: String? ->
@@ -123,8 +122,11 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                 }
                 val onPeriodSelectedCb = remember(this) { { period: DashboardPeriod -> selectPeriod(period) } }
                 val onToggleHideAmountsCb = remember(this) { { mHideAmounts = !mHideAmounts } }
-                val onOpenReportsCb = remember(this) {
-                    { navigateToSection(MainActivity.ID_SECTION_OVERVIEW) }
+                val onOpenNetWorthOverviewCb = remember(this) {
+                    {
+                        (activity as? MainNavigationHost)?.navigateToAllWalletsOverview()
+                            ?: navigateToSection(MainActivity.ID_SECTION_OVERVIEW)
+                    }
                 }
                 val onOpenRecurrencesCb = remember(this) {
                     { navigateToSection(MainActivity.ID_SECTION_RECURRENCES) }
@@ -136,7 +138,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                     { navigateToSection(MainActivity.ID_SECTION_BUDGETS) }
                 }
                 val onOpenAccountsCb = remember(this) {
-                    { startActivity(Intent(activity, WalletListActivity::class.java)) }
+                    { mShowWalletSelector = true }
                 }
                 val onAddTransactionCb = remember(this) { { launchNewTransaction() } }
                 val onAddTransferCb = remember(this) { { launchNewTransfer() } }
@@ -148,13 +150,12 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                         appearance = appearance,
                         showWalletSelector = mShowWalletSelector,
                         hideAmounts = mHideAmounts,
-                        onOpenWalletSelector = onOpenWalletSelectorCb,
                         onDismissWalletSelector = onDismissWalletSelectorCb,
                         onSelectWallet = onSelectWalletCb,
                         onManageWalletsClick = onManageWalletsCb,
                         onPeriodSelected = onPeriodSelectedCb,
                         onToggleHideAmounts = onToggleHideAmountsCb,
-                        onOpenReportsClick = onOpenReportsCb,
+                        onOpenNetWorthOverview = onOpenNetWorthOverviewCb,
                         onOpenRecurrencesClick = onOpenRecurrencesCb,
                         onOpenAccountsClick = onOpenAccountsCb,
                         onOpenDebtsClick = onOpenDebtsCb,

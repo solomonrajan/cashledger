@@ -7,4 +7,7 @@ interface DrawerController : ToolbarController {
 
 interface MainNavigationHost {
     fun navigateToSection(sectionId: Int)
+    fun navigateToAllWalletsOverview() {
+        navigateToSection(sectionId = MainActivity.ID_SECTION_OVERVIEW)
+    }
 }

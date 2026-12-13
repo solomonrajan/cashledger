@@ -19,11 +19,10 @@
 
 <resources>
 
-    <!-- Base application theme. The Bridge parent keeps AppCompat's own widget styles and adds the
-         theme attributes material's widgets check for when they inflate. It is a Light theme and not
-         DayNight because ThemeEngine paints the dark modes itself. The screens carry their own
-         toolbar, so the parent's window action bar and title stay off. -->
-    <style name="MoneyWalletAppTheme" parent="Theme.MaterialComponents.Light.NoActionBar.Bridge">
+    <!-- Base application theme migrated to Material Design 3 Expressive (`Theme.Material3Expressive.Light.NoActionBar`)
+         while keeping explicit legacy compatibility colors so ThemeEngine-painted View screens and Compose
+         screens share Material 3 Expressive typography, shapes, and surface tokens. -->
+    <style name="MoneyWalletAppTheme" parent="Theme.Material3Expressive.Light.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
@@ -31,12 +30,14 @@
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
         <item name="drawerArrowStyle">@style/MoneyWalletDrawerArrowStyle</item>
         <item name="navigationViewStyle">@style/Widget.MoneyWallet.NavigationView</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
         <item name="android:fontFamily">@font/google_sans</item>
         <item name="fontFamily">@font/google_sans</item>
     </style>
 
-    <!-- Material 3 Navigation Drawer Style following M3 guidelines -->
-    <style name="Widget.MoneyWallet.NavigationView" parent="Widget.MaterialComponents.NavigationView">
+    <!-- Material 3 Expressive Navigation Drawer Style following M3 guidelines -->
+    <style name="Widget.MoneyWallet.NavigationView" parent="Widget.Material3.NavigationView">
         <item name="android:maxWidth">@dimen/m3_navigation_drawer_width</item>
         <item name="drawerLayoutCornerSize">@dimen/m3_navigation_drawer_corner_size</item>
         <item name="itemShapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
@@ -60,24 +61,21 @@
         <item name="subheaderTextAppearance">@style/MoneyWallet.TextAppearance.NavigationSubheader</item>
     </style>
 
-    <style name="MoneyWallet.TextAppearance.NavigationItem" parent="TextAppearance.MaterialComponents.Body2">
+    <style name="MoneyWallet.TextAppearance.NavigationItem" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">@font/google_sans</item>
         <item name="fontFamily">@font/google_sans</item>
     </style>
 
-    <style name="MoneyWallet.TextAppearance.NavigationSubheader" parent="TextAppearance.MaterialComponents.Subtitle2">
+    <style name="MoneyWallet.TextAppearance.NavigationSubheader" parent="TextAppearance.Material3.TitleSmall">
         <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">@font/google_sans</item>
         <item name="fontFamily">@font/google_sans</item>
     </style>
 
-    <!-- ThemedDialog picks one of these two for every alert dialog in the app. ThemeEngine repaints
-         views by hand and never sets an XML theme, and the app theme is light, so without an
-         explicit dark overlay both dark modes would draw a light dialog. -->
-    <style name="MoneyWalletAlertDialogLight" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog"/>
+    <style name="MoneyWalletAlertDialogLight" parent="ThemeOverlay.Material3Expressive.Dialog.Alert"/>
 
-    <style name="MoneyWalletAlertDialogDark" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+    <style name="MoneyWalletAlertDialogDark" parent="ThemeOverlay.Material3Expressive.Dialog.Alert">
         <item name="colorSurface">@color/dialogDarkBackground</item>
         <item name="colorOnSurface">@color/dialogDarkTextPrimary</item>
         <item name="colorOnBackground">@color/dialogDarkTextPrimary</item>
@@ -93,9 +91,9 @@
     <!-- The app theme has a Bridge parent, which defines no bottomSheetDialogTheme, so every
          bottom sheet is handed one of these two by name. They override exactly what the alert
          dialog pair above overrides, so a sheet and a dialog read the same in every mode. -->
-    <style name="MoneyWalletBottomSheetLight" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog"/>
+    <style name="MoneyWalletBottomSheetLight" parent="ThemeOverlay.Material3.BottomSheetDialog"/>
 
-    <style name="MoneyWalletBottomSheetDark" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+    <style name="MoneyWalletBottomSheetDark" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="colorSurface">@color/dialogDarkBackground</item>
         <item name="colorOnSurface">@color/dialogDarkTextPrimary</item>
         <item name="colorOnBackground">@color/dialogDarkTextPrimary</item>
@@ -111,9 +109,9 @@
     <!-- Same reason as the two pairs above: the Bridge parent defines neither
          materialCalendarTheme nor materialTimePickerTheme, so both pickers are handed a style by
          name through ThemedDialog. -->
-    <style name="MoneyWalletDatePickerLight" parent="ThemeOverlay.MaterialComponents.MaterialCalendar"/>
+    <style name="MoneyWalletDatePickerLight" parent="ThemeOverlay.Material3.MaterialCalendar"/>
 
-    <style name="MoneyWalletDatePickerDark" parent="ThemeOverlay.MaterialComponents.MaterialCalendar">
+    <style name="MoneyWalletDatePickerDark" parent="ThemeOverlay.Material3.MaterialCalendar">
         <item name="buttonBarPositiveButtonStyle">@style/MoneyWalletDatePickerDarkActionButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/MoneyWalletDatePickerDarkActionButton</item>
         <item name="colorSurface">@color/dialogDarkBackground</item>
@@ -137,13 +135,13 @@
          the material text button and swaps only that color, which the dark overlay above already
          pins to white through colorOnSurface, for 10.05 to 1. The header band reads colorPrimary
          too and is left alone. The light picker is untouched. -->
-    <style name="MoneyWalletDatePickerDarkActionButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+    <style name="MoneyWalletDatePickerDarkActionButton" parent="Widget.Material3.Button.TextButton.Dialog">
         <item name="android:textColor">@color/date_picker_dark_action_button_text</item>
     </style>
 
-    <style name="MoneyWalletTimePickerLight" parent="ThemeOverlay.MaterialComponents.TimePicker"/>
+    <style name="MoneyWalletTimePickerLight" parent="ThemeOverlay.Material3.MaterialTimePicker"/>
 
-    <style name="MoneyWalletTimePickerDark" parent="ThemeOverlay.MaterialComponents.TimePicker">
+    <style name="MoneyWalletTimePickerDark" parent="ThemeOverlay.Material3.MaterialTimePicker">
         <item name="colorSurface">@color/dialogDarkBackground</item>
         <item name="colorOnSurface">@color/dialogDarkTextPrimary</item>
         <item name="colorOnBackground">@color/dialogDarkTextPrimary</item>
