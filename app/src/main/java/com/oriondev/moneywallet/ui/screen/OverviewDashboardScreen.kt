@@ -22,13 +22,11 @@ package com.oriondev.moneywallet.ui.screen
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,24 +45,21 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,14 +71,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -92,20 +81,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
 import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
-import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
-import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
-import java.util.Date
 
 private val ArrowForwardSmallIcon: ImageVector by lazy {
     ImageVector.Builder(
@@ -178,81 +162,22 @@ private val ArrowUpSmallIcon: ImageVector by lazy {
     }.build()
 }
 
-private val ExportUploadIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "ExportUpload",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(5f, 20f)
-            horizontalLineToRelative(14f)
-            verticalLineToRelative(-2f)
-            horizontalLineTo(5f)
-            verticalLineToRelative(2f)
-            close()
-            moveTo(5f, 10f)
-            horizontalLineToRelative(4f)
-            verticalLineToRelative(6f)
-            horizontalLineToRelative(6f)
-            verticalLineToRelative(-6f)
-            horizontalLineToRelative(4f)
-            lineToRelative(-7f, -7f)
-            lineToRelative(-7f, 7f)
-            close()
-        }
-    }.build()
-}
-
-private val DragHandleIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "DragHandle",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(20f, 9f)
-            horizontalLineTo(4f)
-            verticalLineToRelative(2f)
-            horizontalLineToRelative(16f)
-            verticalLineTo(9f)
-            close()
-            moveTo(4f, 15f)
-            horizontalLineToRelative(16f)
-            verticalLineToRelative(-2f)
-            horizontalLineTo(4f)
-            verticalLineToRelative(2f)
-            close()
-        }
-    }.build()
-}
-
-private const val HOME_QUICK_ACTIONS_LIMIT = 4
 private const val RECENT_ACTIVITY_HOME_LIMIT = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OverviewDashboardScreen(
     uiState: OverviewDashboardUiState,
-    quickActions: List<OverviewQuickAction>,
     appearance: FinancialAppearanceConfig,
     showWalletSelector: Boolean,
-    showQuickActionsSheet: Boolean,
     onSearchClick: () -> Unit,
     onOpenWalletSelector: () -> Unit,
     onDismissWalletSelector: () -> Unit,
     onSelectWallet: (Long, String?) -> Unit,
     onManageWalletsClick: () -> Unit,
     onPeriodSelected: (DashboardPeriod) -> Unit,
-    onCategoryClick: (Long, Date, Date) -> Unit,
-    onQuickActionClick: (OverviewQuickAction) -> Unit,
-    onReorderQuickActions: (List<OverviewQuickAction>) -> Unit,
-    onOpenQuickActionsSheet: () -> Unit,
-    onDismissQuickActionsSheet: () -> Unit,
+    onAddTransactionClick: () -> Unit,
+    onAddTransferClick: () -> Unit,
     onSeeAllTransactionsClick: () -> Unit,
     onRecentTransactionClick: (Long) -> Unit
 ) {
@@ -268,9 +193,6 @@ internal fun OverviewDashboardScreen(
 
     val recentItems = remember(uiState.recentTransactions) {
         uiState.recentTransactions.take(RECENT_ACTIVITY_HOME_LIMIT)
-    }
-    val homeQuickActions = remember(quickActions) {
-        quickActions.take(HOME_QUICK_ACTIONS_LIMIT)
     }
     val incomeColor = appearance.customIncomeColor ?: semanticColors.incomeColor
     val expenseColor = appearance.customExpenseColor ?: semanticColors.expenseColor
@@ -315,7 +237,7 @@ internal fun OverviewDashboardScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp)
+                        .padding(bottom = 12.dp)
                         .testTag("overview_dashboard_body"),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -326,21 +248,9 @@ internal fun OverviewDashboardScreen(
                         onPeriodSelected = onPeriodSelected
                     )
 
-                    OverviewTopCategoriesRow(
-                        categories = uiState.topCategories,
-                        surfaceColor = canvasColor,
-                        isDark = isDark,
-                        onCategoryClick = { catId ->
-                            onCategoryClick(catId, uiState.periodStartDate, uiState.periodEndDate)
-                        }
-                    )
-
-                    OverviewQuickActionsSection(
-                        visibleActions = homeQuickActions,
-                        allActions = quickActions,
-                        onSeeAllClick = onOpenQuickActionsSheet,
-                        onQuickActionClick = onQuickActionClick,
-                        onReorderQuickActions = onReorderQuickActions
+                    OverviewPrimaryActionButtons(
+                        onAddTransactionClick = onAddTransactionClick,
+                        onAddTransferClick = onAddTransferClick
                     )
 
                     OverviewRecentActivitySection(
@@ -365,19 +275,6 @@ internal fun OverviewDashboardScreen(
             onDismiss = onDismissWalletSelector,
             onSelectWallet = onSelectWallet,
             onManageWalletsClick = onManageWalletsClick
-        )
-    }
-
-    if (showQuickActionsSheet) {
-        OverviewAllQuickActionsSheet(
-            actions = quickActions,
-            isDark = isDark,
-            onDismiss = onDismissQuickActionsSheet,
-            onActionClick = { action ->
-                onDismissQuickActionsSheet()
-                onQuickActionClick(action)
-            },
-            onReorder = onReorderQuickActions
         )
     }
 }
@@ -506,7 +403,7 @@ private fun OverviewHeroSection(
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
-                text = stringResource(id = R.string.overview_total_balance),
+                text = stringResource(id = R.string.overview_net_worth),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = colorScheme.onSurfaceVariant,
@@ -515,7 +412,7 @@ private fun OverviewHeroSection(
             )
 
             Text(
-                text = uiState.totalBalanceFormatted,
+                text = uiState.netWorthFormatted,
                 fontFamily = GoogleSansCodeFontFamily,
                 fontSize = 28.sp,
                 lineHeight = 34.sp,
@@ -525,6 +422,18 @@ private fun OverviewHeroSection(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("overview_hero_amount")
             )
+
+            if (uiState.netWorthBreakdownText.isNotEmpty()) {
+                Text(
+                    text = uiState.netWorthBreakdownText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("overview_net_worth_breakdown")
+                )
+            }
 
             Spacer(modifier = Modifier.height(2.dp))
 
@@ -742,75 +651,74 @@ private fun OverviewMiniBarChart(
 }
 
 @Composable
-private fun OverviewTopCategoriesRow(
-    categories: List<DashboardCategorySummary>,
-    surfaceColor: Color,
-    isDark: Boolean,
-    onCategoryClick: (Long) -> Unit
+private fun OverviewPrimaryActionButtons(
+    onAddTransactionClick: () -> Unit,
+    onAddTransferClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    if (categories.isEmpty()) {
-        Text(
-            text = stringResource(id = R.string.overview_no_categories),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        )
-        return
-    }
-
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("overview_action_buttons"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        categories.forEachIndexed { index, category ->
-            if (index > 0) {
-                VerticalDivider(
-                    modifier = Modifier.height(64.dp),
-                    thickness = 1.dp,
-                    color = colorScheme.outlineVariant
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onCategoryClick(category.categoryId) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                CategoryAvatar(
-                    icon = category.icon,
-                    size = 42.dp,
-                    containerSurface = surfaceColor,
-                    isDarkSurface = isDark,
-                    contentDescription = category.name
-                )
-                Text(
-                    text = category.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = category.formattedAmount,
-                    fontFamily = GoogleSansCodeFontFamily,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Button(
+            onClick = onAddTransactionClick,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colorScheme.primary,
+                contentColor = colorScheme.onPrimary
+            ),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .testTag("overview_btn_add_transaction")
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_add_24dp),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(id = R.string.overview_action_add_transaction),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        FilledTonalButton(
+            onClick = onAddTransferClick,
+            shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colorScheme.secondaryContainer,
+                contentColor = colorScheme.onSecondaryContainer
+            ),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("overview_btn_add_transfer")
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_transfer_24dp),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(id = R.string.overview_action_add_transfer),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -855,184 +763,6 @@ private fun OverviewSectionHeader(
                 contentDescription = null,
                 tint = colorScheme.primary,
                 modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun OverviewQuickActionsSection(
-    visibleActions: List<OverviewQuickAction>,
-    allActions: List<OverviewQuickAction>,
-    onSeeAllClick: () -> Unit,
-    onQuickActionClick: (OverviewQuickAction) -> Unit,
-    onReorderQuickActions: (List<OverviewQuickAction>) -> Unit
-) {
-    val haptics = LocalHapticFeedback.current
-    var dragIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var slotWidthPx by remember { mutableFloatStateOf(0f) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        OverviewSectionHeader(
-            title = stringResource(id = R.string.overview_quick_actions),
-            actionLabel = stringResource(id = R.string.overview_see_all),
-            onActionClick = onSeeAllClick
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .testTag("overview_quick_actions_row"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            visibleActions.forEachIndexed { index, action ->
-                val isDragging = dragIndex == index
-                val canDragInline = !action.isPinned && index in 2 until visibleActions.size
-                val dragModifier = if (canDragInline) {
-                    Modifier.pointerInput(action, allActions) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                dragIndex = index
-                                dragOffsetX = 0f
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragOffsetX += dragAmount
-                            },
-                            onDragEnd = {
-                                val threshold = if (slotWidthPx > 0f) slotWidthPx * 0.45f else 80f
-                                val targetIndex = when {
-                                    dragOffsetX > threshold && index + 1 < visibleActions.size -> index + 1
-                                    dragOffsetX < -threshold && index - 1 >= 2 -> index - 1
-                                    else -> index
-                                }
-                                if (targetIndex != index && !visibleActions[targetIndex].isPinned) {
-                                    val updated = allActions.toMutableList()
-                                    val moved = updated.removeAt(index)
-                                    updated.add(targetIndex, moved)
-                                    onReorderQuickActions(updated)
-                                }
-                                dragIndex = -1
-                                dragOffsetX = 0f
-                            },
-                            onDragCancel = {
-                                dragIndex = -1
-                                dragOffsetX = 0f
-                            }
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-
-                QuickActionTile(
-                    action = action,
-                    onClick = { onQuickActionClick(action) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .onSizeChanged { size ->
-                            if (size.width > 0) {
-                                slotWidthPx = size.width.toFloat()
-                            }
-                        }
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer {
-                            translationX = if (isDragging) dragOffsetX else 0f
-                            scaleX = if (isDragging) 1.06f else 1f
-                            scaleY = if (isDragging) 1.06f else 1f
-                        }
-                        .then(dragModifier)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickActionTile(
-    action: OverviewQuickAction,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val homeLabel = stringResource(id = action.homeLabelRes)
-    val contentDesc = stringResource(id = action.sheetLabelRes)
-
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
-            .testTag("overview_quick_action_${action.storageKey}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.primaryContainer,
-            modifier = Modifier.size(50.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                QuickActionIcon(
-                    action = action,
-                    tint = colorScheme.primary,
-                    contentDescription = contentDesc,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-        Text(
-            text = homeLabel,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun QuickActionIcon(
-    action: OverviewQuickAction,
-    tint: Color,
-    contentDescription: String?,
-    modifier: Modifier = Modifier
-) {
-    when (action) {
-        OverviewQuickAction.EXPORT -> Icon(
-            imageVector = ExportUploadIcon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = modifier
-        )
-        else -> {
-            val iconRes = when (action) {
-                OverviewQuickAction.EXPENSE -> R.drawable.ic_add_24dp
-                OverviewQuickAction.TRANSFER -> R.drawable.ic_transfer_24dp
-                OverviewQuickAction.SPENDING_OVERVIEW -> R.drawable.ic_equalizer_24dp
-                OverviewQuickAction.CALCULATOR -> R.drawable.ic_calculator_24dp
-                OverviewQuickAction.NEW_INCOME -> R.drawable.ic_cash_multiple_24dp
-                OverviewQuickAction.NEW_BUDGET -> R.drawable.ic_budget_24dp
-                OverviewQuickAction.NEW_SAVING -> R.drawable.ic_saving_24dp
-                OverviewQuickAction.NEW_DEBT -> R.drawable.ic_debt_24dp
-                OverviewQuickAction.CALENDAR -> R.drawable.ic_calendar_black_24dp
-                OverviewQuickAction.EXPORT -> R.drawable.ic_share_black_24dp
-            }
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = modifier
             )
         }
     }
@@ -1199,207 +929,6 @@ private fun OverviewRecentTransactionRow(
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OverviewAllQuickActionsSheet(
-    actions: List<OverviewQuickAction>,
-    isDark: Boolean,
-    onDismiss: () -> Unit,
-    onActionClick: (OverviewQuickAction) -> Unit,
-    onReorder: (List<OverviewQuickAction>) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val colorScheme = MaterialTheme.colorScheme
-    val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val fallbackStepPx = with(density) { 56.dp.toPx() }
-    val itemColor = segmentedListItemColor(colorScheme, isDark)
-
-    var workingOrder by remember(actions) { mutableStateOf(actions) }
-    var draggingAction by remember { mutableStateOf<OverviewQuickAction?>(null) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var rowHeightPx by remember { mutableFloatStateOf(fallbackStepPx) }
-    val firstDraggableIndex = OverviewQuickAction.PINNED_ACTIONS.size
-
-    fun handleDragStart(action: OverviewQuickAction) {
-        draggingAction = action
-        dragOffsetY = 0f
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    }
-
-    fun handleDragDelta(deltaY: Float) {
-        val active = draggingAction ?: return
-        val currentIdx = workingOrder.indexOf(active)
-        if (currentIdx < firstDraggableIndex) {
-            return
-        }
-        dragOffsetY += deltaY
-        val step = if (rowHeightPx > 0f) rowHeightPx else fallbackStepPx
-        val swapThreshold = step * 0.55f
-        if (dragOffsetY > swapThreshold && currentIdx + 1 < workingOrder.size) {
-            val updated = workingOrder.toMutableList()
-            updated.removeAt(currentIdx)
-            updated.add(currentIdx + 1, active)
-            workingOrder = updated
-            dragOffsetY -= step
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        } else if (dragOffsetY < -swapThreshold && currentIdx - 1 >= firstDraggableIndex) {
-            val updated = workingOrder.toMutableList()
-            updated.removeAt(currentIdx)
-            updated.add(currentIdx - 1, active)
-            workingOrder = updated
-            dragOffsetY += step
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    fun finishDrag() {
-        if (draggingAction != null) {
-            draggingAction = null
-            dragOffsetY = 0f
-            onReorder(workingOrder)
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = segmentedListCanvasColor(colorScheme, isDark)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(id = R.string.overview_quick_actions_sheet_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            Text(
-                text = stringResource(id = R.string.overview_quick_actions_reorder_hint),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                workingOrder.forEachIndexed { index, action ->
-                    val isDragging = draggingAction == action
-                    val shape = staticSegmentedItemShape(index = index, count = workingOrder.size)
-                    val rowBg = if (isDragging) colorScheme.secondaryContainer else itemColor
-                    val rowLongPressDrag = if (!action.isPinned) {
-                        Modifier.pointerInput(action) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { handleDragStart(action) },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    handleDragDelta(dragAmount.y)
-                                },
-                                onDragEnd = { finishDrag() },
-                                onDragCancel = { finishDrag() }
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
-
-                    Surface(
-                        onClick = { onActionClick(action) },
-                        shape = shape,
-                        color = rowBg,
-                        shadowElevation = if (isDragging) 6.dp else 0.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { size ->
-                                if (size.height > 0) {
-                                    rowHeightPx = size.height.toFloat()
-                                }
-                            }
-                            .zIndex(if (isDragging) 1f else 0f)
-                            .graphicsLayer {
-                                if (isDragging) {
-                                    translationY = dragOffsetY
-                                    scaleX = 1.02f
-                                    scaleY = 1.02f
-                                }
-                            }
-                            .then(rowLongPressDrag)
-                            .testTag("overview_sheet_action_${action.storageKey}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            QuickActionIcon(
-                                action = action,
-                                tint = colorScheme.primary,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(
-                                text = stringResource(id = action.sheetLabelRes),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (action.isPinned) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colorScheme.primaryContainer
-                                ) {
-                                    Text(
-                                        text = stringResource(id = R.string.overview_quick_action_pinned),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .pointerInput(action) {
-                                            detectDragGestures(
-                                                onDragStart = { handleDragStart(action) },
-                                                onDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    handleDragDelta(dragAmount.y)
-                                                },
-                                                onDragEnd = { finishDrag() },
-                                                onDragCancel = { finishDrag() }
-                                            )
-                                        }
-                                        .testTag("overview_sheet_drag_${action.storageKey}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = DragHandleIcon,
-                                        contentDescription = null,
-                                        tint = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }

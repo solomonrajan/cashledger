@@ -38,15 +38,9 @@ import androidx.loader.app.LoaderManager
 import androidx.loader.content.Loader
 import com.oriondev.moneywallet.storage.preference.CurrentWalletController
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.activity.CalculatorActivity
-import com.oriondev.moneywallet.ui.activity.CalendarActivity
-import com.oriondev.moneywallet.ui.activity.ImportExportActivity
 import com.oriondev.moneywallet.ui.activity.MainActivity
 import com.oriondev.moneywallet.ui.activity.MainNavigationHost
-import com.oriondev.moneywallet.ui.activity.NewEditBudgetActivity
-import com.oriondev.moneywallet.ui.activity.NewEditDebtActivity
 import com.oriondev.moneywallet.ui.activity.NewEditItemActivity
-import com.oriondev.moneywallet.ui.activity.NewEditSavingActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
 import com.oriondev.moneywallet.ui.activity.NewEditTransferActivity
 import com.oriondev.moneywallet.ui.activity.SearchActivity
@@ -56,13 +50,11 @@ import com.oriondev.moneywallet.ui.screen.DashboardPeriod
 import com.oriondev.moneywallet.ui.screen.OverviewDashboardLoader
 import com.oriondev.moneywallet.ui.screen.OverviewDashboardScreen
 import com.oriondev.moneywallet.ui.screen.OverviewDashboardUiState
-import com.oriondev.moneywallet.ui.screen.OverviewQuickAction
 import com.oriondev.moneywallet.ui.screen.TransactionComposeData
 import com.oriondev.moneywallet.ui.screen.rememberFinancialAppearanceConfig
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.view.theme.ITheme
 import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
-import java.util.Date
 
 class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngine.ThemeObserver {
 
@@ -74,9 +66,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
     private var mThemeVersion by mutableIntStateOf(0)
     private var mSelectedPeriod by mutableStateOf(DashboardPeriod.THIS_MONTH)
     private var mUiState by mutableStateOf(OverviewDashboardUiState())
-    private var mQuickActions by mutableStateOf(OverviewQuickAction.loadOrderedActions())
     private var mShowWalletSelector by mutableStateOf(false)
-    private var mShowQuickActionsSheet by mutableStateOf(false)
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -133,21 +123,8 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                     }
                 }
                 val onPeriodSelectedCb = remember(this) { { period: DashboardPeriod -> selectPeriod(period) } }
-                val onCategoryClickCb = remember(this) {
-                    { categoryId: Long, startDate: Date, endDate: Date ->
-                        openCategoryTransactions(categoryId, startDate, endDate)
-                    }
-                }
-                val onQuickActionClickCb = remember(this) {
-                    { action: OverviewQuickAction -> handleQuickAction(action) }
-                }
-                val onReorderQuickActionsCb = remember(this) {
-                    { updated: List<OverviewQuickAction> ->
-                        mQuickActions = OverviewQuickAction.saveOrderedActions(updated)
-                    }
-                }
-                val onOpenQuickSheetCb = remember(this) { { mShowQuickActionsSheet = true } }
-                val onDismissQuickSheetCb = remember(this) { { mShowQuickActionsSheet = false } }
+                val onAddTransactionCb = remember(this) { { launchNewTransaction() } }
+                val onAddTransferCb = remember(this) { { launchNewTransfer() } }
                 val onSeeAllTxCb = remember(this) {
                     {
                         (activity as? MainNavigationHost)?.navigateToSection(MainActivity.ID_SECTION_TRANSACTIONS)
@@ -160,21 +137,16 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
                     val appearance = rememberFinancialAppearanceConfig(mTheme, themeVersion = mThemeVersion)
                     OverviewDashboardScreen(
                         uiState = mUiState,
-                        quickActions = mQuickActions,
                         appearance = appearance,
                         showWalletSelector = mShowWalletSelector,
-                        showQuickActionsSheet = mShowQuickActionsSheet,
                         onSearchClick = onSearchClickCb,
                         onOpenWalletSelector = onOpenWalletSelectorCb,
                         onDismissWalletSelector = onDismissWalletSelectorCb,
                         onSelectWallet = onSelectWalletCb,
                         onManageWalletsClick = onManageWalletsCb,
                         onPeriodSelected = onPeriodSelectedCb,
-                        onCategoryClick = onCategoryClickCb,
-                        onQuickActionClick = onQuickActionClickCb,
-                        onReorderQuickActions = onReorderQuickActionsCb,
-                        onOpenQuickActionsSheet = onOpenQuickSheetCb,
-                        onDismissQuickActionsSheet = onDismissQuickSheetCb,
+                        onAddTransactionClick = onAddTransactionCb,
+                        onAddTransferClick = onAddTransferCb,
                         onSeeAllTransactionsClick = onSeeAllTxCb,
                         onRecentTransactionClick = onRecentTxClickCb
                     )
@@ -185,7 +157,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
 
     override fun onResume() {
         super.onResume()
-        mQuickActions = OverviewQuickAction.loadOrderedActions()
         val sig = TransactionComposeData.currentFormattingSignature()
         if (sig != mLastFormattingSignature) {
             mLastFormattingSignature = sig
@@ -212,23 +183,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         LoaderManager.getInstance(this).restartLoader(LOADER_DASHBOARD, null, mLoaderCallbacks)
     }
 
-    private fun handleQuickAction(action: OverviewQuickAction) {
-        when (action) {
-            OverviewQuickAction.EXPENSE,
-            OverviewQuickAction.NEW_INCOME -> launchNewTransaction()
-            OverviewQuickAction.TRANSFER -> launchNewTransfer()
-            OverviewQuickAction.SPENDING_OVERVIEW -> {
-                (activity as? MainNavigationHost)?.navigateToSection(MainActivity.ID_SECTION_OVERVIEW)
-            }
-            OverviewQuickAction.CALCULATOR -> startActivity(Intent(activity, CalculatorActivity::class.java))
-            OverviewQuickAction.EXPORT -> startActivity(Intent(activity, ImportExportActivity::class.java))
-            OverviewQuickAction.NEW_BUDGET -> launchNewItem(NewEditBudgetActivity::class.java)
-            OverviewQuickAction.NEW_SAVING -> launchNewItem(NewEditSavingActivity::class.java)
-            OverviewQuickAction.NEW_DEBT -> launchNewItem(NewEditDebtActivity::class.java)
-            OverviewQuickAction.CALENDAR -> startActivity(Intent(activity, CalendarActivity::class.java))
-        }
-    }
-
     private fun refreshDashboard() {
         mUiState = mUiState.copy(isRefreshing = true)
         LoaderManager.getInstance(this).restartLoader(LOADER_DASHBOARD, null, mLoaderCallbacks)
@@ -243,15 +197,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         LoaderManager.getInstance(this).restartLoader(LOADER_DASHBOARD, null, mLoaderCallbacks)
     }
 
-    private fun openCategoryTransactions(categoryId: Long, startDate: Date, endDate: Date) {
-        val intent = Intent(activity, TransactionListActivity::class.java).apply {
-            putExtra(TransactionListActivity.CATEGORY_ID, categoryId)
-            putExtra(TransactionListActivity.START_DATE, startDate)
-            putExtra(TransactionListActivity.END_DATE, endDate)
-        }
-        startActivity(intent)
-    }
-
     private fun launchNewTransaction() {
         val intent = Intent(activity, NewEditTransactionActivity::class.java).apply {
             putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
@@ -262,13 +207,6 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
 
     private fun launchNewTransfer() {
         val intent = Intent(activity, NewEditTransferActivity::class.java).apply {
-            putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
-        }
-        startActivity(intent)
-    }
-
-    private fun launchNewItem(activityClass: Class<*>) {
-        val intent = Intent(activity, activityClass).apply {
             putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
         }
         startActivity(intent)
