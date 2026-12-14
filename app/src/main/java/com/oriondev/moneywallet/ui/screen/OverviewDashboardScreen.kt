@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +99,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -111,6 +113,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -539,6 +542,25 @@ private fun OverviewHeroCompositeCard(
     val maskedText = stringResource(R.string.overview_masked_amount)
     val netWorthDisplay = if (hideAmounts) maskedText else uiState.netWorthFormatted
     val sunnyShape = MaterialShapes.Sunny.toShape()
+    val heroTopShape = RoundedCornerShape(
+        topStart = 32.dp,
+        topEnd = 32.dp,
+        bottomStart = 12.dp,
+        bottomEnd = 12.dp
+    )
+    val flowStartShape = RoundedCornerShape(
+        topStart = 8.dp,
+        topEnd = 8.dp,
+        bottomStart = 24.dp,
+        bottomEnd = 8.dp
+    )
+    val flowMiddleShape = RoundedCornerShape(8.dp)
+    val flowEndShape = RoundedCornerShape(
+        topStart = 8.dp,
+        topEnd = 8.dp,
+        bottomStart = 8.dp,
+        bottomEnd = 24.dp
+    )
 
     val primaryMorph = remember { Morph(MaterialShapes.SoftBurst, MaterialShapes.Cookie9Sided) }
     val secondaryMorph = remember { Morph(MaterialShapes.Clover4Leaf, MaterialShapes.Sunny) }
@@ -546,42 +568,54 @@ private fun OverviewHeroCompositeCard(
     val runAmbientAnimation = remember { isAmbientAnimationEnabled() }
     val ambientShapes = rememberHeroAmbientShapes(enabled = runAmbientAnimation)
 
+    val heroBrush = remember(colorScheme) {
+        Brush.linearGradient(
+            colors = listOf(
+                colorScheme.primaryContainer,
+                colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                colorScheme.tertiaryContainer.copy(alpha = 0.52f)
+            ),
+            start = Offset.Zero,
+            end = Offset(900f, 620f)
+        )
+    }
+
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .clip(heroTopShape)
                 .background(colorScheme.primaryContainer)
+                .background(heroBrush)
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 drawMorphPolygon(
                     morph = primaryMorph,
                     progress = ambientShapes.primaryMorphProgress,
-                    center = Offset(size.width * 0.86f, size.height * 0.24f),
-                    targetSize = size.height * 1.05f,
+                    center = Offset(size.width * 0.87f, size.height * 0.22f),
+                    targetSize = size.height * 1.12f,
                     rotationDeg = ambientShapes.primaryRotation,
-                    color = colorScheme.primary.copy(alpha = 0.12f)
+                    color = colorScheme.primary.copy(alpha = 0.16f)
                 )
                 drawMorphPolygon(
                     morph = secondaryMorph,
                     progress = ambientShapes.secondaryMorphProgress,
-                    center = Offset(size.width * 0.12f, size.height * 0.88f),
-                    targetSize = size.height * 0.82f,
+                    center = Offset(size.width * 0.10f, size.height * 0.88f),
+                    targetSize = size.height * 0.86f,
                     rotationDeg = ambientShapes.secondaryRotation,
-                    color = colorScheme.tertiary.copy(alpha = 0.10f)
+                    color = colorScheme.tertiary.copy(alpha = 0.16f)
                 )
                 drawMorphPolygon(
                     morph = accentMorph,
                     progress = ambientShapes.primaryMorphProgress,
-                    center = Offset(size.width * 0.56f, size.height * 0.94f),
-                    targetSize = size.height * 0.48f,
+                    center = Offset(size.width * 0.56f, size.height * 0.96f),
+                    targetSize = size.height * 0.52f,
                     rotationDeg = -ambientShapes.primaryRotation * 0.6f,
-                    color = colorScheme.secondary.copy(alpha = 0.08f)
+                    color = colorScheme.secondary.copy(alpha = 0.12f)
                 )
             }
 
@@ -596,26 +630,29 @@ private fun OverviewHeroCompositeCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onNetWorthClick)
-                            .padding(horizontal = 2.dp, vertical = 3.dp)
-                            .testTag("overview_net_worth_button"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        modifier = Modifier.testTag("overview_net_worth_button"),
+                        shape = CircleShape,
+                        color = colorScheme.surface.copy(alpha = 0.66f),
+                        onClick = onNetWorthClick
                     ) {
-                        Text(
-                            text = stringResource(R.string.overview_net_worth),
-                            style = MaterialTheme.typography.titleSmallEmphasized,
-                            color = colorScheme.onPrimaryContainer.copy(alpha = 0.90f)
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_right_black_24dp),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                        )
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.overview_net_worth),
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                color = colorScheme.onSurface
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right_black_24dp),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = colorScheme.onSurface.copy(alpha = 0.80f)
+                            )
+                        }
                     }
 
                     Row(
@@ -627,21 +664,26 @@ private fun OverviewHeroCompositeCard(
                             onPeriodSelected = onPeriodSelected
                         )
 
-                        IconButton(
-                            onClick = onToggleHideAmounts,
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier
-                                .size(32.dp)
-                                .testTag("overview_toggle_visibility")
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.surface.copy(alpha = 0.66f)
                         ) {
-                            Icon(
-                                imageVector = if (hideAmounts) VisibilityOnIcon else VisibilityOffIcon,
-                                contentDescription = stringResource(
-                                    if (hideAmounts) R.string.overview_show_amounts else R.string.overview_hide_amounts
-                                ),
-                                modifier = Modifier.size(18.dp),
-                                tint = colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
+                            IconButton(
+                                onClick = onToggleHideAmounts,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .testTag("overview_toggle_visibility")
+                            ) {
+                                Icon(
+                                    imageVector = if (hideAmounts) VisibilityOnIcon else VisibilityOffIcon,
+                                    contentDescription = stringResource(
+                                        if (hideAmounts) R.string.overview_show_amounts else R.string.overview_hide_amounts
+                                    ),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colorScheme.onSurface.copy(alpha = 0.85f)
+                                )
+                            }
                         }
                     }
                 }
@@ -657,18 +699,24 @@ private fun OverviewHeroCompositeCard(
                     },
                     label = "NetWorthDisplayTransition"
                 ) { valueText ->
+                    val netWorthFontSize = when {
+                        valueText.length >= 16 -> 32.sp
+                        valueText.length >= 13 -> 36.sp
+                        else -> 41.sp
+                    }
                     Text(
                         text = valueText,
                         style = MaterialTheme.typography.displayMediumEmphasized.copy(
                             fontFamily = GoogleSansCodeFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 40.sp,
-                            lineHeight = 44.sp,
-                            letterSpacing = (-1.0).sp,
+                            fontSize = netWorthFontSize,
+                            lineHeight = 45.sp,
+                            letterSpacing = (-1.1).sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colorScheme.onPrimaryContainer,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("overview_net_worth_value")
                     )
@@ -688,7 +736,7 @@ private fun OverviewHeroCompositeCard(
                         if (keptPercent != null) {
                             Surface(
                                 shape = CircleShape,
-                                color = colorScheme.surface.copy(alpha = 0.78f)
+                                color = colorScheme.surface.copy(alpha = 0.84f)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -728,7 +776,7 @@ private fun OverviewHeroCompositeCard(
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = GoogleSansFlexSlantedAccentFontFamily
                                 ),
-                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -739,8 +787,10 @@ private fun OverviewHeroCompositeCard(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             HeroFlowSubTile(
                 label = stringResource(R.string.overview_flow_in),
@@ -754,7 +804,10 @@ private fun OverviewHeroCompositeCard(
                 incomeColor = incomeColor,
                 expenseColor = expenseColor,
                 containerColor = subTileColor,
-                modifier = Modifier.weight(1f)
+                shape = flowStartShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
 
             HeroFlowSubTile(
@@ -769,7 +822,10 @@ private fun OverviewHeroCompositeCard(
                 incomeColor = incomeColor,
                 expenseColor = expenseColor,
                 containerColor = subTileColor,
-                modifier = Modifier.weight(1f)
+                shape = flowMiddleShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
 
             HeroFlowKeptTile(
@@ -783,7 +839,10 @@ private fun OverviewHeroCompositeCard(
                 incomeColor = incomeColor,
                 expenseColor = expenseColor,
                 containerColor = subTileColor,
-                modifier = Modifier.weight(1f)
+                shape = flowEndShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
         }
     }
@@ -802,7 +861,7 @@ private fun PeriodSelectorChip(
         Surface(
             modifier = Modifier.testTag("overview_period_pill"),
             shape = CircleShape,
-            color = colorScheme.surface.copy(alpha = 0.62f),
+            color = colorScheme.surface.copy(alpha = 0.66f),
             onClick = { expanded = true }
         ) {
             Row(
@@ -813,14 +872,14 @@ private fun PeriodSelectorChip(
                 Text(
                     text = stringResource(selectedPeriod.labelRes),
                     style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = colorScheme.onPrimaryContainer,
+                    color = colorScheme.onSurface,
                     maxLines = 1
                 )
                 Icon(
                     painter = painterResource(R.drawable.ic_expand_more_black_24dp),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = colorScheme.onPrimaryContainer
+                    tint = colorScheme.onSurface.copy(alpha = 0.80f)
                 )
             }
         }
@@ -865,11 +924,13 @@ private fun HeroFlowSubTile(
     incomeColor: Color,
     expenseColor: Color,
     containerColor: Color,
+    shape: RoundedCornerShape,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
+        shape = shape,
         color = containerColor
     ) {
         HeroFlowTileBody(
@@ -879,7 +940,7 @@ private fun HeroFlowSubTile(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(CircleShape)
                         .background(chipBackground),
                     contentAlignment = Alignment.Center
                 ) {
@@ -903,6 +964,7 @@ private fun HeroFlowSubTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HeroFlowKeptTile(
     label: String,
@@ -915,11 +977,14 @@ private fun HeroFlowKeptTile(
     incomeColor: Color,
     expenseColor: Color,
     containerColor: Color,
+    shape: RoundedCornerShape,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val sunnyBadgeShape = MaterialShapes.Sunny.toShape()
     Surface(
         modifier = modifier,
+        shape = shape,
         color = containerColor
     ) {
         HeroFlowTileBody(
@@ -929,14 +994,14 @@ private fun HeroFlowKeptTile(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(sunnyBadgeShape)
                         .background(accentColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(iconRes),
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(12.dp),
                         tint = accentColor
                     )
                 }
@@ -969,50 +1034,69 @@ private fun HeroFlowTileBody(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+            .fillMaxSize()
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
             badgeContent()
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMediumEmphasized,
                 color = colorScheme.onSurfaceVariant,
-                maxLines = 1
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         AnimatedContent(
             targetState = amount,
+            contentAlignment = Alignment.Center,
             transitionSpec = {
                 (fadeIn(motionScheme.defaultEffectsSpec()) +
                     slideInVertically(motionScheme.fastSpatialSpec()) { it / 3 }) togetherWith
                     (fadeOut(motionScheme.fastEffectsSpec()) +
                         slideOutVertically(motionScheme.fastEffectsSpec()) { -it / 3 })
             },
+            modifier = Modifier.fillMaxWidth(),
             label = "FlowTileAmountTransition"
         ) { displayValue ->
+            val tileFontSize = when {
+                displayValue.length >= 14 -> 11.sp
+                displayValue.length >= 11 -> 12.sp
+                displayValue.length >= 8 -> 13.sp
+                else -> 15.sp
+            }
             Text(
                 text = displayValue,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontFamily = GoogleSansCodeFontFamily,
                     fontWeight = FontWeight.Bold,
+                    fontSize = tileFontSize,
+                    lineHeight = 18.sp,
                     fontFeatureSettings = "tnum"
                 ),
                 color = valueColor,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
         if (deltaPercent != null) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
             ) {
                 Icon(
                     imageVector = if (deltaArrowUp) ArrowUpSmallIcon else ArrowDownSmallIcon,
@@ -1024,7 +1108,9 @@ private fun HeroFlowTileBody(
                     text = "$deltaPercent%",
                     style = MaterialTheme.typography.labelSmallEmphasized,
                     color = deltaColor,
-                    maxLines = 1
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         } else {
@@ -1032,7 +1118,9 @@ private fun HeroFlowTileBody(
                 text = "—",
                 style = MaterialTheme.typography.labelSmall,
                 color = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                maxLines = 1
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

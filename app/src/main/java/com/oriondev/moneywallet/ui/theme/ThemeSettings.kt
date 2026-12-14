@@ -87,10 +87,38 @@ enum class AppThemeMode(
     }
 }
 
+/**
+ * Supported Material Design 3 Dynamic Color schemes when Material You is active.
+ */
+enum class DynamicPaletteStyle(
+    val storageKey: String,
+    @StringRes val labelRes: Int
+) {
+    FRUIT_SALAD(
+        storageKey = "fruit_salad",
+        labelRes = R.string.setting_item_ui_palette_fruit_salad
+    ),
+    EXPRESSIVE(
+        storageKey = "expressive",
+        labelRes = R.string.setting_item_ui_palette_expressive
+    ),
+    TONAL_SPOT(
+        storageKey = "tonal_spot",
+        labelRes = R.string.setting_item_ui_palette_tonal_spot
+    );
+
+    companion object {
+        fun fromStorageKey(key: String?): DynamicPaletteStyle {
+            return entries.firstOrNull { it.storageKey == key } ?: FRUIT_SALAD
+        }
+    }
+}
+
 @Immutable
 data class ThemeSettingsState(
     val mode: AppThemeMode = AppThemeMode.SYSTEM_DEFAULT,
-    val useDynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val useDynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+    val paletteStyle: DynamicPaletteStyle = DynamicPaletteStyle.FRUIT_SALAD
 )
 
 /**
@@ -102,6 +130,7 @@ object ThemePreferencesStore {
     private const val DATASTORE_NAME = "cash_ledger_theme_preferences"
     private val KEY_THEME_MODE = stringPreferencesKey("app_theme_mode")
     private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color_enabled")
+    private val KEY_DYNAMIC_PALETTE_STYLE = stringPreferencesKey("dynamic_palette_style")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dataStoreCache = ConcurrentHashMap<String, DataStore<Preferences>>()
@@ -127,6 +156,7 @@ object ThemePreferencesStore {
                 store.edit { mutable ->
                     mutable[KEY_THEME_MODE] = initial.mode.storageKey
                     mutable[KEY_DYNAMIC_COLOR] = initial.useDynamicColor
+                    mutable[KEY_DYNAMIC_PALETTE_STYLE] = initial.paletteStyle.storageKey
                 }
                 initial
             } else {
@@ -137,7 +167,8 @@ object ThemePreferencesStore {
                 withContext(Dispatchers.Main.immediate) {
                     ThemeEngine.applyPersistedSettings(
                         mode = persisted.mode,
-                        dynamicColorEnabled = persisted.useDynamicColor
+                        dynamicColorEnabled = persisted.useDynamicColor,
+                        paletteStyle = persisted.paletteStyle
                     )
                 }
             }
@@ -153,7 +184,8 @@ object ThemePreferencesStore {
         _state.value = updated
         ThemeEngine.applyPersistedSettings(
             mode = updated.mode,
-            dynamicColorEnabled = updated.useDynamicColor
+            dynamicColorEnabled = updated.useDynamicColor,
+            paletteStyle = updated.paletteStyle
         )
         persistAsync(context, updated)
     }
@@ -168,7 +200,23 @@ object ThemePreferencesStore {
         _state.value = updated
         ThemeEngine.applyPersistedSettings(
             mode = updated.mode,
-            dynamicColorEnabled = updated.useDynamicColor
+            dynamicColorEnabled = updated.useDynamicColor,
+            paletteStyle = updated.paletteStyle
+        )
+        persistAsync(context, updated)
+    }
+
+    fun setPaletteStyle(context: Context, paletteStyle: DynamicPaletteStyle) {
+        val current = _state.value
+        if (current.paletteStyle == paletteStyle) {
+            return
+        }
+        val updated = current.copy(paletteStyle = paletteStyle)
+        _state.value = updated
+        ThemeEngine.applyPersistedSettings(
+            mode = updated.mode,
+            dynamicColorEnabled = updated.useDynamicColor,
+            paletteStyle = updated.paletteStyle
         )
         persistAsync(context, updated)
     }
@@ -176,17 +224,20 @@ object ThemePreferencesStore {
     suspend fun updateSettings(
         context: Context,
         mode: AppThemeMode = _state.value.mode,
-        useDynamicColor: Boolean = _state.value.useDynamicColor
+        useDynamicColor: Boolean = _state.value.useDynamicColor,
+        paletteStyle: DynamicPaletteStyle = _state.value.paletteStyle
     ): ThemeSettingsState {
         val updated = ThemeSettingsState(
             mode = mode,
-            useDynamicColor = useDynamicColor && isDynamicColorSupported()
+            useDynamicColor = useDynamicColor && isDynamicColorSupported(),
+            paletteStyle = paletteStyle
         )
         _state.value = updated
         withContext(Dispatchers.Main.immediate) {
             ThemeEngine.applyPersistedSettings(
                 mode = updated.mode,
-                dynamicColorEnabled = updated.useDynamicColor
+                dynamicColorEnabled = updated.useDynamicColor,
+                paletteStyle = updated.paletteStyle
             )
         }
         writeToDataStore(context, updated)
@@ -221,6 +272,7 @@ object ThemePreferencesStore {
         store.edit { prefs ->
             prefs[KEY_THEME_MODE] = state.mode.storageKey
             prefs[KEY_DYNAMIC_COLOR] = state.useDynamicColor
+            prefs[KEY_DYNAMIC_PALETTE_STYLE] = state.paletteStyle.storageKey
         }
     }
 
@@ -231,7 +283,10 @@ object ThemePreferencesStore {
         return ThemeSettingsState(
             mode = AppThemeMode.fromStorageKey(prefs[KEY_THEME_MODE] ?: fallback.mode.storageKey),
             useDynamicColor = (prefs[KEY_DYNAMIC_COLOR] ?: fallback.useDynamicColor) &&
-                isDynamicColorSupported()
+                isDynamicColorSupported(),
+            paletteStyle = DynamicPaletteStyle.fromStorageKey(
+                prefs[KEY_DYNAMIC_PALETTE_STYLE] ?: fallback.paletteStyle.storageKey
+            )
         )
     }
 

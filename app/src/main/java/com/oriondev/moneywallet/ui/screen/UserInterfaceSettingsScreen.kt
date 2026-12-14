@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.theme.AppThemeMode
+import com.oriondev.moneywallet.ui.theme.DynamicPaletteStyle
 import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
 import com.oriondev.moneywallet.ui.theme.LocalCashLedgerColors
 import com.oriondev.moneywallet.ui.theme.ThemeSettingsState
@@ -140,6 +141,7 @@ fun UserInterfaceSettingsScreen(
     formatSampleMoney: (CustomDigitsConfig) -> String,
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onDynamicColorChanged: (Boolean) -> Unit,
+    onPaletteStyleSelected: (DynamicPaletteStyle) -> Unit = {},
     onOpenDialog: (UserInterfaceDialogState) -> Unit,
     onDismissDialog: () -> Unit,
     onSaveCustomDigits: (CustomDigitsConfig) -> Unit,
@@ -166,7 +168,12 @@ fun UserInterfaceSettingsScreen(
     val endInset = if (fillsWindow) insetsPadding.calculateEndPadding(layoutDirection) else 0.dp
     val bottomInset = insetsPadding.calculateBottomPadding()
 
-    val themeItemCount = if (uiState.isDynamicColorSupported) 3 else 2
+    val showPaletteStyleSelector = uiState.isDynamicColorSupported && uiState.themeSettings.useDynamicColor
+    val themeItemCount = when {
+        showPaletteStyleSelector -> 4
+        uiState.isDynamicColorSupported -> 3
+        else -> 2
+    }
     val appearanceRows = remember(uiState) {
         listOf(
             AppearanceSettingItem(
@@ -255,8 +262,23 @@ fun UserInterfaceSettingsScreen(
                 }
             }
 
+            if (showPaletteStyleSelector) {
+                item(key = "dynamic_palette_style_item") {
+                    DynamicPaletteStyleCard(
+                        selectedStyle = uiState.themeSettings.paletteStyle,
+                        shape = settingsSegmentedShape(index = 2, count = themeItemCount),
+                        containerColor = itemColor,
+                        onStyleSelected = onPaletteStyleSelected
+                    )
+                }
+            }
+
             item(key = "semantic_colors_preview_item") {
-                val semanticIndex = if (uiState.isDynamicColorSupported) 2 else 1
+                val semanticIndex = when {
+                    showPaletteStyleSelector -> 3
+                    uiState.isDynamicColorSupported -> 2
+                    else -> 1
+                }
                 SemanticColorsPreviewCard(
                     shape = settingsSegmentedShape(index = semanticIndex, count = themeItemCount),
                     containerColor = itemColor
@@ -453,6 +475,71 @@ private fun DynamicColorToggleCard(
                 onCheckedChange = null,
                 modifier = Modifier.testTag("dynamic_color_switch")
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DynamicPaletteStyleCard(
+    selectedStyle: DynamicPaletteStyle,
+    shape: Shape,
+    containerColor: Color,
+    onStyleSelected: (DynamicPaletteStyle) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(id = R.string.setting_title_ui_palette_style),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(id = R.string.setting_summary_ui_palette_style),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dynamic_palette_style_segmented_row")
+            ) {
+                val styles = DynamicPaletteStyle.entries
+                styles.forEachIndexed { index, style ->
+                    SegmentedButton(
+                        selected = selectedStyle == style,
+                        onClick = { onStyleSelected(style) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = styles.size),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.testTag("palette_style_${style.storageKey}"),
+                        label = {
+                            Text(
+                                text = stringResource(id = style.labelRes),
+                                style = if (selectedStyle == style) {
+                                    MaterialTheme.typography.labelMediumEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelMedium
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            }
         }
     }
 }

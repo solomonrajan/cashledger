@@ -59,7 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import com.google.android.material.color.utilities.DynamicScheme
 import com.google.android.material.color.utilities.Hct
+import com.google.android.material.color.utilities.SchemeExpressive
+import com.google.android.material.color.utilities.SchemeFruitSalad
 import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.view.theme.ITheme
@@ -481,48 +484,31 @@ fun buildGoogleNeutralM3ColorScheme(
 }
 
 /**
- * Resolves the wallpaper-based Android 12+ Material You dynamic [ColorScheme] with standard
- * pastel container roles (preserving legibility of icons & tonal containers), falling back to
- * standard-contrast Tonal Spot if the system dynamic palette API throws.
+ * Resolves the wallpaper-based Android 12+ Material You dynamic [ColorScheme] using the selected
+ * Material 3 Expressive [paletteStyle] (`FRUIT_SALAD` by default for playful multi-hue color
+ * harmony, `EXPRESSIVE`, or `TONAL_SPOT`), extracted from the device wallpaper seed so every
+ * page shares one unified Material 3 Expressive palette.
  */
 @RequiresApi(Build.VERSION_CODES.S)
 fun buildDynamicM3ColorScheme(
     context: Context,
     isDark: Boolean,
-    isDeepDark: Boolean = false
+    isDeepDark: Boolean = false,
+    paletteStyle: DynamicPaletteStyle = DynamicPaletteStyle.FRUIT_SALAD
 ): ColorScheme {
-    val dynamicBase = try {
-        if (isDark) {
-            dynamicDarkColorScheme(context)
-        } else {
-            dynamicLightColorScheme(context)
-        }
-    } catch (_: RuntimeException) {
-        buildTonalSpotM3ColorScheme(
-            seedColorArgb = resolveDynamicSeedColor(context, isDark),
-            isDark = isDark,
-            isDeepDark = isDeepDark,
-            contrastLevel = 0.0
-        )
-    }
-    return if (isDark && isDeepDark) {
-        dynamicBase.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = lerp(dynamicBase.surfaceContainerLow, Color.Black, 0.45f),
-            surfaceContainer = lerp(dynamicBase.surfaceContainer, Color.Black, 0.40f),
-            surfaceContainerHigh = lerp(dynamicBase.surfaceContainerHigh, Color.Black, 0.35f),
-            surfaceContainerHighest = lerp(dynamicBase.surfaceContainerHighest, Color.Black, 0.30f)
-        )
-    } else {
-        dynamicBase
-    }
+    val seedColorArgb = resolveDynamicSeedColor(context, isDark)
+    return buildExpressiveM3ColorScheme(
+        seedColorArgb = seedColorArgb,
+        isDark = isDark,
+        isDeepDark = isDeepDark,
+        paletteStyle = paletteStyle,
+        contrastLevel = 0.0
+    )
 }
 
 /**
  * Resolves the active Material Design 3 [ColorScheme]:
- * - Uses Android 12+ Material You Dynamic Color when enabled.
+ * - Uses Android 12+ Material 3 Expressive Dynamic Color (`Fruit Salad`, `Expressive`, or `Tonal Spot`) when enabled.
  * - Uses a custom/preview seed via Tonal Spot when a custom preview color is active.
  * - Otherwise uses the Google neutral white/light-grey + Google Blue (`#1A73E8`) palette.
  */
@@ -542,115 +528,68 @@ fun buildM3ColorScheme(
     )
 }
 
-private const val MAX_SCHEME_CACHE_SIZE = 16
+private const val MAX_SCHEME_CACHE_SIZE = 24
 
-private data class TonalSpotSchemeCacheKey(
+private data class ExpressiveSchemeCacheKey(
     val seedColorArgb: Int,
     val isDark: Boolean,
     val isDeepDark: Boolean,
+    val paletteStyle: DynamicPaletteStyle,
     val contrastLevel: Double
 )
 
-private val tonalSpotSchemeCache = ConcurrentHashMap<TonalSpotSchemeCacheKey, ColorScheme>()
+private val expressiveSchemeCache = ConcurrentHashMap<ExpressiveSchemeCacheKey, ColorScheme>()
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val CashLedgerMotionScheme: MotionScheme = MotionScheme.expressive()
 
 /**
  * Generates an official Material Design 3 **Tonal Spot** [ColorScheme] (`SchemeTonalSpot`) from
- * [seedColorArgb] at [contrastLevel] (defaulting to [HIGH_CONTRAST_LEVEL] = `1.0`, shifting
- * primary, container, surface, and outline roles to meet WCAG AAA 7:1+ contrast ratios).
+ * [seedColorArgb] at [contrastLevel] (defaulting to [HIGH_CONTRAST_LEVEL] = `1.0`).
  */
-@SuppressLint("RestrictedApi")
 fun buildTonalSpotM3ColorScheme(
     seedColorArgb: Int = AMBER_SEED_COLOR_ARGB,
     isDark: Boolean,
     isDeepDark: Boolean = false,
     contrastLevel: Double = HIGH_CONTRAST_LEVEL
 ): ColorScheme {
-    val cacheKey = TonalSpotSchemeCacheKey(seedColorArgb, isDark, isDeepDark, contrastLevel)
-    tonalSpotSchemeCache[cacheKey]?.let { return it }
+    return buildExpressiveM3ColorScheme(
+        seedColorArgb = seedColorArgb,
+        isDark = isDark,
+        isDeepDark = isDeepDark,
+        paletteStyle = DynamicPaletteStyle.TONAL_SPOT,
+        contrastLevel = contrastLevel
+    )
+}
 
-    val scheme = SchemeTonalSpot(Hct.fromInt(seedColorArgb), isDark, contrastLevel)
-    val base = if (isDark) {
-        darkColorScheme(
-            primary = Color(scheme.primary),
-            onPrimary = Color(scheme.onPrimary),
-            primaryContainer = Color(scheme.primaryContainer),
-            onPrimaryContainer = Color(scheme.onPrimaryContainer),
-            inversePrimary = Color(scheme.inversePrimary),
-            secondary = Color(scheme.secondary),
-            onSecondary = Color(scheme.onSecondary),
-            secondaryContainer = Color(scheme.secondaryContainer),
-            onSecondaryContainer = Color(scheme.onSecondaryContainer),
-            tertiary = Color(scheme.tertiary),
-            onTertiary = Color(scheme.onTertiary),
-            tertiaryContainer = Color(scheme.tertiaryContainer),
-            onTertiaryContainer = Color(scheme.onTertiaryContainer),
-            background = Color(scheme.background),
-            onBackground = Color(scheme.onBackground),
-            surface = Color(scheme.surface),
-            onSurface = Color(scheme.onSurface),
-            surfaceVariant = Color(scheme.surfaceVariant),
-            onSurfaceVariant = Color(scheme.onSurfaceVariant),
-            surfaceTint = Color(scheme.surfaceTint),
-            inverseSurface = Color(scheme.inverseSurface),
-            inverseOnSurface = Color(scheme.inverseOnSurface),
-            error = Color(scheme.error),
-            onError = Color(scheme.onError),
-            errorContainer = Color(scheme.errorContainer),
-            onErrorContainer = Color(scheme.onErrorContainer),
-            outline = Color(scheme.outline),
-            outlineVariant = Color(scheme.outlineVariant),
-            scrim = Color(scheme.scrim),
-            surfaceBright = Color(scheme.surfaceBright),
-            surfaceDim = Color(scheme.surfaceDim),
-            surfaceContainer = Color(scheme.surfaceContainer),
-            surfaceContainerHigh = Color(scheme.surfaceContainerHigh),
-            surfaceContainerHighest = Color(scheme.surfaceContainerHighest),
-            surfaceContainerLow = Color(scheme.surfaceContainerLow),
-            surfaceContainerLowest = Color(scheme.surfaceContainerLowest)
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(scheme.primary),
-            onPrimary = Color(scheme.onPrimary),
-            primaryContainer = Color(scheme.primaryContainer),
-            onPrimaryContainer = Color(scheme.onPrimaryContainer),
-            inversePrimary = Color(scheme.inversePrimary),
-            secondary = Color(scheme.secondary),
-            onSecondary = Color(scheme.onSecondary),
-            secondaryContainer = Color(scheme.secondaryContainer),
-            onSecondaryContainer = Color(scheme.onSecondaryContainer),
-            tertiary = Color(scheme.tertiary),
-            onTertiary = Color(scheme.onTertiary),
-            tertiaryContainer = Color(scheme.tertiaryContainer),
-            onTertiaryContainer = Color(scheme.onTertiaryContainer),
-            background = Color(scheme.background),
-            onBackground = Color(scheme.onBackground),
-            surface = Color(scheme.surface),
-            onSurface = Color(scheme.onSurface),
-            surfaceVariant = Color(scheme.surfaceVariant),
-            onSurfaceVariant = Color(scheme.onSurfaceVariant),
-            surfaceTint = Color(scheme.surfaceTint),
-            inverseSurface = Color(scheme.inverseSurface),
-            inverseOnSurface = Color(scheme.inverseOnSurface),
-            error = Color(scheme.error),
-            onError = Color(scheme.onError),
-            errorContainer = Color(scheme.errorContainer),
-            onErrorContainer = Color(scheme.onErrorContainer),
-            outline = Color(scheme.outline),
-            outlineVariant = Color(scheme.outlineVariant),
-            scrim = Color(scheme.scrim),
-            surfaceBright = Color(scheme.surfaceBright),
-            surfaceDim = Color(scheme.surfaceDim),
-            surfaceContainer = Color(scheme.surfaceContainer),
-            surfaceContainerHigh = Color(scheme.surfaceContainerHigh),
-            surfaceContainerHighest = Color(scheme.surfaceContainerHighest),
-            surfaceContainerLow = Color(scheme.surfaceContainerLow),
-            surfaceContainerLowest = Color(scheme.surfaceContainerLowest)
-        )
+/**
+ * Generates an official Material Design 3 [ColorScheme] from [seedColorArgb] using the specified
+ * [paletteStyle] (`SchemeFruitSalad`, `SchemeExpressive`, or `SchemeTonalSpot`) at [contrastLevel].
+ */
+@SuppressLint("RestrictedApi")
+fun buildExpressiveM3ColorScheme(
+    seedColorArgb: Int = GOOGLE_BLUE_SEED_COLOR_ARGB,
+    isDark: Boolean,
+    isDeepDark: Boolean = false,
+    paletteStyle: DynamicPaletteStyle = DynamicPaletteStyle.FRUIT_SALAD,
+    contrastLevel: Double = 0.0
+): ColorScheme {
+    val cacheKey = ExpressiveSchemeCacheKey(
+        seedColorArgb = seedColorArgb,
+        isDark = isDark,
+        isDeepDark = isDeepDark,
+        paletteStyle = paletteStyle,
+        contrastLevel = contrastLevel
+    )
+    expressiveSchemeCache[cacheKey]?.let { return it }
+
+    val hct = Hct.fromInt(seedColorArgb)
+    val scheme: DynamicScheme = when (paletteStyle) {
+        DynamicPaletteStyle.FRUIT_SALAD -> SchemeFruitSalad(hct, isDark, contrastLevel)
+        DynamicPaletteStyle.EXPRESSIVE -> SchemeExpressive(hct, isDark, contrastLevel)
+        DynamicPaletteStyle.TONAL_SPOT -> SchemeTonalSpot(hct, isDark, contrastLevel)
     }
+    val base = scheme.toComposeColorScheme(isDark = isDark)
     val surfaceAdjusted = if (isDeepDark) {
         base.copy(
             background = Color.Black,
@@ -665,10 +604,10 @@ fun buildTonalSpotM3ColorScheme(
         base
     }
     if (contrastLevel < HIGH_CONTRAST_LEVEL) {
-        if (tonalSpotSchemeCache.size >= MAX_SCHEME_CACHE_SIZE) {
-            tonalSpotSchemeCache.clear()
+        if (expressiveSchemeCache.size >= MAX_SCHEME_CACHE_SIZE) {
+            expressiveSchemeCache.clear()
         }
-        tonalSpotSchemeCache[cacheKey] = surfaceAdjusted
+        expressiveSchemeCache[cacheKey] = surfaceAdjusted
         return surfaceAdjusted
     }
     val primarySurfaces = listOf(
@@ -698,11 +637,94 @@ fun buildTonalSpotM3ColorScheme(
             preferLighter = isDark
         )
     )
-    if (tonalSpotSchemeCache.size >= MAX_SCHEME_CACHE_SIZE) {
-        tonalSpotSchemeCache.clear()
+    if (expressiveSchemeCache.size >= MAX_SCHEME_CACHE_SIZE) {
+        expressiveSchemeCache.clear()
     }
-    tonalSpotSchemeCache[cacheKey] = highContrastScheme
+    expressiveSchemeCache[cacheKey] = highContrastScheme
     return highContrastScheme
+}
+
+@SuppressLint("RestrictedApi")
+private fun DynamicScheme.toComposeColorScheme(isDark: Boolean): ColorScheme {
+    return if (isDark) {
+        darkColorScheme(
+            primary = Color(primary),
+            onPrimary = Color(onPrimary),
+            primaryContainer = Color(primaryContainer),
+            onPrimaryContainer = Color(onPrimaryContainer),
+            inversePrimary = Color(inversePrimary),
+            secondary = Color(secondary),
+            onSecondary = Color(onSecondary),
+            secondaryContainer = Color(secondaryContainer),
+            onSecondaryContainer = Color(onSecondaryContainer),
+            tertiary = Color(tertiary),
+            onTertiary = Color(onTertiary),
+            tertiaryContainer = Color(tertiaryContainer),
+            onTertiaryContainer = Color(onTertiaryContainer),
+            background = Color(background),
+            onBackground = Color(onBackground),
+            surface = Color(surface),
+            onSurface = Color(onSurface),
+            surfaceVariant = Color(surfaceVariant),
+            onSurfaceVariant = Color(onSurfaceVariant),
+            surfaceTint = Color(surfaceTint),
+            inverseSurface = Color(inverseSurface),
+            inverseOnSurface = Color(inverseOnSurface),
+            error = Color(error),
+            onError = Color(onError),
+            errorContainer = Color(errorContainer),
+            onErrorContainer = Color(onErrorContainer),
+            outline = Color(outline),
+            outlineVariant = Color(outlineVariant),
+            scrim = Color(scrim),
+            surfaceBright = Color(surfaceBright),
+            surfaceDim = Color(surfaceDim),
+            surfaceContainer = Color(surfaceContainer),
+            surfaceContainerHigh = Color(surfaceContainerHigh),
+            surfaceContainerHighest = Color(surfaceContainerHighest),
+            surfaceContainerLow = Color(surfaceContainerLow),
+            surfaceContainerLowest = Color(surfaceContainerLowest)
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(primary),
+            onPrimary = Color(onPrimary),
+            primaryContainer = Color(primaryContainer),
+            onPrimaryContainer = Color(onPrimaryContainer),
+            inversePrimary = Color(inversePrimary),
+            secondary = Color(secondary),
+            onSecondary = Color(onSecondary),
+            secondaryContainer = Color(secondaryContainer),
+            onSecondaryContainer = Color(onSecondaryContainer),
+            tertiary = Color(tertiary),
+            onTertiary = Color(onTertiary),
+            tertiaryContainer = Color(tertiaryContainer),
+            onTertiaryContainer = Color(onTertiaryContainer),
+            background = Color(background),
+            onBackground = Color(onBackground),
+            surface = Color(surface),
+            onSurface = Color(onSurface),
+            surfaceVariant = Color(surfaceVariant),
+            onSurfaceVariant = Color(onSurfaceVariant),
+            surfaceTint = Color(surfaceTint),
+            inverseSurface = Color(inverseSurface),
+            inverseOnSurface = Color(inverseOnSurface),
+            error = Color(error),
+            onError = Color(onError),
+            errorContainer = Color(errorContainer),
+            onErrorContainer = Color(onErrorContainer),
+            outline = Color(outline),
+            outlineVariant = Color(outlineVariant),
+            scrim = Color(scrim),
+            surfaceBright = Color(surfaceBright),
+            surfaceDim = Color(surfaceDim),
+            surfaceContainer = Color(surfaceContainer),
+            surfaceContainerHigh = Color(surfaceContainerHigh),
+            surfaceContainerHighest = Color(surfaceContainerHighest),
+            surfaceContainerLow = Color(surfaceContainerLow),
+            surfaceContainerLowest = Color(surfaceContainerLowest)
+        )
+    }
 }
 
 @SuppressLint("RestrictedApi")
@@ -783,11 +805,13 @@ fun CashLedgerTheme(
     }
     val useDynamic = (dynamicColor ?: settings.useDynamicColor) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = remember(context, resolvedDark, useDynamic) {
+    val paletteStyle = settings.paletteStyle
+    val colorScheme = remember(context, resolvedDark, useDynamic, paletteStyle) {
         if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             buildDynamicM3ColorScheme(
                 context = context,
-                isDark = resolvedDark
+                isDark = resolvedDark,
+                paletteStyle = paletteStyle
             )
         } else {
             buildGoogleNeutralM3ColorScheme(isDark = resolvedDark)
@@ -825,12 +849,16 @@ fun CashLedgerTheme(
         theme.isDark
     }
     val engine = theme as? ThemeEngine
+    val settings by ThemePreferencesStore.state.collectAsState()
     val isDeepDark = theme.mode == ThemeEngine.Mode.DEEP_DARK
     val colorScheme = remember(
         themeVersion,
         theme,
         resolvedDark,
-        isDeepDark
+        isDeepDark,
+        settings.mode,
+        settings.useDynamicColor,
+        settings.paletteStyle
     ) {
         if (engine != null) {
             engine.buildColorScheme(

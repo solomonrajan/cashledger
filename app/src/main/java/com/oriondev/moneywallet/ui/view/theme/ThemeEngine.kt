@@ -32,6 +32,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.oriondev.moneywallet.ui.theme.AppThemeMode
+import com.oriondev.moneywallet.ui.theme.DynamicPaletteStyle
 import com.oriondev.moneywallet.ui.theme.GOOGLE_BLUE_SEED_COLOR_ARGB
 import com.oriondev.moneywallet.ui.theme.HIGH_CONTRAST_LEVEL
 import com.oriondev.moneywallet.ui.theme.ThemePreferencesStore
@@ -78,6 +79,11 @@ class ThemeEngine private constructor(context: Context) : ITheme {
     val isDynamicColorEnabled: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             mPreferences.getBoolean(DYNAMIC_COLOR, true)
+
+    val dynamicPaletteStyle: DynamicPaletteStyle
+        get() = DynamicPaletteStyle.fromStorageKey(
+            mPreferences.getString(DYNAMIC_PALETTE_STYLE, DynamicPaletteStyle.FRUIT_SALAD.storageKey)
+        )
 
     private fun getStoredColorPrimary(): Int {
         if (mPreferences.contains(COLOR_PRIMARY)) {
@@ -130,7 +136,8 @@ class ThemeEngine private constructor(context: Context) : ITheme {
             return buildDynamicM3ColorScheme(
                 context = context,
                 isDark = isDarkOverride,
-                isDeepDark = isDeepDarkOverride
+                isDeepDark = isDeepDarkOverride,
+                paletteStyle = dynamicPaletteStyle
             )
         }
         if (mPreferences.contains(COLOR_PRIMARY)) {
@@ -222,9 +229,11 @@ class ThemeEngine private constructor(context: Context) : ITheme {
     private var mCachedIsDark: Boolean? = null
     private var mCachedIsDeepDark: Boolean? = null
     private var mCachedDynamicColor: Boolean? = null
+    private var mCachedPaletteStyle: DynamicPaletteStyle? = null
 
     private fun getTonalSpotColorScheme(): ColorScheme {
         val dynamicEnabled = isDynamicColorEnabled
+        val paletteStyle = dynamicPaletteStyle
         val seed = resolveSeedColor()
         val dark = isDark
         val deepDark = mode == Mode.DEEP_DARK
@@ -233,7 +242,8 @@ class ThemeEngine private constructor(context: Context) : ITheme {
             mCachedSeed == seed &&
             mCachedIsDark == dark &&
             mCachedIsDeepDark == deepDark &&
-            mCachedDynamicColor == dynamicEnabled
+            mCachedDynamicColor == dynamicEnabled &&
+            mCachedPaletteStyle == paletteStyle
         ) {
             return cached
         }
@@ -247,6 +257,7 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         mCachedIsDark = dark
         mCachedIsDeepDark = deepDark
         mCachedDynamicColor = dynamicEnabled
+        mCachedPaletteStyle = paletteStyle
         return scheme
     }
 
@@ -323,6 +334,7 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         private const val COLOR_ACCENT = "color_accent"
         private const val MODE = "mode"
         private const val DYNAMIC_COLOR = "dynamic_color"
+        private const val DYNAMIC_PALETTE_STYLE = "dynamic_palette_style"
 
         private const val DEFAULT_COLOR_PRIMARY = GOOGLE_BLUE_SEED_COLOR_ARGB
         private val DEFAULT_COLOR_PRIMARY_DARK = Color.parseColor("#174EA6")
@@ -386,7 +398,8 @@ class ThemeEngine private constructor(context: Context) : ITheme {
                     context = context,
                     initial = ThemeSettingsState(
                         mode = AppThemeMode.fromThemeEngineMode(instance.mode),
-                        useDynamicColor = instance.isDynamicColorEnabled
+                        useDynamicColor = instance.isDynamicColorEnabled,
+                        paletteStyle = instance.dynamicPaletteStyle
                     )
                 )
             }
@@ -503,13 +516,15 @@ class ThemeEngine private constructor(context: Context) : ITheme {
         @UiThread
         internal fun applyPersistedSettings(
             mode: AppThemeMode,
-            dynamicColorEnabled: Boolean
+            dynamicColorEnabled: Boolean,
+            paletteStyle: DynamicPaletteStyle = DynamicPaletteStyle.FRUIT_SALAD
         ) {
             val instance = sInstance ?: return
             val targetMode = mode.toThemeEngineMode()
             val effectiveDynamic = dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val changed = targetMode != instance.mode ||
                 effectiveDynamic != instance.isDynamicColorEnabled ||
+                paletteStyle != instance.dynamicPaletteStyle ||
                 instance.mPreferences.contains(COLOR_PRIMARY) ||
                 instance.mPreferences.contains(COLOR_ACCENT)
             if (!changed) {
@@ -519,6 +534,7 @@ class ThemeEngine private constructor(context: Context) : ITheme {
             instance.mPreferences.edit()
                 .putInt(MODE, targetMode.index)
                 .putBoolean(DYNAMIC_COLOR, effectiveDynamic)
+                .putString(DYNAMIC_PALETTE_STYLE, paletteStyle.storageKey)
                 .remove(COLOR_PRIMARY)
                 .remove(COLOR_PRIMARY_DARK)
                 .remove(COLOR_ACCENT)

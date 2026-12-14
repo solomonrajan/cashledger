@@ -593,6 +593,11 @@
     <string name="setting_summary_ui_app_theme">"Light, dark, or match your system"</string>
     <string name="setting_title_ui_dynamic_color">"Dynamic color (Material You)"</string>
     <string name="setting_summary_ui_dynamic_color">"Adapt app colors to wallpaper, or use Google neutral palette when off"</string>
+    <string name="setting_title_ui_palette_style">"Dynamic palette style"</string>
+    <string name="setting_summary_ui_palette_style">"Choose Material 3 Expressive wallpaper color harmony"</string>
+    <string name="setting_item_ui_palette_fruit_salad">"Fruit Salad"</string>
+    <string name="setting_item_ui_palette_expressive">"Expressive"</string>
+    <string name="setting_item_ui_palette_tonal_spot">"Tonal Spot"</string>
     <string name="setting_title_ui_semantic_colors">"Ledger semantic colors"</string>
     <string name="setting_summary_ui_semantic_colors">"High-contrast green and red stay independent of theme"</string>
     <string name="setting_label_ui_income_sample">"Income"</string>

@@ -63,7 +63,8 @@ class CashLedgerThemingSystemTest {
         ThemePreferencesStore.updateSettings(
             context = mContext,
             mode = mOriginalSettings.mode,
-            useDynamicColor = mOriginalSettings.useDynamicColor
+            useDynamicColor = mOriginalSettings.useDynamicColor,
+            paletteStyle = mOriginalSettings.paletteStyle
         )
         Unit
     }
@@ -285,10 +286,86 @@ class CashLedgerThemingSystemTest {
         assertEquals("System", mContext.getString(AppThemeMode.SYSTEM_DEFAULT.labelRes))
         assertEquals("Light", mContext.getString(AppThemeMode.LIGHT.labelRes))
         assertEquals("Dark", mContext.getString(AppThemeMode.DARK.labelRes))
+        assertEquals("Fruit Salad", mContext.getString(DynamicPaletteStyle.FRUIT_SALAD.labelRes))
+        assertEquals("Expressive", mContext.getString(DynamicPaletteStyle.EXPRESSIVE.labelRes))
+        assertEquals("Tonal Spot", mContext.getString(DynamicPaletteStyle.TONAL_SPOT.labelRes))
+        assertEquals(DynamicPaletteStyle.FRUIT_SALAD, ThemeSettingsState().paletteStyle)
         assertEquals(GoogleSansFlexDisplayFontFamily, CashLedgerTypography.displaySmallEmphasized.fontFamily)
         assertEquals(GoogleSansFlexHeadlineFontFamily, CashLedgerTypography.titleLarge.fontFamily)
         assertEquals(GoogleSansFlexEmphasizedFontFamily, CashLedgerTypography.labelLargeEmphasized.fontFamily)
         assertEquals(GoogleSansFlexBodyFontFamily, CashLedgerTypography.bodyMedium.fontFamily)
         assertFalse(CashLedgerTypography.displaySmallEmphasized.fontFamily == GoogleSansCodeFontFamily)
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S])
+    fun fruitSaladAndExpressiveDynamicPalettesMatchAcrossComposeAndThemeEngine() = runBlocking {
+        ThemePreferencesStore.updateSettings(
+            context = mContext,
+            mode = AppThemeMode.LIGHT,
+            useDynamicColor = true,
+            paletteStyle = DynamicPaletteStyle.FRUIT_SALAD
+        )
+        val engine = ThemeEngine.getTheme() as ThemeEngine
+        assertEquals(DynamicPaletteStyle.FRUIT_SALAD, engine.dynamicPaletteStyle)
+
+        val fruitSaladFromEngine = buildM3ColorScheme(mContext, engine, isDarkOverride = false)
+        val fruitSaladFromCompose = buildDynamicM3ColorScheme(
+            context = mContext,
+            isDark = false,
+            paletteStyle = DynamicPaletteStyle.FRUIT_SALAD
+        )
+        assertEquals(fruitSaladFromCompose, fruitSaladFromEngine)
+
+        val fruitPrimaryHue = FloatArray(3).also {
+            ColorUtils.colorToHSL(fruitSaladFromCompose.primaryContainer.toArgb(), it)
+        }
+        val fruitTertiaryHue = FloatArray(3).also {
+            ColorUtils.colorToHSL(fruitSaladFromCompose.tertiaryContainer.toArgb(), it)
+        }
+        assertFalse(
+            "Fruit Salad should provide playful multi-hue primaryContainer vs tertiaryContainer",
+            fruitSaladFromCompose.primaryContainer == fruitSaladFromCompose.tertiaryContainer &&
+                fruitPrimaryHue[0] == fruitTertiaryHue[0]
+        )
+
+        val tonalSpotScheme = buildDynamicM3ColorScheme(
+            context = mContext,
+            isDark = false,
+            paletteStyle = DynamicPaletteStyle.TONAL_SPOT
+        )
+        assertFalse(
+            "Fruit Salad scheme must differ from legacy Tonal Spot",
+            fruitSaladFromCompose.primaryContainer == tonalSpotScheme.primaryContainer &&
+                fruitSaladFromCompose.tertiaryContainer == tonalSpotScheme.tertiaryContainer
+        )
+
+        ThemePreferencesStore.updateSettings(
+            context = mContext,
+            mode = AppThemeMode.DARK,
+            useDynamicColor = true,
+            paletteStyle = DynamicPaletteStyle.EXPRESSIVE
+        )
+        assertEquals(DynamicPaletteStyle.EXPRESSIVE, engine.dynamicPaletteStyle)
+        val expressiveDarkEngine = buildM3ColorScheme(mContext, engine, isDarkOverride = true)
+        val expressiveDarkCompose = buildDynamicM3ColorScheme(
+            context = mContext,
+            isDark = true,
+            paletteStyle = DynamicPaletteStyle.EXPRESSIVE
+        )
+        assertEquals(expressiveDarkCompose, expressiveDarkEngine)
+
+        for (scheme in listOf(fruitSaladFromCompose, expressiveDarkCompose)) {
+            val onSurfaceContrast = ColorUtils.calculateContrast(
+                scheme.onSurface.toArgb(),
+                scheme.background.toArgb()
+            )
+            val onPrimaryContainerContrast = ColorUtils.calculateContrast(
+                scheme.onPrimaryContainer.toArgb(),
+                scheme.primaryContainer.toArgb()
+            )
+            assertTrue("Contrast $onSurfaceContrast < 4.5", onSurfaceContrast >= 4.5)
+            assertTrue("Container contrast $onPrimaryContainerContrast < 4.5", onPrimaryContainerContrast >= 4.5)
+        }
     }
 }
