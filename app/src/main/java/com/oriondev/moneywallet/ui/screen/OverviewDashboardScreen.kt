@@ -98,14 +98,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -454,112 +456,105 @@ private fun DrawScope.drawPrimaryCurrencyMedallion(
 
 private fun DrawScope.drawCurrencyNoteSilverStripe(
     centerX: Float,
-    shimmerProgress: Float,
-    etchedGlyph: TextLayoutResult
+    shimmerProgress: Float
 ) {
     if (size.width <= 0f || size.height <= 0f) {
         return
     }
-    val stripeWidth = 10.dp.toPx()
+    val stripeWidth = 14.dp.toPx()
     val left = (centerX - stripeWidth * 0.5f).coerceIn(0f, (size.width - stripeWidth).coerceAtLeast(0f))
-    val shimmerBandY = size.height * (-0.15f + 1.30f * shimmerProgress)
+    val shimmerShift = (shimmerProgress - 0.5f) * size.height * 0.45f
 
-    val ribbonBrush = Brush.horizontalGradient(
+    // Holographic silver gradient adapted from the Aadhaar app emblem ribbon
+    val holographicBrush = Brush.verticalGradient(
         colors = listOf(
-            Color(0x5876808B),
-            Color(0xA6DFE6EE),
-            Color(0xD4FFFFFF),
-            Color(0xA6C6CFD9),
-            Color(0x586A747E)
+            Color(0xFFE7ECF3),
+            Color(0xFFEDE2C8),
+            Color(0xFF9BEAD0),
+            Color(0xFFA0E2F8),
+            Color(0xFFE0C8F5),
+            Color(0xFFF6F8FC),
+            Color(0xFFA2E9D6),
+            Color(0xFFE7ECF3)
+        ),
+        startY = -size.height * 0.25f + shimmerShift,
+        endY = size.height * 1.25f + shimmerShift
+    )
+    drawRect(
+        brush = holographicBrush,
+        topLeft = Offset(left, 0f),
+        size = Size(stripeWidth, size.height),
+        alpha = 0.88f
+    )
+
+    // Cylindrical metallic sheen across the strip width
+    val metallicBevelBrush = Brush.horizontalGradient(
+        colors = listOf(
+            Color(0x42667380),
+            Color(0x28FFFFFF),
+            Color(0x52FFFFFF),
+            Color(0x1EFFFFFF),
+            Color(0x465C6875)
         ),
         startX = left,
         endX = left + stripeWidth
     )
     drawRect(
-        brush = ribbonBrush,
+        brush = metallicBevelBrush,
         topLeft = Offset(left, 0f),
         size = Size(stripeWidth, size.height)
     )
 
-    val windowHeight = 14.dp.toPx()
-    val windowGap = 6.dp.toPx()
-    val step = windowHeight + windowGap
-    val cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
-    val insetX = 1.dp.toPx()
-    val windowWidth = (stripeWidth - insetX * 2f).coerceAtLeast(2f)
+    // Interlocking sinusoidal guilloche security mesh clipped cleanly inside the stripe
+    clipRect(
+        left = left,
+        top = 0f,
+        right = left + stripeWidth,
+        bottom = size.height
+    ) {
+        val waveStroke = Stroke(width = 0.75.dp.toPx())
+        val wavePeriod = 46.dp.toPx()
+        val amplitude = stripeWidth * 0.26f
+        val yStep = 3.dp.toPx()
+        val bandOffsets = floatArrayOf(-0.34f, -0.17f, 0f, 0.17f, 0.34f)
+        val waveColorLight = Color.White.copy(alpha = 0.52f)
+        val waveColorDepth = Color(0xFF5A6C7A).copy(alpha = 0.18f)
 
-    var y = 4.dp.toPx()
-    var windowIndex = 0
-    while (y < size.height) {
-        val clippedHeight = (size.height - y).coerceAtMost(windowHeight)
-        if (clippedHeight >= 5.dp.toPx()) {
-            val windowTop = Offset(left + insetX, y)
-            val windowSize = Size(windowWidth, clippedHeight)
-            val distFromShimmer = kotlin.math.abs((y + clippedHeight * 0.5f) - shimmerBandY)
-            val shimmerBoost = (1f - (distFromShimmer / (size.height * 0.28f))).coerceIn(0f, 1f)
-
-            val windowMetallicBrush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xCC8A949E),
-                    Color(0xEAE6ECF2),
-                    Color(0xFFFFFFFF),
-                    Color(0xDDA9D6D0),
-                    Color(0xEEEDF2F7),
-                    Color(0xCC7B8590)
-                ),
-                startX = windowTop.x,
-                endX = windowTop.x + windowWidth
-            )
-            drawRoundRect(
-                brush = windowMetallicBrush,
-                topLeft = windowTop,
-                size = windowSize,
-                cornerRadius = cornerRadius
-            )
-
-            if (shimmerBoost > 0.01f) {
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.55f * shimmerBoost),
-                    topLeft = windowTop,
-                    size = windowSize,
-                    cornerRadius = cornerRadius
-                )
-            }
-
-            if (windowIndex % 2 == 0 && clippedHeight >= windowHeight * 0.7f) {
-                val glyphCenter = Offset(
-                    x = windowTop.x + windowWidth * 0.5f,
-                    y = windowTop.y + clippedHeight * 0.5f
-                )
-                withTransform({
-                    rotate(degrees = -90f, pivot = glyphCenter)
-                }) {
-                    drawText(
-                        textLayoutResult = etchedGlyph,
-                        color = Color(0x99353F4B),
-                        topLeft = Offset(
-                            x = glyphCenter.x - etchedGlyph.size.width * 0.5f,
-                            y = glyphCenter.y - etchedGlyph.size.height * 0.5f
-                        )
-                    )
+        for (family in 0..1) {
+            val phase = if (family == 0) 0.0 else kotlin.math.PI
+            val lineColor = if (family == 0) waveColorLight else waveColorDepth
+            for (offsetFraction in bandOffsets) {
+                val baseX = left + stripeWidth * (0.5f + offsetFraction)
+                val path = Path()
+                var y = -yStep
+                var started = false
+                while (y <= size.height + yStep) {
+                    val angle = ((y + shimmerShift * 0.35f) / wavePeriod) * (2.0 * kotlin.math.PI) + phase
+                    val x = baseX + (kotlin.math.sin(angle).toFloat() * amplitude)
+                    if (!started) {
+                        path.moveTo(x, y)
+                        started = true
+                    } else {
+                        path.lineTo(x, y)
+                    }
+                    y += yStep
                 }
+                drawPath(path = path, color = lineColor, style = waveStroke)
             }
         }
-        y += step
-        windowIndex++
     }
 
     drawLine(
-        color = Color(0x88FFFFFF),
+        color = Color(0x99FFFFFF),
         start = Offset(left + 0.5f, 0f),
         end = Offset(left + 0.5f, size.height),
-        strokeWidth = 0.8f
+        strokeWidth = 0.9f
     )
     drawLine(
-        color = Color(0x5556606B),
+        color = Color(0x585E6A77),
         start = Offset(left + stripeWidth - 0.5f, 0f),
         end = Offset(left + stripeWidth - 0.5f, size.height),
-        strokeWidth = 0.8f
+        strokeWidth = 0.9f
     )
 }
 
@@ -800,15 +795,6 @@ private fun OverviewHeroCompositeCard(
             )
         )
     }
-    val stripeEtchedGlyph = remember(primaryCurrencySymbol, textMeasurer) {
-        textMeasurer.measure(
-            text = primaryCurrencySymbol,
-            style = TextStyle(
-                fontWeight = FontWeight.Bold,
-                fontSize = 7.sp
-            )
-        )
-    }
     val worldCurrencyLayouts = remember(allCurrencySymbols, primaryCurrencySymbol, textMeasurer) {
         allCurrencySymbols.map { symbol ->
             val isPrimary = symbol == primaryCurrencySymbol
@@ -860,12 +846,12 @@ private fun OverviewHeroCompositeCard(
                 drawPrimaryCurrencyMedallion(
                     morph = primaryMorph,
                     progress = ambientShapes.primaryMorphProgress,
-                    center = Offset(size.width * 0.88f, size.height * 0.25f),
-                    targetSize = size.height * 1.04f,
+                    center = Offset(size.width * 0.78f, size.height * 0.27f),
+                    targetSize = size.height * 0.98f,
                     rotationDeg = ambientShapes.primaryRotation,
                     shapeColor = colorScheme.primary.copy(alpha = 0.14f),
                     glyphLayout = heroGlyphLarge,
-                    glyphColor = colorScheme.primary.copy(alpha = 0.28f),
+                    glyphColor = colorScheme.primary.copy(alpha = 0.26f),
                     glyphTiltDeg = -10f
                 )
                 drawPrimaryCurrencyMedallion(
@@ -882,15 +868,14 @@ private fun OverviewHeroCompositeCard(
                 drawMorphPolygon(
                     morph = accentMorph,
                     progress = ambientShapes.primaryMorphProgress,
-                    center = Offset(size.width * 0.56f, size.height * 0.96f),
+                    center = Offset(size.width * 0.52f, size.height * 0.96f),
                     targetSize = size.height * 0.50f,
                     rotationDeg = -ambientShapes.primaryRotation * 0.6f,
                     color = colorScheme.secondary.copy(alpha = 0.10f)
                 )
                 drawCurrencyNoteSilverStripe(
-                    centerX = size.width * 0.725f,
-                    shimmerProgress = ambientShapes.silverShimmerProgress,
-                    etchedGlyph = stripeEtchedGlyph
+                    centerX = size.width - 31.dp.toPx(),
+                    shimmerProgress = ambientShapes.silverShimmerProgress
                 )
             }
 
@@ -941,7 +926,7 @@ private fun OverviewHeroCompositeCard(
 
                         Surface(
                             shape = CircleShape,
-                            color = colorScheme.surface.copy(alpha = 0.66f)
+                            color = colorScheme.surface.copy(alpha = 0.78f)
                         ) {
                             IconButton(
                                 onClick = onToggleHideAmounts,
