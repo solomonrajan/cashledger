@@ -98,7 +98,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -112,7 +114,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -263,7 +269,8 @@ private data class HeroAmbientShapeState(
     val primaryMorphProgress: Float,
     val secondaryMorphProgress: Float,
     val primaryRotation: Float,
-    val secondaryRotation: Float
+    val secondaryRotation: Float,
+    val silverShimmerProgress: Float
 )
 
 @Composable
@@ -274,7 +281,8 @@ private fun rememberHeroAmbientShapes(enabled: Boolean): HeroAmbientShapeState {
                 primaryMorphProgress = 0.5f,
                 secondaryMorphProgress = 0.5f,
                 primaryRotation = 18f,
-                secondaryRotation = -14f
+                secondaryRotation = -14f,
+                silverShimmerProgress = 0.45f
             )
         }
     }
@@ -315,11 +323,21 @@ private fun rememberHeroAmbientShapes(enabled: Boolean): HeroAmbientShapeState {
         ),
         label = "SecondaryRotation"
     )
+    val silverShimmerAnim by ambientTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "SilverStripeShimmer"
+    )
     return HeroAmbientShapeState(
         primaryMorphProgress = primaryMorphAnim,
         secondaryMorphProgress = secondaryMorphAnim,
         primaryRotation = primaryRotAnim,
-        secondaryRotation = secondaryRotAnim
+        secondaryRotation = secondaryRotAnim,
+        silverShimmerProgress = silverShimmerAnim
     )
 }
 
@@ -359,6 +377,190 @@ private fun DrawScope.drawMorphPolygon(
     }) {
         drawPath(path = path, color = color)
     }
+}
+
+private fun DrawScope.drawWorldCurrencyPattern(
+    layouts: List<Pair<Boolean, TextLayoutResult>>,
+    primaryTint: Color,
+    symbolTint: Color,
+    driftOffsetPx: Float
+) {
+    if (layouts.isEmpty() || size.width <= 0f || size.height <= 0f) {
+        return
+    }
+    val rows = 7
+    val cols = 16
+    val cellW = size.width / cols
+    val cellH = size.height / rows
+    withTransform({
+        rotate(degrees = -8f, pivot = Offset(size.width * 0.5f, size.height * 0.5f))
+        translate(left = driftOffsetPx, top = 0f)
+    }) {
+        var idx = 0
+        for (row in 0 until rows) {
+            val rowStagger = if (row % 2 == 1) cellW * 0.45f else 0f
+            for (col in 0 until cols) {
+                val (isPrimary, layout) = layouts[idx % layouts.size]
+                idx++
+                val cx = col * cellW + cellW * 0.5f + rowStagger - cellW * 0.25f
+                val cy = row * cellH + cellH * 0.5f
+                val topLeft = Offset(
+                    x = cx - layout.size.width * 0.5f,
+                    y = cy - layout.size.height * 0.5f
+                )
+                drawText(
+                    textLayoutResult = layout,
+                    color = if (isPrimary) primaryTint else symbolTint,
+                    topLeft = topLeft
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun DrawScope.drawPrimaryCurrencyMedallion(
+    morph: Morph,
+    progress: Float,
+    center: Offset,
+    targetSize: Float,
+    rotationDeg: Float,
+    shapeColor: Color,
+    glyphLayout: TextLayoutResult,
+    glyphColor: Color,
+    glyphTiltDeg: Float
+) {
+    drawMorphPolygon(
+        morph = morph,
+        progress = progress,
+        center = center,
+        targetSize = targetSize,
+        rotationDeg = rotationDeg,
+        color = shapeColor
+    )
+    withTransform({
+        rotate(degrees = glyphTiltDeg, pivot = center)
+    }) {
+        drawText(
+            textLayoutResult = glyphLayout,
+            color = glyphColor,
+            topLeft = Offset(
+                x = center.x - glyphLayout.size.width * 0.5f,
+                y = center.y - glyphLayout.size.height * 0.5f
+            )
+        )
+    }
+}
+
+private fun DrawScope.drawCurrencyNoteSilverStripe(
+    centerX: Float,
+    shimmerProgress: Float,
+    etchedGlyph: TextLayoutResult
+) {
+    if (size.width <= 0f || size.height <= 0f) {
+        return
+    }
+    val stripeWidth = 10.dp.toPx()
+    val left = (centerX - stripeWidth * 0.5f).coerceIn(0f, (size.width - stripeWidth).coerceAtLeast(0f))
+    val shimmerBandY = size.height * (-0.15f + 1.30f * shimmerProgress)
+
+    val ribbonBrush = Brush.horizontalGradient(
+        colors = listOf(
+            Color(0x5876808B),
+            Color(0xA6DFE6EE),
+            Color(0xD4FFFFFF),
+            Color(0xA6C6CFD9),
+            Color(0x586A747E)
+        ),
+        startX = left,
+        endX = left + stripeWidth
+    )
+    drawRect(
+        brush = ribbonBrush,
+        topLeft = Offset(left, 0f),
+        size = Size(stripeWidth, size.height)
+    )
+
+    val windowHeight = 14.dp.toPx()
+    val windowGap = 6.dp.toPx()
+    val step = windowHeight + windowGap
+    val cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
+    val insetX = 1.dp.toPx()
+    val windowWidth = (stripeWidth - insetX * 2f).coerceAtLeast(2f)
+
+    var y = 4.dp.toPx()
+    var windowIndex = 0
+    while (y < size.height) {
+        val clippedHeight = (size.height - y).coerceAtMost(windowHeight)
+        if (clippedHeight >= 5.dp.toPx()) {
+            val windowTop = Offset(left + insetX, y)
+            val windowSize = Size(windowWidth, clippedHeight)
+            val distFromShimmer = kotlin.math.abs((y + clippedHeight * 0.5f) - shimmerBandY)
+            val shimmerBoost = (1f - (distFromShimmer / (size.height * 0.28f))).coerceIn(0f, 1f)
+
+            val windowMetallicBrush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color(0xCC8A949E),
+                    Color(0xEAE6ECF2),
+                    Color(0xFFFFFFFF),
+                    Color(0xDDA9D6D0),
+                    Color(0xEEEDF2F7),
+                    Color(0xCC7B8590)
+                ),
+                startX = windowTop.x,
+                endX = windowTop.x + windowWidth
+            )
+            drawRoundRect(
+                brush = windowMetallicBrush,
+                topLeft = windowTop,
+                size = windowSize,
+                cornerRadius = cornerRadius
+            )
+
+            if (shimmerBoost > 0.01f) {
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.55f * shimmerBoost),
+                    topLeft = windowTop,
+                    size = windowSize,
+                    cornerRadius = cornerRadius
+                )
+            }
+
+            if (windowIndex % 2 == 0 && clippedHeight >= windowHeight * 0.7f) {
+                val glyphCenter = Offset(
+                    x = windowTop.x + windowWidth * 0.5f,
+                    y = windowTop.y + clippedHeight * 0.5f
+                )
+                withTransform({
+                    rotate(degrees = -90f, pivot = glyphCenter)
+                }) {
+                    drawText(
+                        textLayoutResult = etchedGlyph,
+                        color = Color(0x99353F4B),
+                        topLeft = Offset(
+                            x = glyphCenter.x - etchedGlyph.size.width * 0.5f,
+                            y = glyphCenter.y - etchedGlyph.size.height * 0.5f
+                        )
+                    )
+                }
+            }
+        }
+        y += step
+        windowIndex++
+    }
+
+    drawLine(
+        color = Color(0x88FFFFFF),
+        start = Offset(left + 0.5f, 0f),
+        end = Offset(left + 0.5f, size.height),
+        strokeWidth = 0.8f
+    )
+    drawLine(
+        color = Color(0x5556606B),
+        start = Offset(left + stripeWidth - 0.5f, 0f),
+        end = Offset(left + stripeWidth - 0.5f, size.height),
+        strokeWidth = 0.8f
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -568,6 +770,58 @@ private fun OverviewHeroCompositeCard(
     val runAmbientAnimation = remember { isAmbientAnimationEnabled() }
     val ambientShapes = rememberHeroAmbientShapes(enabled = runAmbientAnimation)
 
+    val primaryCurrencySymbol = uiState.primaryCurrencySymbol.ifBlank { "₹" }
+    val allCurrencySymbols = remember(uiState.allCurrencySymbols, primaryCurrencySymbol) {
+        if (uiState.allCurrencySymbols.isEmpty()) {
+            listOf(
+                primaryCurrencySymbol, "$", "€", "£", "¥", "₩", "₽", "₺", "฿", "₫",
+                "₦", "₱", "₴", "₪", "₡", "₵", "₸", "৳", "CHF", "kr"
+            ).distinct()
+        } else {
+            uiState.allCurrencySymbols
+        }
+    }
+    val textMeasurer = rememberTextMeasurer()
+    val heroGlyphLarge = remember(primaryCurrencySymbol, textMeasurer) {
+        textMeasurer.measure(
+            text = primaryCurrencySymbol,
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontSize = 54.sp
+            )
+        )
+    }
+    val heroGlyphMedium = remember(primaryCurrencySymbol, textMeasurer) {
+        textMeasurer.measure(
+            text = primaryCurrencySymbol,
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontSize = 32.sp
+            )
+        )
+    }
+    val stripeEtchedGlyph = remember(primaryCurrencySymbol, textMeasurer) {
+        textMeasurer.measure(
+            text = primaryCurrencySymbol,
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontSize = 7.sp
+            )
+        )
+    }
+    val worldCurrencyLayouts = remember(allCurrencySymbols, primaryCurrencySymbol, textMeasurer) {
+        allCurrencySymbols.map { symbol ->
+            val isPrimary = symbol == primaryCurrencySymbol
+            isPrimary to textMeasurer.measure(
+                text = symbol,
+                style = TextStyle(
+                    fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = if (isPrimary) 10.5.sp else 8.5.sp
+                )
+            )
+        }
+    }
+
     val heroBrush = remember(colorScheme) {
         Brush.linearGradient(
             colors = listOf(
@@ -592,30 +846,51 @@ private fun OverviewHeroCompositeCard(
                 .background(colorScheme.primaryContainer)
                 .background(heroBrush)
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawMorphPolygon(
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .testTag("overview_hero_currency_canvas")
+            ) {
+                drawWorldCurrencyPattern(
+                    layouts = worldCurrencyLayouts,
+                    primaryTint = colorScheme.primary.copy(alpha = 0.16f),
+                    symbolTint = colorScheme.onPrimaryContainer.copy(alpha = 0.085f),
+                    driftOffsetPx = (ambientShapes.silverShimmerProgress - 0.5f) * 8.dp.toPx()
+                )
+                drawPrimaryCurrencyMedallion(
                     morph = primaryMorph,
                     progress = ambientShapes.primaryMorphProgress,
-                    center = Offset(size.width * 0.87f, size.height * 0.22f),
-                    targetSize = size.height * 1.12f,
+                    center = Offset(size.width * 0.88f, size.height * 0.25f),
+                    targetSize = size.height * 1.04f,
                     rotationDeg = ambientShapes.primaryRotation,
-                    color = colorScheme.primary.copy(alpha = 0.16f)
+                    shapeColor = colorScheme.primary.copy(alpha = 0.14f),
+                    glyphLayout = heroGlyphLarge,
+                    glyphColor = colorScheme.primary.copy(alpha = 0.28f),
+                    glyphTiltDeg = -10f
                 )
-                drawMorphPolygon(
+                drawPrimaryCurrencyMedallion(
                     morph = secondaryMorph,
                     progress = ambientShapes.secondaryMorphProgress,
-                    center = Offset(size.width * 0.10f, size.height * 0.88f),
-                    targetSize = size.height * 0.86f,
+                    center = Offset(size.width * 0.10f, size.height * 0.87f),
+                    targetSize = size.height * 0.82f,
                     rotationDeg = ambientShapes.secondaryRotation,
-                    color = colorScheme.tertiary.copy(alpha = 0.16f)
+                    shapeColor = colorScheme.tertiary.copy(alpha = 0.14f),
+                    glyphLayout = heroGlyphMedium,
+                    glyphColor = colorScheme.tertiary.copy(alpha = 0.26f),
+                    glyphTiltDeg = 12f
                 )
                 drawMorphPolygon(
                     morph = accentMorph,
                     progress = ambientShapes.primaryMorphProgress,
                     center = Offset(size.width * 0.56f, size.height * 0.96f),
-                    targetSize = size.height * 0.52f,
+                    targetSize = size.height * 0.50f,
                     rotationDeg = -ambientShapes.primaryRotation * 0.6f,
-                    color = colorScheme.secondary.copy(alpha = 0.12f)
+                    color = colorScheme.secondary.copy(alpha = 0.10f)
+                )
+                drawCurrencyNoteSilverStripe(
+                    centerX = size.width * 0.725f,
+                    shimmerProgress = ambientShapes.silverShimmerProgress,
+                    etchedGlyph = stripeEtchedGlyph
                 )
             }
 

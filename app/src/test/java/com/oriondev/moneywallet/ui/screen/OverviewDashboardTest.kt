@@ -166,6 +166,25 @@ class OverviewDashboardTest {
         assertEquals(7000L, allWalletsData.getPeriodMoney(0).netIncomes.getMoney("INR"))
     }
 
+    @Test
+    fun heroCurrencyNoteMetadataPrioritizesActiveCurrencyAndIncludesWorldSymbols() {
+        val usdWalletId = insertWallet("US Card", 1, startMoney = 50000L, currency = "USD")
+        PreferenceManager.setCurrentWallet(mContext, mWalletId, "Main")
+        val inrState = OverviewDashboardData.load(mContext, DashboardPeriod.THIS_MONTH, Date())
+        assertEquals("₹", inrState.primaryCurrencySymbol)
+        assertTrue(
+            "Expected all world currency symbols to load from currencies.json, got ${inrState.allCurrencySymbols.size}",
+            inrState.allCurrencySymbols.size >= 100
+        )
+        assertEquals("₹", inrState.allCurrencySymbols.first())
+        assertTrue(inrState.allCurrencySymbols.containsAll(listOf("₹", "$", "€", "£", "¥")))
+
+        PreferenceManager.setCurrentWallet(mContext, usdWalletId, "US Card")
+        val usdState = OverviewDashboardData.load(mContext, DashboardPeriod.THIS_MONTH, Date())
+        assertEquals("$", usdState.primaryCurrencySymbol)
+        assertEquals("$", usdState.allCurrencySymbols.first())
+    }
+
     private fun insertDebt(
         walletId: Long,
         type: Contract.DebtType,
@@ -187,11 +206,16 @@ class OverviewDashboardTest {
         return if (uri != null) ContentUris.parseId(uri) else -1L
     }
 
-    private fun insertWallet(name: String, index: Int, startMoney: Long = 0L): Long {
+    private fun insertWallet(
+        name: String,
+        index: Int,
+        startMoney: Long = 0L,
+        currency: String = "INR"
+    ): Long {
         val values = ContentValues().apply {
             put(Contract.Wallet.NAME, name)
             put(Contract.Wallet.ICON, ICON)
-            put(Contract.Wallet.CURRENCY, "INR")
+            put(Contract.Wallet.CURRENCY, currency)
             put(Contract.Wallet.START_MONEY, startMoney)
             put(Contract.Wallet.COUNT_IN_TOTAL, true)
             put(Contract.Wallet.ARCHIVED, false)

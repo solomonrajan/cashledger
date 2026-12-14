@@ -34,6 +34,9 @@ import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateUtils
 import com.oriondev.moneywallet.utils.MoneyFormatter
+import org.json.JSONArray
+import org.json.JSONException
+import java.io.IOException
 import java.util.Calendar
 import java.util.Date
 import kotlin.math.abs
@@ -64,6 +67,8 @@ data class OverviewDashboardUiState(
     val activeWallet: Wallet? = null,
     val wallets: List<Wallet> = emptyList(),
     val totalWalletMoney: Money? = null,
+    val primaryCurrencySymbol: String = "₹",
+    val allCurrencySymbols: List<String> = emptyList(),
     val recurringCount: Int = 0,
     val netWorthFormatted: String = "",
     val netWorthBreakdownText: String = "",
@@ -158,6 +163,8 @@ object OverviewDashboardData {
 
         val window = buildPeriodWindow(period, now)
         val primaryCurrency = resolvePrimaryCurrency(activeWallet, ledger.wallets)
+        val primaryCurrencySymbol = resolvePrimaryCurrencySymbol(primaryCurrency)
+        val allCurrencySymbols = resolveAllCurrencySymbols(context, primaryCurrencySymbol)
         val formatter = MoneyFormatter.getInstance()
 
         val recurringCount = queryRecurringCount(resolver)
@@ -223,6 +230,8 @@ object OverviewDashboardData {
             activeWallet = activeWallet,
             wallets = ledger.wallets,
             totalWalletMoney = ledger.totalMoney,
+            primaryCurrencySymbol = primaryCurrencySymbol,
+            allCurrencySymbols = allCurrencySymbols,
             recurringCount = recurringCount,
             netWorthFormatted = wealthAndDebt.netWorthFormatted,
             netWorthBreakdownText = wealthAndDebt.breakdownText,
@@ -267,6 +276,73 @@ object OverviewDashboardData {
         return wallets.firstOrNull { it.currency != null }?.currency
             ?: CurrencyManager.getDefaultCurrency()
     }
+
+    @Volatile
+    private var cachedAssetSymbols: List<String>? = null
+
+    internal fun resolvePrimaryCurrencySymbol(primaryCurrency: CurrencyUnit?): String {
+        val candidate = primaryCurrency ?: CurrencyManager.getDefaultCurrency()
+        return candidate?.symbol?.trim()?.takeIf { it.isNotEmpty() }
+            ?: candidate?.iso?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "₹"
+    }
+
+    internal fun resolveAllCurrencySymbols(
+        context: Context,
+        primarySymbol: String
+    ): List<String> {
+        val rawSymbols = CurrencyManager.getCurrencies()
+            .mapNotNull { unit ->
+                unit.symbol?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: unit.iso.trim().takeIf { it.isNotEmpty() }
+            }
+            .ifEmpty { loadCurrencySymbolsFromAssets(context) }
+            .ifEmpty { FALLBACK_WORLD_CURRENCY_SYMBOLS }
+
+        val ordered = LinkedHashSet<String>(rawSymbols.size + 1)
+        ordered.add(primarySymbol)
+        for (symbol in rawSymbols) {
+            ordered.add(symbol)
+        }
+        return ordered.toList()
+    }
+
+    private fun loadCurrencySymbolsFromAssets(context: Context): List<String> {
+        cachedAssetSymbols?.let { return it }
+        val loaded = try {
+            val json = context.assets.open("resources/currencies.json")
+                .bufferedReader()
+                .use { it.readText() }
+            val array = JSONArray(json)
+            val result = ArrayList<String>(array.length())
+            for (i in 0 until array.length()) {
+                val entry = array.optJSONObject(i) ?: continue
+                val symbol = entry.optString("symbol").trim()
+                val code = entry.optString("code").trim()
+                val token = symbol.ifEmpty { code }
+                if (token.isNotEmpty()) {
+                    result.add(token)
+                }
+            }
+            result.distinct()
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: JSONException) {
+            emptyList()
+        }
+        if (loaded.isNotEmpty()) {
+            cachedAssetSymbols = loaded
+        }
+        return loaded
+    }
+
+    private val FALLBACK_WORLD_CURRENCY_SYMBOLS = listOf(
+        "₹", "$", "€", "£", "¥", "₩", "₽", "₺", "฿", "₫",
+        "₦", "₱", "₴", "₪", "₡", "₵", "₸", "৳", "֏", "؋",
+        "ƒ", "CHF", "kr", "zł", "Kč", "Ft", "lei", "RM", "Rp", "S/",
+        "R$", "лв", "د.إ", "ر.س", "د.ك", "Q", "L", "Kz", "Br", "P",
+        "K", "T", "D", "Le", "m", "ман", "B/.", "₲", "Bs", "Nu."
+    )
 
     private fun formatCompactAmount(
         formatter: MoneyFormatter,
