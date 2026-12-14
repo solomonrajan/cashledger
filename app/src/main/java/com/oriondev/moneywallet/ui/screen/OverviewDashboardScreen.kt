@@ -246,8 +246,14 @@ private val ArrowUpSmallIcon: ImageVector by lazy {
 }
 
 private fun isAmbientAnimationEnabled(): Boolean {
-    return !Build.FINGERPRINT.equals("robolectric", ignoreCase = true) &&
+    if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+        return false
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         ValueAnimator.areAnimatorsEnabled()
+    } else {
+        true
+    }
 }
 
 private data class HeroAmbientShapeState(
