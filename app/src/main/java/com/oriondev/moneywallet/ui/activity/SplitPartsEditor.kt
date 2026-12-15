@@ -23,18 +23,37 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Category
 import com.oriondev.moneywallet.picker.CategoryPicker
 import com.oriondev.moneywallet.picker.MoneyPicker
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.SplitPartsCodec
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
 import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
 import com.oriondev.moneywallet.utils.MoneyFormatter
+
+@Immutable
+internal data class SplitPartUi(
+    val index: Int,
+    val category: Category,
+    val money: Long,
+    val formattedMoney: String,
+    val note: String?
+)
+
+@Immutable
+internal data class SplitEditorUiState(
+    val offered: Boolean = false,
+    val parts: List<SplitPartUi> = emptyList(),
+    val remainingLabel: String = "",
+    val remainingFormatted: String = "",
+    val isRemainingNegative: Boolean = false
+)
 
 /**
  * [mPartCategoryTarget] and [mPartMoneyTarget] hold the part each part picker writes
@@ -44,10 +63,7 @@ import com.oriondev.moneywallet.utils.MoneyFormatter
  */
 internal class SplitPartsEditor(
     private val mActivity: Activity,
-    private val mSplitPartsLayout: ViewGroup,
-    private val mSplitRemainingEditText: MaterialEditText,
-    private val mSplitEditText: MaterialEditText,
-    private val mCategoryEditText: MaterialEditText
+    private val mOnRequireCategoryValidation: () -> Unit
 ) {
     companion object {
         private const val SS_PART_CATEGORIES = "NewEditTransactionActivity::SavedState::PartCategories"
@@ -82,14 +98,8 @@ internal class SplitPartsEditor(
 
     private val mMoneyFormatter = MoneyFormatter.getInstance()
 
-    init {
-        mSplitRemainingEditText.setTextViewMode(true)
-        mSplitRemainingEditText.isClickable = false
-        mSplitEditText.setTextViewMode(true)
-        mSplitEditText.setOnClickListener {
-            pickPartCategory(mParts.size)
-        }
-    }
+    var uiState by mutableStateOf(SplitEditorUiState())
+        private set
 
     fun attach(
         rules: TransactionEditorRules,
@@ -123,9 +133,7 @@ internal class SplitPartsEditor(
             val count = minOf(partCategories.size, partMoney.size, partNotes.size)
             for (i in 0 until count) {
                 val cat = partCategories[i]
-                if (cat != null) {
-                    mParts.add(Part(cat, partMoney[i], partNotes[i]))
-                }
+                mParts.add(Part(cat, partMoney[i], partNotes[i]))
             }
         }
         mPartCategoryTarget = savedInstanceState.getInt(SS_PART_CATEGORY_TARGET, -1)
@@ -150,55 +158,51 @@ internal class SplitPartsEditor(
     }
 
     /**
-     * Draws the parts, what they leave under the main category, and the action that adds one.
-     * The amounts are minor units of the wallet on screen, the same ones the total is held in, so
-     * a wallet of another currency shows the same digits and nothing is rescaled.
+     * Recomputes the Compose state snapshot for split parts, what they leave under the main
+     * category, and whether splitting is offered. The amounts are minor units of the wallet on
+     * screen, the same ones the total is held in, so a wallet of another currency shows the same
+     * digits and nothing is rescaled.
      */
     fun showParts() {
         val rules = mRules
         val offered = rules?.offersSplit() == true
-        val split = offered && mParts.isNotEmpty()
-        mSplitEditText.visibility = if (offered) View.VISIBLE else View.GONE
-        mSplitPartsLayout.visibility = if (split) View.VISIBLE else View.GONE
-        mSplitRemainingEditText.visibility = if (split) View.VISIBLE else View.GONE
         if (!offered) {
+            uiState = SplitEditorUiState(offered = false)
             return
         }
-        mSplitEditText.setHint(if (split) R.string.hint_split_add_part else R.string.hint_split_into_categories)
-        mSplitPartsLayout.removeAllViews()
         val currency = mMoneyPicker?.currentCurrency
         var remaining = mMoneyPicker?.currentMoney ?: 0L
-        for (i in mParts.indices) {
-            val part = mParts[i]
-            val view = mActivity.layoutInflater.inflate(
-                R.layout.layout_split_part, mSplitPartsLayout, false
-            ) as MaterialEditText
-            view.setTextViewMode(true)
-            view.floatingLabelText = nameOf(part.category)
+        val mappedParts = mParts.mapIndexed { index, part ->
             val moneyStr = mMoneyFormatter.getNotTintedString(currency, part.money)
-            val note = part.note
-            view.setText(
-                if (note.isNullOrEmpty()) {
-                    moneyStr
-                } else {
-                    mActivity.getString(R.string.split_part, moneyStr, note)
-                }
-            )
-            view.setOnClickListener {
-                showPartActions(i)
-            }
-            mSplitPartsLayout.addView(view)
             remaining -= part.money
+            SplitPartUi(
+                index = index,
+                category = part.category,
+                money = part.money,
+                formattedMoney = moneyStr,
+                note = part.note
+            )
         }
         val mainCat = mCategoryPicker?.currentCategory
-        mSplitRemainingEditText.floatingLabelText = mActivity.getString(
+        val remainingLabel = mActivity.getString(
             R.string.hint_split_remaining,
             nameOf(mainCat)
         )
-        mSplitRemainingEditText.setText(mMoneyFormatter.getNotTintedString(currency, remaining))
+        val remainingFormatted = mMoneyFormatter.getNotTintedString(currency, remaining)
+        uiState = SplitEditorUiState(
+            offered = true,
+            parts = mappedParts,
+            remainingLabel = remainingLabel,
+            remainingFormatted = remainingFormatted,
+            isRemainingNegative = remaining < 0L
+        )
     }
 
-    private fun showPartActions(index: Int) {
+    fun openAddPart() {
+        pickPartCategory(mParts.size)
+    }
+
+    fun showPartActions(index: Int) {
         if (index !in mParts.indices) {
             return
         }
@@ -237,7 +241,7 @@ internal class SplitPartsEditor(
     private fun pickPartCategory(index: Int) {
         val main = mCategoryPicker?.currentCategory
         if (main == null) {
-            mCategoryEditText.validate()
+            mOnRequireCategoryValidation()
             return
         }
         val partCategoryPicker = mPartCategoryPicker ?: return

@@ -29,6 +29,7 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,6 +90,7 @@ import com.oriondev.moneywallet.ui.activity.CategorySortActivity
 import com.oriondev.moneywallet.ui.activity.NewEditCategoryActivity
 import com.oriondev.moneywallet.ui.activity.NewEditItemActivity
 import com.oriondev.moneywallet.ui.activity.TransactionListActivity
+import com.oriondev.moneywallet.ui.activity.filterCategoryHierarchy
 import com.oriondev.moneywallet.ui.fragment.base.NavigableFragment
 import com.oriondev.moneywallet.ui.fragment.secondary.CategoryItemFragment
 import com.oriondev.moneywallet.ui.screen.CategoryAvatar
@@ -100,7 +102,9 @@ import com.oriondev.moneywallet.ui.screen.components.ExpressiveFloatingActionBut
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveListRowCard
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveLoadingState
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSearchPill
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveTabBar
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveTwoPaneBody
 import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
@@ -144,6 +148,7 @@ class CategoryMultiPanelViewPagerFragment :
     private var mThemeVersion by mutableIntStateOf(0)
 
     private var mSelectedTab by mutableIntStateOf(1) // Expenses default
+    private var mQuery by mutableStateOf("")
     private var mAllCategories by mutableStateOf<List<CategoryRowUi>>(emptyList())
     private var mIsLoading by mutableStateOf(true)
     private var mCollapsedIds by mutableStateOf<Set<Long>>(emptySet())
@@ -192,9 +197,14 @@ class CategoryMultiPanelViewPagerFragment :
                         else -> Contract.CategoryType.SYSTEM
                     }
                     val typeRows = mAllCategories.filter { it.type == activeType }
-                    val visibleRows = typeRows.filter { row ->
-                        row.parentId == null || !mCollapsedIds.contains(row.parentId)
-                    }
+                    val visibleRows = filterCategoryHierarchy(
+                        rows = typeRows,
+                        query = mQuery,
+                        collapsedIds = mCollapsedIds,
+                        idOf = { it.id },
+                        parentIdOf = { it.parentId },
+                        nameOf = { it.name }
+                    )
                     val selectedDetail = mAllCategories.firstOrNull { it.id == mSelectedCategoryId }
                     val tabs = listOf(
                         stringResource(id = R.string.menu_category_tab_income),
@@ -217,8 +227,8 @@ class CategoryMultiPanelViewPagerFragment :
                                 if (compactDetailActive) {
                                     mIsDetailOpenOnCompact = false
                                 } else {
-                                    @Suppress("DEPRECATION")
-                                    activity?.onBackPressed()
+                                    (activity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+                                        ?: activity?.finish()
                                 }
                             },
                             actions = {
@@ -245,15 +255,23 @@ class CategoryMultiPanelViewPagerFragment :
                             },
                             topAccessory = {
                                 if (!compactDetailActive) {
-                                    ExpressiveTabBar(
-                                        tabs = tabs,
-                                        selectedIndex = mSelectedTab,
-                                        onSelectTab = { index ->
-                                            mSelectedTab = index
-                                            mIsDetailOpenOnCompact = false
-                                        },
-                                        isDark = mTheme.isDark
-                                    )
+                                    Column {
+                                        ExpressiveSearchPill(
+                                            query = mQuery,
+                                            isDark = mTheme.isDark,
+                                            placeholder = stringResource(id = R.string.hint_search_something),
+                                            onQueryChange = { mQuery = it }
+                                        )
+                                        ExpressiveTabBar(
+                                            tabs = tabs,
+                                            selectedIndex = mSelectedTab,
+                                            onSelectTab = { index ->
+                                                mSelectedTab = index
+                                                mIsDetailOpenOnCompact = false
+                                            },
+                                            isDark = mTheme.isDark
+                                        )
+                                    }
                                 }
                             },
                             floatingActionButton = {
@@ -286,6 +304,7 @@ class CategoryMultiPanelViewPagerFragment :
                                         isDark = mTheme.isDark,
                                         collapsedIds = mCollapsedIds,
                                         selectedCategoryId = if (isExpanded) mSelectedCategoryId else 0L,
+                                        showCollapseChevrons = mQuery.isBlank(),
                                         bottomPadding = if (isExpanded) 16.dp else 88.dp + bottomInset,
                                         onCategoryClick = { id ->
                                             mSelectedCategoryId = id
@@ -558,6 +577,7 @@ private fun CategoryListPane(
     isDark: Boolean,
     collapsedIds: Set<Long>,
     selectedCategoryId: Long,
+    showCollapseChevrons: Boolean,
     bottomPadding: androidx.compose.ui.unit.Dp,
     onCategoryClick: (Long) -> Unit,
     onToggleCollapse: (Long) -> Unit,
@@ -617,7 +637,7 @@ private fun CategoryListPane(
                                 )
                             }
                         },
-                        trailingContent = if (category.hasChildren) {
+                        trailingContent = if (category.hasChildren && showCollapseChevrons) {
                             {
                                 IconButton(
                                     onClick = { onToggleCollapse(category.id) },
@@ -777,20 +797,23 @@ private fun CategoryDetailPane(
 
         ExpressiveSectionHeader(title = stringResource(id = R.string.title_fragment_item_category))
 
-        val detailCards = buildList<Pair<String, String>> {
+        val detailCards = buildList<Triple<String, String, Int>> {
             if (!category.parentName.isNullOrBlank()) {
-                add(stringResource(id = R.string.hint_parent_category) to category.parentName)
+                add(Triple(stringResource(id = R.string.hint_parent_category), category.parentName, R.drawable.ic_table_large_24dp))
             }
-            add(stringResource(id = R.string.hint_category) to typeLabel)
-            add(stringResource(id = R.string.menu_overview) to reportSummary)
+            add(Triple(stringResource(id = R.string.hint_category), typeLabel, R.drawable.ic_label_outline_black_24dp))
+            add(Triple(stringResource(id = R.string.menu_overview), reportSummary, R.drawable.ic_equalizer_24dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            detailCards.forEachIndexed { index, (label, value) ->
+            detailCards.forEachIndexed { index, (label, value, iconRes) ->
                 ExpressiveListRowCard(
                     title = value,
                     subtitle = label,
                     shape = expressiveSegmentedShape(index = index, count = detailCards.size),
                     containerColor = cardColor,
+                    leadingContent = {
+                        ExpressiveShapeBadge(index = index, iconRes = iconRes)
+                    },
                     onClick = {}
                 )
             }

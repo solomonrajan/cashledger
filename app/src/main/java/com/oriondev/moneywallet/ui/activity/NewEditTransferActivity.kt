@@ -518,6 +518,14 @@ class NewEditTransferActivity : NewEditItemActivity(),
         mPersonPicker = PersonPicker.createPicker(fragmentManager, TAG_PERSON_PICKER, people)
         mPlacePicker = PlacePicker.createPicker(fragmentManager, TAG_PLACE_PICKER, place)
         mAttachmentPicker = AttachmentPicker.createPicker(fragmentManager, TAG_ATTACHMENT_PICKER, attachments)
+
+        if (savedInstanceState == null &&
+            getMode() == Mode.NEW_ITEM &&
+            intent.getBooleanExtra(AUTO_OPEN_CALCULATOR, false)
+        ) {
+            fragmentManager.executePendingTransactions()
+            mMoneyPicker?.showPicker()
+        }
     }
 
     @StringRes
@@ -700,6 +708,7 @@ class NewEditTransferActivity : NewEditItemActivity(),
     companion object {
         const val TYPE = "NewEditTransferActivity::Type"
         const val MODEL_ID = "NewEditTransferActivity::ModelId"
+        const val AUTO_OPEN_CALCULATOR = "auto_open_calculator"
 
         const val TYPE_STANDARD = 0
         const val TYPE_MODEL = 1

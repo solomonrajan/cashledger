@@ -52,6 +52,7 @@ class IconPicker : Fragment(), ColorChooserDialog.Callback {
     private var mLastBackgroundColor: String = DEFAULT_BACKGROUND_COLOR
 
     private var mBindEditText: EditText? = null
+    private var mBoundText: String = ""
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -110,16 +111,21 @@ class IconPicker : Fragment(), ColorChooserDialog.Callback {
             override fun beforeTextChanged(charSequence: CharSequence, i: Int, i1: Int, i2: Int) = Unit
 
             override fun onTextChanged(sequence: CharSequence, i: Int, i1: Int, i2: Int) {
-                val current = mCurrentIcon
-                if (current is ColorIcon) {
-                    val text = IconLoader.getColorIconString(sequence.toString())
-                    mCurrentIcon = ColorIcon(current, text)
-                    fireCallbackSafely()
-                }
+                updateNameText(sequence.toString())
             }
 
             override fun afterTextChanged(editable: Editable) = Unit
         })
+    }
+
+    fun updateNameText(name: String) {
+        mBoundText = name
+        val current = mCurrentIcon
+        if (current is ColorIcon) {
+            val text = IconLoader.getColorIconString(name)
+            mCurrentIcon = ColorIcon(current, text)
+            fireCallbackSafely()
+        }
     }
 
     var currentIcon: Icon?
@@ -194,7 +200,7 @@ class IconPicker : Fragment(), ColorChooserDialog.Callback {
 
     private fun restoreColorIcon() {
         if (mCurrentIcon !is ColorIcon) {
-            var text = mBindEditText?.text?.toString() ?: "?"
+            var text = mBindEditText?.text?.toString() ?: mBoundText
             if (text.isEmpty()) {
                 text = "?"
             }
@@ -212,7 +218,7 @@ class IconPicker : Fragment(), ColorChooserDialog.Callback {
         mLastBackgroundColor = Utils.getHexColor(selectedColor)
         when (val current = mCurrentIcon) {
             is ColorIcon -> {
-                val text = IconLoader.getColorIconString(mBindEditText?.text?.toString())
+                val text = IconLoader.getColorIconString(mBindEditText?.text?.toString() ?: mBoundText)
                 mCurrentIcon = ColorIcon(mLastBackgroundColor, text)
                 fireCallbackSafely()
             }

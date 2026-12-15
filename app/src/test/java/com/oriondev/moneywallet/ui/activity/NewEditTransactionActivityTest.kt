@@ -9,19 +9,13 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Looper
-import android.util.DisplayMetrics
-import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.Lifecycle
-import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import com.google.android.material.tabs.TabLayout
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Attachment
 import com.oriondev.moneywallet.model.Category
@@ -38,7 +32,6 @@ import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.SplitLedger
 import com.oriondev.moneywallet.storage.database.TestDatabases
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
 import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateUtils
 import com.oriondev.moneywallet.utils.IconLoader
@@ -110,8 +103,8 @@ class NewEditTransactionActivityTest {
         val before = countTransactions()
         ActivityScenario.launch<NewEditTransactionActivity>(savingIntent(NewEditTransactionActivity.SAVING_DEPOSIT)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.wallet_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertFalse(activity.isWalletFieldVisible)
+                assertFalse(activity.isCategoryFieldVisible)
                 assertEquals("Cash", walletField(activity))
                 // a deposit opens on nothing; only withdraw everything is prefilled
                 assertEquals(0L, moneyPicker(activity).currentMoney)
@@ -328,12 +321,12 @@ class NewEditTransactionActivityTest {
         }
         ActivityScenario.launch<NewEditTransactionActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.wallet_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertFalse(activity.isWalletFieldVisible)
+                assertFalse(activity.isCategoryFieldVisible)
             }
             scenario.recreate()
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.wallet_edit_text).visibility)
+                assertFalse(activity.isWalletFieldVisible)
                 moneyPicker(activity).currentMoney = 700L
                 save(activity)
                 assertTrue(activity.isFinishing)
@@ -382,8 +375,8 @@ class NewEditTransactionActivityTest {
         val debt = insertDebt(euroWallet)
         ActivityScenario.launch<NewEditTransactionActivity>(editIntent(masterTransactionOf(debt))).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.wallet_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertTrue(activity.isWalletFieldVisible)
+                assertFalse(activity.isCategoryFieldVisible)
             }
         }
     }
@@ -440,7 +433,7 @@ class NewEditTransactionActivityTest {
             scenario.onActivity { activity ->
                 assertEquals(
                     "Alice",
-                    activity.findViewById<MaterialEditText>(R.id.people_edit_text).getTextAsString()
+                    activity.peopleFieldText
                 )
                 // the id is what files the row; the label only shows the name
                 val people = checkNotNull(personPicker(activity).currentPeople)
@@ -461,7 +454,7 @@ class NewEditTransactionActivityTest {
             // the wallet field; a debt row would have named the kind itself. Both debt tags
             // hide the field, so the category is what tells the two actions apart
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.wallet_edit_text).visibility)
+                assertFalse(activity.isWalletFieldVisible)
                 assertEquals(
                     Contract.CategoryTag.PAID_CREDIT,
                     categoryPicker(activity).currentCategory?.tag
@@ -702,12 +695,12 @@ class NewEditTransactionActivityTest {
             scenario.onActivity { activity ->
                 categoryPicker(activity).setCategory(ledgerCategory(SplitLedger.GROCERIES))
                 moneyPicker(activity).setMoney(9000L)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.split_edit_text).visibility)
+                assertTrue(activity.isSplitActionVisible)
                 addPart(activity, SplitLedger.HOUSEHOLD, 2000L)
                 addPart(activity, SplitLedger.FUEL, 1500L)
                 assertEquals(listOf("Household", "Fuel"), partLabels(activity))
-                assertEquals(remainingHint(activity, "Groceries"), remainingField(activity).floatingLabelText)
-                assertEquals(euro(9000L - 2000L - 1500L), remainingField(activity).getTextAsString())
+                assertEquals(remainingHint(activity, "Groceries"), activity.splitRemainingLabel)
+                assertEquals(euro(9000L - 2000L - 1500L), activity.splitRemainingText)
                 save(activity)
                 assertTrue(activity.isFinishing)
             }
@@ -722,7 +715,7 @@ class NewEditTransactionActivityTest {
         SplitLedger.build(ApplicationProvider.getApplicationContext())
         ActivityScenario.launch<NewEditTransactionActivity>(editIntent(SplitLedger.PAY_SPLIT)).use { scenario ->
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.split_edit_text).performClick()
+                activity.triggerAddSplitPart()
                 val picker = shadowOf(activity).nextStartedActivity
                 assertEquals(CategoryPickerActivity::class.java.name, picker.component?.className)
                 assertEquals(Contract.CategoryType.INCOME, picker.getSerializableExtra(CategoryPickerActivity.ONLY_TYPE))
@@ -739,15 +732,15 @@ class NewEditTransactionActivityTest {
         val picker = arrayOfNulls<Intent>(1)
         ActivityScenario.launch<NewEditTransactionActivity>(editIntent(SplitLedger.RECEIPT)).use { scenario ->
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.split_edit_text).performClick()
+                activity.triggerAddSplitPart()
                 picker[0] = shadowOf(activity).nextStartedActivity
             }
         }
         ActivityScenario.launch<CategoryPickerActivity>(checkNotNull(picker[0])).use { scenario ->
             scenario.onActivity { activity ->
-                val tabs = activity.findViewById<TabLayout>(R.id.tab_layout)
-                assertEquals(1, tabs.tabCount)
-                assertEquals(activity.getString(R.string.menu_category_tab_expense), tabs.getTabAt(0)?.text?.toString())
+                val tabs = activity.visibleTabTitles
+                assertEquals(1, tabs.size)
+                assertEquals(activity.getString(R.string.menu_category_tab_expense), tabs[0])
                 val names = categoryPickerNames(activity)
                 assertTrue(names.toString(), names.containsAll(listOf("Fuel", "Groceries")))
                 assertFalse(names.toString(), names.contains("Salary") || names.contains("Bonus"))
@@ -769,7 +762,7 @@ class NewEditTransactionActivityTest {
                 note.findViewById<EditText>(R.id.dialog_input_edit_text)?.setText("soap")
                 note.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
                 shadowOf(Looper.getMainLooper()).idle()
-                assertEquals(euro(10000L - 2000L - 4000L), remainingField(activity).getTextAsString())
+                assertEquals(euro(10000L - 2000L - 4000L), activity.splitRemainingText)
                 save(activity)
                 assertTrue(activity.isFinishing)
             }
@@ -926,7 +919,7 @@ class NewEditTransactionActivityTest {
                 assertEquals(listOf("Salary"), partLabels(activity))
                 assertRefused(activity, R.string.error_split_part_wrong_type)
                 choosePartAction(activity, 0, -1)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_parts_layout).visibility)
+                assertFalse(activity.isSplitPartsVisible)
                 save(activity)
                 assertTrue(activity.isFinishing)
             }
@@ -970,7 +963,7 @@ class NewEditTransactionActivityTest {
                 assertEquals(10000L, moneyPicker(activity).currentMoney)
                 assertEquals(
                     MoneyFormatter.getInstance().getNotTintedString(currency, 10000L - 2000L - 3000L),
-                    remainingField(activity).getTextAsString()
+                    activity.splitRemainingText
                 )
                 save(activity)
                 assertTrue(activity.isFinishing)
@@ -1017,12 +1010,12 @@ class NewEditTransactionActivityTest {
                 categoryPicker(activity).setCategory(ledgerCategory(SplitLedger.GROCERIES))
                 moneyPicker(activity).setMoney(9000L)
                 addPart(activity, SplitLedger.HOUSEHOLD, 2000L)
-                activity.findViewById<View>(R.id.split_edit_text).performClick()
+                activity.triggerAddSplitPart()
             }
             scenario.recreate()
             scenario.onActivity { activity ->
                 assertEquals(listOf("Household"), partLabels(activity))
-                assertEquals(euro(9000L - 2000L), remainingField(activity).getTextAsString())
+                assertEquals(euro(9000L - 2000L), activity.splitRemainingText)
                 // the category picked for the part that was being added when the screen went
                 partCategoryPicker(activity).setCategory(ledgerCategory(SplitLedger.FUEL))
                 partMoneyPicker(activity).setMoney(1500L)
@@ -1045,8 +1038,8 @@ class NewEditTransactionActivityTest {
         val debtParts = storedParts(SplitLedger.DEBT_ROW)
         ActivityScenario.launch<NewEditTransactionActivity>(editIntent(SplitLedger.DEBT_ROW)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_parts_layout).visibility)
+                assertFalse(activity.isSplitActionVisible)
+                assertFalse(activity.isSplitPartsVisible)
                 save(activity)
             }
         }
@@ -1055,14 +1048,14 @@ class NewEditTransactionActivityTest {
             savingIntent(NewEditTransactionActivity.SAVING_DEPOSIT)
         ).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_edit_text).visibility)
+                assertFalse(activity.isSplitActionVisible)
             }
         }
         ActivityScenario.launch<NewEditTransactionActivity>(
             debtIntent(insertDebt(euroWallet), NewEditTransactionActivity.DEBT_PAY)
         ).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_edit_text).visibility)
+                assertFalse(activity.isSplitActionVisible)
             }
         }
         val model = newItemIntent().apply {
@@ -1071,7 +1064,7 @@ class NewEditTransactionActivityTest {
         }
         ActivityScenario.launch<NewEditTransactionActivity>(model).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.split_edit_text).visibility)
+                assertTrue(activity.isSplitActionVisible)
             }
         }
     }
@@ -1092,8 +1085,8 @@ class NewEditTransactionActivityTest {
         db.execSQL("UPDATE transactions SET transaction_recurrence = 960 WHERE transaction_id = " + SplitLedger.RECEIPT)
         ActivityScenario.launch<NewEditTransactionActivity>(editIntent(SplitLedger.RECEIPT)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.split_parts_layout).visibility)
+                assertFalse(activity.isSplitActionVisible)
+                assertFalse(activity.isSplitPartsVisible)
             }
         }
         val copy = newItemIntent().apply {
@@ -1101,7 +1094,7 @@ class NewEditTransactionActivityTest {
         }
         ActivityScenario.launch<NewEditTransactionActivity>(copy).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.split_edit_text).visibility)
+                assertTrue(activity.isSplitActionVisible)
                 assertEquals(listOf("Household", "Fuel"), partLabels(activity))
             }
         }
@@ -1559,17 +1552,15 @@ class NewEditTransactionActivityTest {
         }
 
         private fun walletField(activity: NewEditTransactionActivity): String {
-            return activity.findViewById<MaterialEditText>(R.id.wallet_edit_text).getTextAsString()
+            return activity.walletFieldText
         }
 
         private fun descriptionField(activity: NewEditTransactionActivity): String {
-            return activity.findViewById<MaterialEditText>(R.id.description_edit_text).getTextAsString()
+            return activity.descriptionFieldText
         }
 
         private fun save(activity: NewEditTransactionActivity) {
-            val toolbar = activity.findViewById<Toolbar>(R.id.primary_toolbar)
-            val item = checkNotNull(toolbar.menu.findItem(R.id.action_save_changes))
-            activity.onMenuItemClick(item)
+            activity.triggerSave()
         }
 
         private fun ledgerCategory(id: Long): Category {
@@ -1591,14 +1582,13 @@ class NewEditTransactionActivityTest {
         }
 
         private fun addPart(activity: NewEditTransactionActivity, category: Long, money: Long) {
-            activity.findViewById<View>(R.id.split_edit_text).performClick()
+            activity.triggerAddSplitPart()
             partCategoryPicker(activity).setCategory(ledgerCategory(category))
             partMoneyPicker(activity).setMoney(money)
         }
 
         private fun choosePartAction(activity: NewEditTransactionActivity, part: Int, action: Int) {
-            val parts = activity.findViewById<ViewGroup>(R.id.split_parts_layout)
-            parts.getChildAt(part).performClick()
+            activity.openSplitPartActions(part)
             val dialog = ShadowDialog.getLatestDialog() as? AlertDialog ?: error("no dialog")
             if (action < 0) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
@@ -1611,17 +1601,7 @@ class NewEditTransactionActivityTest {
         }
 
         private fun partLabels(activity: NewEditTransactionActivity): List<String> {
-            val parts = activity.findViewById<ViewGroup>(R.id.split_parts_layout)
-            val labels = ArrayList<String>()
-            for (i in 0 until parts.childCount) {
-                val child = parts.getChildAt(i) as? MaterialEditText
-                labels.add(child?.floatingLabelText.orEmpty())
-            }
-            return labels
-        }
-
-        private fun remainingField(activity: NewEditTransactionActivity): MaterialEditText {
-            return activity.findViewById(R.id.split_remaining_edit_text)
+            return activity.splitPartLabels()
         }
 
         private fun remainingHint(activity: NewEditTransactionActivity, category: String): String {
@@ -1640,9 +1620,8 @@ class NewEditTransactionActivityTest {
         }
 
         private fun categoryPickerNames(activity: CategoryPickerActivity): List<String> {
-            val list = activity.findViewById<RecyclerView>(R.id.recycler_view)
             var i = 0
-            while (i < 200 && (list.adapter == null || (list.adapter?.itemCount ?: 0) == 0)) {
+            while (i < 200 && activity.visibleCategoryNames().isEmpty()) {
                 shadowOf(Looper.getMainLooper()).idle()
                 try {
                     Thread.sleep(25)
@@ -1652,18 +1631,8 @@ class NewEditTransactionActivityTest {
                 i++
             }
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals("the categories never loaded", View.VISIBLE, list.visibility)
-            val decor = activity.window.decorView
-            val metrics = decor.resources.displayMetrics
-            decor.measure(
-                View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY)
-            )
-            decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
-            val names = ArrayList<String>()
-            for (childIdx in 0 until list.childCount) {
-                names.add(list.getChildAt(childIdx).findViewById<TextView>(R.id.name_text_view).text.toString())
-            }
+            val names = activity.visibleCategoryNames()
+            assertTrue("the categories never loaded", names.isNotEmpty())
             return names
         }
 

@@ -219,6 +219,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
         val intent = Intent(activity, NewEditTransactionActivity::class.java).apply {
             putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
             putExtra(NewEditTransactionActivity.TYPE, NewEditTransactionActivity.TYPE_STANDARD)
+            putExtra(NewEditTransactionActivity.AUTO_OPEN_CALCULATOR, true)
         }
         startActivity(intent)
     }
@@ -226,6 +227,7 @@ class OverviewDashboardFragment : Fragment(), CurrentWalletController, ThemeEngi
     private fun launchNewTransfer() {
         val intent = Intent(activity, NewEditTransferActivity::class.java).apply {
             putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
+            putExtra(NewEditTransferActivity.AUTO_OPEN_CALCULATOR, true)
         }
         startActivity(intent)
     }

@@ -21,12 +21,12 @@
 package com.oriondev.moneywallet.ui.activity
 
 import android.os.Bundle
-import androidx.activity.compose.setContent
+import androidx.activity.OnBackPressedCallback
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentContainerView
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.fragment.base.NavigableFragment
 import com.oriondev.moneywallet.ui.fragment.multipanel.WalletMultiPanelFragment
 import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
 import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
@@ -39,21 +39,26 @@ class WalletListActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            AndroidView(
-                factory = { ctx ->
-                    FragmentContainerView(ctx).apply {
-                        id = R.id.fragment_container
-                        val existing = supportFragmentManager.findFragmentByTag(TAG_FRAGMENT_WALLET_LIST)
-                        if (existing == null && !supportFragmentManager.isStateSaved) {
-                            supportFragmentManager.beginTransaction()
-                                .replace(id, WalletMultiPanelFragment(), TAG_FRAGMENT_WALLET_LIST)
-                                .commitNow()
-                        }
+        val container = FragmentContainerView(this).apply {
+            id = R.id.fragment_container
+        }
+        setContentView(container)
+        if (savedInstanceState == null && supportFragmentManager.findFragmentByTag(TAG_FRAGMENT_WALLET_LIST) == null) {
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.fragment_container, WalletMultiPanelFragment(), TAG_FRAGMENT_WALLET_LIST)
+                .commitNow()
+        }
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val fragment = supportFragmentManager.findFragmentById(R.id.fragment_container) as? NavigableFragment
+                    if (fragment?.navigateBack() != true) {
+                        finish()
                     }
                 }
-            )
-        }
+            }
+        )
     }
 
     override fun getColorBehindStatusBar(theme: ITheme): Int {

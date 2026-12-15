@@ -593,7 +593,9 @@ class TransactionMultiPanelViewPagerFragment :
             0 -> Intent(activity, NewEditTransactionActivity::class.java).apply {
                 putExtra(NewEditTransactionActivity.AUTO_OPEN_CALCULATOR, true)
             }
-            1 -> Intent(activity, NewEditTransferActivity::class.java)
+            1 -> Intent(activity, NewEditTransferActivity::class.java).apply {
+                putExtra(NewEditTransferActivity.AUTO_OPEN_CALCULATOR, true)
+            }
             else -> return
         }
         intent.putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)

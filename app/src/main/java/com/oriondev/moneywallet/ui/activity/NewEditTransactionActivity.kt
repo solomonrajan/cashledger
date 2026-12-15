@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -30,20 +31,21 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.Log
-import android.view.LayoutInflater
-import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.TextView
-import androidx.annotation.MenuRes
-import androidx.annotation.StringRes
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.fragment.app.FragmentManager
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Attachment
 import com.oriondev.moneywallet.model.Category
 import com.oriondev.moneywallet.model.CurrencyUnit
 import com.oriondev.moneywallet.model.Event
+import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.model.Person
 import com.oriondev.moneywallet.model.Place
 import com.oriondev.moneywallet.model.Wallet
@@ -60,9 +62,16 @@ import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.SQLiteDataException
 import com.oriondev.moneywallet.storage.database.TransactionContentValuesBuilder
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.view.AttachmentView
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.Validator
+import com.oriondev.moneywallet.ui.activity.NewEditItemActivity.Mode
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.NewEditTransactionScreen
+import com.oriondev.moneywallet.ui.screen.NewEditTransactionUiState
+import com.oriondev.moneywallet.ui.screen.rememberFinancialAppearanceConfig
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
 import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateFormatter
@@ -72,9 +81,9 @@ import com.oriondev.moneywallet.utils.MoneyFormatter
 import java.util.Date
 
 /**
- * Created by andrea on 06/03/18.
+ * Pure Jetpack Compose Material Design 3 Expressive screen for creating and editing transactions.
  */
-class NewEditTransactionActivity : NewEditItemActivity(),
+class NewEditTransactionActivity : ThemedActivity(),
     MoneyPicker.Controller,
     CategoryPicker.Controller,
     DateTimePicker.Controller,
@@ -82,23 +91,21 @@ class NewEditTransactionActivity : NewEditItemActivity(),
     EventPicker.Controller,
     PersonPicker.Controller,
     PlacePicker.Controller,
-    AttachmentPicker.Controller,
-    AttachmentView.Controller {
+    AttachmentPicker.Controller {
 
-    private var mCurrencyTextView: TextView? = null
-    private var mMoneyTextView: TextView? = null
-    private var mDescriptionEditText: MaterialEditText? = null
-    private var mCategoryEditText: MaterialEditText? = null
-    private var mDateEditText: MaterialEditText? = null
-    private var mTimeEditText: MaterialEditText? = null
-    private var mWalletEditText: MaterialEditText? = null
-    private var mEventEditText: MaterialEditText? = null
-    private var mPeopleEditText: MaterialEditText? = null
-    private var mPlaceEditText: MaterialEditText? = null
-    private var mNoteEditText: MaterialEditText? = null
-    private var mConfirmedCheckBox: CheckBox? = null
-    private var mCountInTotalCheckBox: CheckBox? = null
-    private var mAttachmentView: AttachmentView? = null
+    private data class InitialPickerValues(
+        val money: Long = 0L,
+        val category: Category? = null,
+        val datetime: Date? = null,
+        val wallet: Wallet? = null,
+        val event: Event? = null,
+        val people: Array<Person>? = null,
+        val place: Place? = null,
+        val attachments: ArrayList<Attachment>? = null
+    )
+
+    private var mMode: Mode = Mode.NEW_ITEM
+    private var mItemId: Long = 0L
 
     private var mMoneyPicker: MoneyPicker? = null
     private var mCategoryPicker: CategoryPicker? = null
@@ -112,765 +119,816 @@ class NewEditTransactionActivity : NewEditItemActivity(),
     private var mPartMoneyPicker: MoneyPicker? = null
 
     private var mSplitPartsEditor: SplitPartsEditor? = null
-
     private var mRules = TransactionEditorRules()
-
     private var mCategoryFilledByRule = false
 
     private val mMoneyFormatter = MoneyFormatter.getInstance()
 
-    override fun onCreateHeaderView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_header_new_edit_money_item, parent, true)
-        mCurrencyTextView = view.findViewById(R.id.currency_text_view)
-        mMoneyTextView = view.findViewById(R.id.money_text_view)
-        mMoneyTextView?.setOnClickListener {
-            mMoneyPicker?.showPicker()
-        }
+    // Reactive Compose state
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+    private var mTitle by mutableStateOf("")
+    private var mCurrencySymbol by mutableStateOf("?")
+    private var mMoneyFormatted by mutableStateOf("0.00")
+    private var mCategoryDirection by mutableStateOf<Int?>(null)
+    private var mTransactionType by mutableIntStateOf(TYPE_STANDARD)
+    private var mDescription by mutableStateOf("")
+    private var mShowCategoryField by mutableStateOf(true)
+    private var mCategoryName by mutableStateOf("")
+    private var mCategoryIcon by mutableStateOf<Icon?>(null)
+    private var mCategoryError by mutableStateOf<String?>(null)
+    private var mDateFormatted by mutableStateOf("")
+    private var mTimeFormatted by mutableStateOf("")
+    private var mDateError by mutableStateOf<String?>(null)
+    private var mShowWalletField by mutableStateOf(true)
+    private var mWalletName by mutableStateOf("")
+    private var mWalletIcon by mutableStateOf<Icon?>(null)
+    private var mWalletCurrencyIso by mutableStateOf<String?>(null)
+    private var mWalletError by mutableStateOf<String?>(null)
+    private var mEventName by mutableStateOf("")
+    private var mPeopleNames by mutableStateOf("")
+    private var mPlaceName by mutableStateOf("")
+    private var mNote by mutableStateOf("")
+    private var mConfirmed by mutableStateOf(true)
+    private var mCountInTotal by mutableStateOf(true)
+    private var mAttachments by mutableStateOf<List<Attachment>>(emptyList())
+
+    internal val isWalletFieldVisible: Boolean get() = mShowWalletField
+    internal val walletFieldText: String get() = mWalletName
+    internal val isCategoryFieldVisible: Boolean get() = mShowCategoryField
+    internal val descriptionFieldText: String get() = mDescription
+    internal val peopleFieldText: String get() = mPeopleNames
+    internal val isSplitActionVisible: Boolean get() = mSplitPartsEditor?.uiState?.offered == true
+    internal val isSplitPartsVisible: Boolean get() = mSplitPartsEditor?.uiState?.parts?.isNotEmpty() == true
+    internal val splitRemainingLabel: String get() = mSplitPartsEditor?.uiState?.remainingLabel.orEmpty()
+    internal val splitRemainingText: String get() = mSplitPartsEditor?.uiState?.remainingFormatted.orEmpty()
+
+    internal fun splitPartLabels(): List<String> {
+        return mSplitPartsEditor?.uiState?.parts?.map { it.category.name.orEmpty() } ?: emptyList()
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_new_edit_transaction, parent, true)
-        val descriptionEditText = view.findViewById<MaterialEditText>(R.id.description_edit_text)
-        val categoryEditText = view.findViewById<MaterialEditText>(R.id.category_edit_text)
-        val dateEditText = view.findViewById<MaterialEditText>(R.id.date_edit_text)
-        val timeEditText = view.findViewById<MaterialEditText>(R.id.time_edit_text)
-        val walletEditText = view.findViewById<MaterialEditText>(R.id.wallet_edit_text)
-        val eventEditText = view.findViewById<MaterialEditText>(R.id.event_edit_text)
-        val peopleEditText = view.findViewById<MaterialEditText>(R.id.people_edit_text)
-        val placeEditText = view.findViewById<MaterialEditText>(R.id.place_edit_text)
-        val noteEditText = view.findViewById<MaterialEditText>(R.id.note_edit_text)
-        val confirmedCheckBox = view.findViewById<CheckBox>(R.id.confirmed_checkbox)
-        val countInTotalCheckBox = view.findViewById<CheckBox>(R.id.count_in_total_checkbox)
-        val attachmentView = view.findViewById<AttachmentView>(R.id.attachment_view)
-        val splitPartsLayout = view.findViewById<ViewGroup>(R.id.split_parts_layout)
-        val splitRemainingEditText = view.findViewById<MaterialEditText>(R.id.split_remaining_edit_text)
-        val splitEditText = view.findViewById<MaterialEditText>(R.id.split_edit_text)
-        mSplitPartsEditor = SplitPartsEditor(
+    internal fun triggerSave() {
+        onSaveChanges(mMode)
+    }
+
+    internal fun triggerAddSplitPart() {
+        mSplitPartsEditor?.openAddPart()
+    }
+
+    internal fun openSplitPartActions(index: Int) {
+        mSplitPartsEditor?.showPartActions(index)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        parseIntentModeAndId()
+        mTheme = ThemeEngine.getTheme()
+        mTitle = getString(
+            when (mMode) {
+                Mode.NEW_ITEM -> R.string.title_activity_new_transaction
+                Mode.EDIT_ITEM -> R.string.title_activity_edit_transaction
+            }
+        )
+        mSplitPartsEditor = SplitPartsEditor(this) {
+            validateCategoryField()
+        }
+
+        onBackPressedDispatcher.addCallback(
             this,
-            splitPartsLayout,
-            splitRemainingEditText,
-            splitEditText,
-            categoryEditText
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    mAttachmentPicker?.cleanUp(true)
+                    finish()
+                }
+            }
         )
 
-        mDescriptionEditText = descriptionEditText
-        mCategoryEditText = categoryEditText
-        mDateEditText = dateEditText
-        mTimeEditText = timeEditText
-        mWalletEditText = walletEditText
-        mEventEditText = eventEditText
-        mPeopleEditText = peopleEditText
-        mPlaceEditText = placeEditText
-        mNoteEditText = noteEditText
-        mConfirmedCheckBox = confirmedCheckBox
-        mCountInTotalCheckBox = countInTotalCheckBox
-        mAttachmentView = attachmentView
-
-        categoryEditText.setTextViewMode(true)
-        dateEditText.setTextViewMode(true)
-        timeEditText.setTextViewMode(true)
-        walletEditText.setTextViewMode(true)
-        eventEditText.setTextViewMode(true)
-        peopleEditText.setTextViewMode(true)
-        placeEditText.setTextViewMode(true)
-
-        dateEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_date)
+        setContent {
+            CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
+                val appearance = rememberFinancialAppearanceConfig(mTheme, themeVersion = mThemeVersion)
+                val uiState = NewEditTransactionUiState(
+                    title = mTitle,
+                    currencySymbol = mCurrencySymbol,
+                    moneyFormatted = mMoneyFormatted,
+                    categoryDirection = mCategoryDirection,
+                    transactionType = mTransactionType,
+                    description = mDescription,
+                    showCategoryField = mShowCategoryField,
+                    categoryName = mCategoryName,
+                    categoryIcon = mCategoryIcon,
+                    categoryError = mCategoryError,
+                    dateFormatted = mDateFormatted,
+                    timeFormatted = mTimeFormatted,
+                    dateError = mDateError,
+                    showWalletField = mShowWalletField,
+                    walletName = mWalletName,
+                    walletIcon = mWalletIcon,
+                    walletCurrencyIso = mWalletCurrencyIso,
+                    walletError = mWalletError,
+                    eventName = mEventName,
+                    peopleNames = mPeopleNames,
+                    placeName = mPlaceName,
+                    note = mNote,
+                    confirmed = mConfirmed,
+                    countInTotal = mCountInTotal,
+                    attachments = mAttachments,
+                    splitState = mSplitPartsEditor?.uiState ?: SplitEditorUiState()
+                )
+                NewEditTransactionScreen(
+                    uiState = uiState,
+                    appearance = appearance,
+                    onNavigateBack = { onBackPressedDispatcher.onBackPressed() },
+                    onAttachClick = { mAttachmentPicker?.showPicker() },
+                    onSaveClick = { onSaveChanges(mMode) },
+                    onAmountClick = { mMoneyPicker?.showPicker() },
+                    onDescriptionChange = { mDescription = it },
+                    onDescriptionFocusLost = { fillCategoryFromRules() },
+                    onCategoryClick = { mCategoryPicker?.showPicker() },
+                    onDateClick = { mDateTimePicker?.showDatePicker() },
+                    onTimeClick = { mDateTimePicker?.showTimePicker() },
+                    onWalletClick = { mWalletPicker?.showSingleWalletPicker() },
+                    onAddSplitPartClick = { mSplitPartsEditor?.openAddPart() },
+                    onSplitPartClick = { index -> mSplitPartsEditor?.showPartActions(index) },
+                    onEventClick = { mEventPicker?.showPicker(mDateTimePicker?.currentDateTime) },
+                    onClearEventClick = { mEventPicker?.currentEvent = null },
+                    onPeopleClick = { mPersonPicker?.showPicker() },
+                    onClearPeopleClick = { mPersonPicker?.setPeople(null) },
+                    onPlaceClick = { mPlacePicker?.showPicker() },
+                    onClearPlaceClick = { mPlacePicker?.currentPlace = null },
+                    onNoteChange = { mNote = it },
+                    onConfirmedChange = { mConfirmed = it },
+                    onCountInTotalChange = { mCountInTotal = it },
+                    onAttachmentClick = { attachment -> Attachment.openAttachment(this, attachment) },
+                    onAttachmentDeleteClick = { attachment -> mAttachmentPicker?.remove(attachment) }
+                )
             }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mDateTimePicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        categoryEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_category)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mCategoryPicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        walletEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_wallet)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mWalletPicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        categoryEditText.setOnClickListener {
-            mCategoryPicker?.showPicker()
         }
-        dateEditText.setOnClickListener {
-            mDateTimePicker?.showDatePicker()
+
+        if (!initializeEditor(savedInstanceState)) {
+            return
         }
-        timeEditText.setOnClickListener {
-            mDateTimePicker?.showTimePicker()
-        }
-        walletEditText.setOnClickListener {
-            mWalletPicker?.showSingleWalletPicker()
-        }
-        eventEditText.setOnClickListener {
-            mEventPicker?.showPicker(mDateTimePicker?.currentDateTime)
-        }
-        eventEditText.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                mEventPicker?.currentEvent = null
-                return false
-            }
-        })
-        peopleEditText.setOnClickListener {
-            mPersonPicker?.showPicker()
-        }
-        peopleEditText.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                mPersonPicker?.setPeople(null)
-                return false
-            }
-        })
-        placeEditText.setOnClickListener {
-            mPlacePicker?.showPicker()
-        }
-        placeEditText.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                mPlacePicker?.currentPlace = null
-                return false
-            }
-        })
-        attachmentView.setController(this)
     }
 
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        super.onViewCreated(savedInstanceState)
-        var money = 0L
-        var category: Category? = null
-        var datetime: Date? = null
-        var wallet: Wallet? = null
-        var event: Event? = null
-        var people: Array<Person>? = null
-        var place: Place? = null
-        var attachments: ArrayList<Attachment>? = null
+    @Suppress("DEPRECATION")
+    private fun parseIntentModeAndId() {
+        val extraMode = intent.getSerializableExtra(NewEditItemActivity.MODE) as? Mode
+        mMode = extraMode ?: Mode.NEW_ITEM
+        mItemId = intent.getLongExtra(NewEditItemActivity.ID, 0L)
+    }
 
-        if (savedInstanceState == null) {
-            val contentResolver = contentResolver
-            val duplicateId = if (getMode() == Mode.NEW_ITEM) intent.getLongExtra(DUPLICATE_ID, 0L) else 0L
-            val duplicating = duplicateId > 0L && isPlainTransaction(contentResolver, duplicateId)
-            if (duplicating) {
-                datetime = Date()
-            }
-            if (getMode() == Mode.EDIT_ITEM || duplicating) {
-                var uri = ContentUris.withAppendedId(
-                    DataContentProvider.CONTENT_TRANSACTIONS,
-                    if (duplicating) duplicateId else getItemId()
-                )
-                val projection = arrayOf(
-                    Contract.Transaction.MONEY,
-                    Contract.Transaction.DATE,
-                    Contract.Transaction.DESCRIPTION,
-                    Contract.Transaction.CATEGORY_ID,
-                    Contract.Transaction.CATEGORY_NAME,
-                    Contract.Transaction.CATEGORY_ICON,
-                    Contract.Transaction.CATEGORY_TYPE,
-                    Contract.Transaction.CATEGORY_TAG,
-                    Contract.Transaction.CATEGORY_SHOW_REPORT,
-                    Contract.Transaction.TYPE,
-                    Contract.Transaction.WALLET_ID,
-                    Contract.Transaction.WALLET_NAME,
-                    Contract.Transaction.WALLET_ICON,
-                    Contract.Transaction.WALLET_CURRENCY,
-                    Contract.Transaction.PLACE_ID,
-                    Contract.Transaction.PLACE_NAME,
-                    Contract.Transaction.PLACE_ICON,
-                    Contract.Transaction.PLACE_ADDRESS,
-                    Contract.Transaction.PLACE_LATITUDE,
-                    Contract.Transaction.PLACE_LONGITUDE,
-                    Contract.Transaction.NOTE,
-                    Contract.Transaction.EVENT_ID,
-                    Contract.Transaction.EVENT_NAME,
-                    Contract.Transaction.EVENT_ICON,
-                    Contract.Transaction.EVENT_NOTE,
-                    Contract.Transaction.EVENT_START_DATE,
-                    Contract.Transaction.EVENT_END_DATE,
-                    Contract.Transaction.SAVING_ID,
-                    Contract.Transaction.DEBT_ID,
-                    Contract.Transaction.RECURRENCE_ID,
-                    Contract.Transaction.CONFIRMED,
-                    Contract.Transaction.COUNT_IN_TOTAL
-                )
-                val cursor = contentResolver.query(uri, projection, null, null, null)
-                if (cursor != null) {
-                    if (cursor.moveToFirst()) {
-                        money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY))
-                        if (!duplicating) {
-                            datetime = DateUtils.getDateFromSQLDateTimeString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)))
-                        }
-                        mDescriptionEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DESCRIPTION)))
-                        category = Category(
-                            cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_ID)),
-                            cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_NAME)),
-                            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_ICON))),
-                            Contract.CategoryType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_TYPE)))
-                                ?: Contract.CategoryType.EXPENSE,
-                            cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_TAG))
-                        )
-                        mRules.type = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE))
-                        wallet = Wallet(
-                            cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_ID)),
-                            cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_NAME)),
-                            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_ICON))),
-                            CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_CURRENCY))),
-                            0L,
-                            0L
-                        )
-                        if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_ID))) {
-                            val lat = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_LATITUDE))) {
-                                null
-                            } else {
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_LATITUDE))
-                            }
-                            val lon = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_LONGITUDE))) {
-                                null
-                            } else {
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_LONGITUDE))
-                            }
-                            place = Place(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_ICON))),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.PLACE_ADDRESS)),
-                                lat,
-                                lon
-                            )
-                        }
-                        mNoteEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.NOTE)))
-                        if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_ID))) {
-                            event = Event(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_ICON))),
-                                DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_START_DATE))),
-                                DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.EVENT_END_DATE)))
-                            )
-                        }
-                        if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.DEBT_ID))) {
-                            mRules.debtId = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.DEBT_ID))
-                        }
-                        if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.SAVING_ID))) {
-                            mRules.savingId = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.SAVING_ID))
-                        }
-                        mRules.isRecurrent = !duplicating && !cursor.isNull(
-                            cursor.getColumnIndexOrThrow(Contract.Transaction.RECURRENCE_ID)
-                        )
-                        mConfirmedCheckBox?.isChecked = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.CONFIRMED)) == 1
-                        mCountInTotalCheckBox?.isChecked = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.COUNT_IN_TOTAL)) == 1
-                    }
-                    cursor.close()
-                }
-
-                if (mRules.offersSplit()) {
-                    readParts(contentResolver, Uri.withAppendedPath(uri, "splits"))
-                }
-
-                if (mRules.type == TYPE_TRANSFER) {
-                    val transferUri = DataContentProvider.CONTENT_TRANSFERS
-                    val transferProjection = arrayOf(Contract.Transfer.ID)
-                    val selection = Contract.Transfer.TRANSACTION_FROM_ID + " = ? OR " +
-                        Contract.Transfer.TRANSACTION_TO_ID + " = ? OR " +
-                        Contract.Transfer.TRANSACTION_TAX_ID + " = ?"
-                    val selectionArgs = arrayOf(
-                        getItemId().toString(),
-                        getItemId().toString(),
-                        getItemId().toString()
-                    )
-                    val transferCursor = contentResolver.query(transferUri, transferProjection, selection, selectionArgs, null)
-                    if (transferCursor != null) {
-                        try {
-                            if (transferCursor.moveToFirst()) {
-                                val transferId = transferCursor.getLong(transferCursor.getColumnIndexOrThrow(Contract.Transfer.ID))
-                                val intent = Intent(this, NewEditTransferActivity::class.java).apply {
-                                    putExtra(NewEditItemActivity.MODE, Mode.EDIT_ITEM)
-                                    putExtra(NewEditItemActivity.ID, transferId)
-                                }
-                                startActivity(intent)
-                                finish()
-                                return
-                            }
-                        } finally {
-                            transferCursor.close()
-                        }
-                    }
-                }
-
-                val peopleUri = Uri.withAppendedPath(uri, "people")
-                val peopleProjection = arrayOf(
-                    Contract.Person.ID,
-                    Contract.Person.NAME,
-                    Contract.Person.ICON
-                )
-                val peopleCursor = contentResolver.query(peopleUri, peopleProjection, null, null, null)
-                if (peopleCursor != null) {
-                    if (peopleCursor.moveToFirst()) {
-                        val count = peopleCursor.count
-                        val list = ArrayList<Person>(count)
-                        var i = 0
-                        while (peopleCursor.moveToPosition(i) && i < count) {
-                            list.add(
-                                Person(
-                                    peopleCursor.getLong(peopleCursor.getColumnIndexOrThrow(Contract.Person.ID)),
-                                    peopleCursor.getString(peopleCursor.getColumnIndexOrThrow(Contract.Person.NAME)),
-                                    IconLoader.parse(peopleCursor.getString(peopleCursor.getColumnIndexOrThrow(Contract.Person.ICON)))
-                                )
-                            )
-                            i++
-                        }
-                        people = list.toTypedArray()
-                    }
-                    peopleCursor.close()
-                }
-
-                if (!duplicating) {
-                    attachments = ArrayList()
-                    val attachmentsUri = Uri.withAppendedPath(uri, "attachments")
-                    val attachProjection = arrayOf(
-                        Contract.Attachment.ID,
-                        Contract.Attachment.FILE,
-                        Contract.Attachment.NAME,
-                        Contract.Attachment.TYPE,
-                        Contract.Attachment.SIZE
-                    )
-                    val attachCursor = contentResolver.query(attachmentsUri, attachProjection, null, null, null)
-                    if (attachCursor != null) {
-                        if (attachCursor.moveToFirst()) {
-                            val count = attachCursor.count
-                            var i = 0
-                            while (attachCursor.moveToPosition(i) && i < count) {
-                                attachments.add(
-                                    Attachment(
-                                        attachCursor.getLong(attachCursor.getColumnIndexOrThrow(Contract.Attachment.ID)),
-                                        attachCursor.getString(attachCursor.getColumnIndexOrThrow(Contract.Attachment.FILE)),
-                                        attachCursor.getString(attachCursor.getColumnIndexOrThrow(Contract.Attachment.NAME)),
-                                        attachCursor.getString(attachCursor.getColumnIndexOrThrow(Contract.Attachment.TYPE)),
-                                        attachCursor.getLong(attachCursor.getColumnIndexOrThrow(Contract.Attachment.SIZE))
-                                    )
-                                )
-                                i++
-                            }
-                        }
-                        attachCursor.close()
-                    }
-                }
-            } else {
-                val intent = intent
-                mRules.type = intent.getIntExtra(TYPE, TYPE_STANDARD)
-                if (mRules.type == TYPE_STANDARD) {
-                    val projection = arrayOf(
-                        Contract.Wallet.ID,
-                        Contract.Wallet.NAME,
-                        Contract.Wallet.ICON,
-                        Contract.Wallet.CURRENCY,
-                        Contract.Wallet.START_MONEY,
-                        Contract.Wallet.TOTAL_MONEY
-                    )
-                    val currentWallet = intent.getLongExtra(WALLET_ID, PreferenceManager.getCurrentWallet())
-                    val cursor: Cursor? = if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
-                        val uri = DataContentProvider.CONTENT_WALLETS
-                        contentResolver.query(uri, projection, null, null, null)
-                    } else {
-                        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, currentWallet)
-                        contentResolver.query(uri, projection, null, null, null)
-                    }
-                    if (cursor != null) {
-                        if (cursor.moveToFirst()) {
-                            wallet = Wallet(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.ICON))),
-                                CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY))),
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)),
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.TOTAL_MONEY))
-                            )
-                        }
-                        cursor.close()
-                    }
-
-                    if (intent.hasExtra(PERSON_ID)) {
-                        val personUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_PEOPLE, intent.getLongExtra(PERSON_ID, 0L))
-                        val personProjection = arrayOf(
-                            Contract.Person.ID,
-                            Contract.Person.NAME,
-                            Contract.Person.ICON
-                        )
-                        val personCursor = contentResolver.query(personUri, personProjection, null, null, null)
-                        if (personCursor != null) {
-                            if (personCursor.moveToFirst()) {
-                                people = arrayOf(
-                                    Person(
-                                        personCursor.getLong(personCursor.getColumnIndexOrThrow(Contract.Person.ID)),
-                                        personCursor.getString(personCursor.getColumnIndexOrThrow(Contract.Person.NAME)),
-                                        IconLoader.parse(personCursor.getString(personCursor.getColumnIndexOrThrow(Contract.Person.ICON)))
-                                    )
-                                )
-                            }
-                            personCursor.close()
-                        }
-                    }
-                } else if (mRules.type == TYPE_TRANSFER) {
-                    startActivity(Intent(this, NewEditTransferActivity::class.java))
-                    finish()
-                } else if (mRules.type == TYPE_DEBT) {
-                    mRules.debtId = intent.getLongExtra(DEBT_ID, 0L)
-                    var debtType: Contract.DebtType? = null
-                    var uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_DEBTS, mRules.debtId ?: 0L)
-                    var projection = arrayOf(
-                        Contract.Debt.TYPE,
-                        Contract.Debt.DESCRIPTION,
-                        Contract.Debt.MONEY,
-                        Contract.Debt.PROGRESS,
-                        Contract.Debt.WALLET_ID,
-                        Contract.Debt.WALLET_NAME,
-                        Contract.Debt.WALLET_ICON,
-                        Contract.Debt.WALLET_CURRENCY,
-                        Contract.Debt.PLACE_ID,
-                        Contract.Debt.PLACE_NAME,
-                        Contract.Debt.PLACE_ICON,
-                        Contract.Debt.PLACE_ADDRESS,
-                        Contract.Debt.PLACE_LATITUDE,
-                        Contract.Debt.PLACE_LONGITUDE
-                    )
-                    var cursor = contentResolver.query(uri, projection, null, null, null)
-                    if (cursor != null) {
-                        if (cursor.moveToFirst()) {
-                            debtType = Contract.DebtType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Debt.TYPE)))
-                            mDescriptionEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.DESCRIPTION)))
-                            if (TransactionEditorRules.settlesInFull(intent.getIntExtra(DEBT_ACTION, 0))) {
-                                money = TransactionEditorRules.settleDebtPrefill(
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Debt.MONEY)),
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Debt.PROGRESS))
-                                )
-                            }
-                            wallet = Wallet(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Debt.WALLET_ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.WALLET_NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.WALLET_ICON))),
-                                CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.WALLET_CURRENCY))),
-                                0L,
-                                0L
-                            )
-                            if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_ID))) {
-                                val lat = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_LATITUDE))) {
-                                    null
-                                } else {
-                                    cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_LATITUDE))
-                                }
-                                val lon = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_LONGITUDE))) {
-                                    null
-                                } else {
-                                    cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_LONGITUDE))
-                                }
-                                place = Place(
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_ID)),
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_NAME)),
-                                    IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_ICON))),
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.PLACE_ADDRESS)),
-                                    lat,
-                                    lon
-                                )
-                            }
-                        }
-                        cursor.close()
-                    }
-
-                    uri = Uri.withAppendedPath(uri, "people")
-                    projection = arrayOf(
-                        Contract.Person.ID,
-                        Contract.Person.NAME,
-                        Contract.Person.ICON
-                    )
-                    cursor = contentResolver.query(uri, projection, null, null, null)
-                    if (cursor != null) {
-                        if (cursor.moveToFirst()) {
-                            val count = cursor.count
-                            val list = ArrayList<Person>(count)
-                            var i = 0
-                            while (cursor.moveToPosition(i) && i < count) {
-                                list.add(
-                                    Person(
-                                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Person.ID)),
-                                        cursor.getString(cursor.getColumnIndexOrThrow(Contract.Person.NAME)),
-                                        IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Person.ICON)))
-                                    )
-                                )
-                                i++
-                            }
-                            people = list.toTypedArray()
-                        }
-                        cursor.close()
-                    }
-
-                    uri = DataContentProvider.CONTENT_CATEGORIES
-                    projection = arrayOf(
-                        Contract.Category.ID,
-                        Contract.Category.NAME,
-                        Contract.Category.ICON,
-                        Contract.Category.TYPE,
-                        Contract.Category.TAG
-                    )
-                    val where = Contract.Category.TAG + " = ?"
-                    if (debtType == null) {
-                        debtType = TransactionEditorRules.debtTypeFor(intent.getIntExtra(DEBT_ACTION, 0))
-                    }
-                    val debtTag = TransactionEditorRules.debtCategoryTag(debtType)
-                    if (debtTag != null) {
-                        val whereArgs = arrayOf(debtTag)
-                        cursor = contentResolver.query(uri, projection, where, whereArgs, null)
-                        if (cursor != null) {
-                            if (cursor.moveToFirst()) {
-                                category = Category(
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Category.ID)),
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.NAME)),
-                                    IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.ICON))),
-                                    Contract.CategoryType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Category.TYPE)))
-                                        ?: Contract.CategoryType.EXPENSE,
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.TAG))
-                                )
-                            }
-                            cursor.close()
-                        }
-                    }
-                } else if (mRules.type == TYPE_SAVING) {
-                    mRules.savingId = intent.getLongExtra(SAVING_ID, 0L)
-                    var startMoney = 0L
-                    val savingUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_SAVINGS, mRules.savingId ?: 0L)
-                    val savingProjection = arrayOf(
-                        Contract.Saving.START_MONEY,
-                        Contract.Saving.WALLET_ID,
-                        Contract.Saving.WALLET_NAME,
-                        Contract.Saving.WALLET_ICON,
-                        Contract.Saving.WALLET_CURRENCY
-                    )
-                    var cursor = contentResolver.query(savingUri, savingProjection, null, null, null)
-                    if (cursor != null) {
-                        if (cursor.moveToFirst()) {
-                            startMoney = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Saving.START_MONEY))
-                            wallet = Wallet(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Saving.WALLET_ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Saving.WALLET_NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Saving.WALLET_ICON))),
-                                CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Saving.WALLET_CURRENCY))),
-                                0L,
-                                0L
-                            )
-                        }
-                        cursor.close()
-                    }
-                    val uri = DataContentProvider.CONTENT_CATEGORIES
-                    val catProjection = arrayOf(
-                        Contract.Category.ID,
-                        Contract.Category.NAME,
-                        Contract.Category.ICON,
-                        Contract.Category.TYPE,
-                        Contract.Category.TAG
-                    )
-                    val selection = Contract.Category.TAG + " = ?"
-                    val action = intent.getIntExtra(SAVING_ACTION, 0)
-                    val savingTag = TransactionEditorRules.savingCategoryTag(action)
-                    if (savingTag == null) {
-                        finish()
-                        return
-                    }
-                    if (TransactionEditorRules.completesTheSaving(action)) {
-                        val lowest = readLowestSavingBalanceFrom(
-                            contentResolver,
-                            savingUri,
-                            startMoney,
-                            DateUtils.getSQLDateTimeString(Date()),
-                            -1L
-                        )
-                        money = TransactionEditorRules.withdrawEverythingPrefill(lowest)
-                        mRules.isSavingCompleted = true
-                    }
-                    val selectionArgs = arrayOf(savingTag)
-                    cursor = contentResolver.query(uri, catProjection, selection, selectionArgs, null)
-                    if (cursor != null) {
-                        if (cursor.moveToFirst()) {
-                            category = Category(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Category.ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.ICON))),
-                                Contract.CategoryType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Category.TYPE)))
-                                    ?: Contract.CategoryType.EXPENSE,
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.TAG))
-                            )
-                        }
-                        cursor.close()
-                    }
-                } else if (mRules.type == TYPE_MODEL) {
-                    val modelId = intent.getLongExtra(MODEL_ID, 0L)
-                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTION_MODELS, modelId)
-                    val projection = arrayOf(
-                        Contract.TransactionModel.MONEY,
-                        Contract.TransactionModel.DESCRIPTION,
-                        Contract.TransactionModel.CATEGORY_ID,
-                        Contract.TransactionModel.CATEGORY_NAME,
-                        Contract.TransactionModel.CATEGORY_ICON,
-                        Contract.TransactionModel.CATEGORY_TYPE,
-                        Contract.TransactionModel.CATEGORY_SHOW_REPORT,
-                        Contract.TransactionModel.DIRECTION,
-                        Contract.TransactionModel.WALLET_ID,
-                        Contract.TransactionModel.WALLET_NAME,
-                        Contract.TransactionModel.WALLET_ICON,
-                        Contract.TransactionModel.WALLET_CURRENCY,
-                        Contract.TransactionModel.PLACE_ID,
-                        Contract.TransactionModel.PLACE_NAME,
-                        Contract.TransactionModel.PLACE_ICON,
-                        Contract.TransactionModel.PLACE_ADDRESS,
-                        Contract.TransactionModel.PLACE_LATITUDE,
-                        Contract.TransactionModel.PLACE_LONGITUDE,
-                        Contract.TransactionModel.NOTE,
-                        Contract.TransactionModel.EVENT_ID,
-                        Contract.TransactionModel.EVENT_NAME,
-                        Contract.TransactionModel.EVENT_ICON,
-                        Contract.TransactionModel.EVENT_START_DATE,
-                        Contract.TransactionModel.EVENT_END_DATE,
-                        Contract.TransactionModel.CONFIRMED,
-                        Contract.TransactionModel.COUNT_IN_TOTAL
-                    )
-                    val cursor = contentResolver.query(uri, projection, null, null, null)
-                    if (cursor != null) {
-                        if (cursor.moveToFirst()) {
-                            money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.MONEY))
-                            mDescriptionEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.DESCRIPTION)))
-                            category = Category(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CATEGORY_ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CATEGORY_NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CATEGORY_ICON))),
-                                Contract.CategoryType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CATEGORY_TYPE)))
-                                    ?: Contract.CategoryType.EXPENSE
-                            )
-                            wallet = Wallet(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.WALLET_ID)),
-                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.WALLET_NAME)),
-                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.WALLET_ICON))),
-                                CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.WALLET_CURRENCY))),
-                                0L,
-                                0L
-                            )
-                            if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID))) {
-                                val lat = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LATITUDE))) {
-                                    null
-                                } else {
-                                    cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LATITUDE))
-                                }
-                                val lon = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LONGITUDE))) {
-                                    null
-                                } else {
-                                    cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LONGITUDE))
-                                }
-                                place = Place(
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID)),
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_NAME)),
-                                    IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ICON))),
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ADDRESS)),
-                                    lat,
-                                    lon
-                                )
-                            }
-                            mNoteEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.NOTE)))
-                            if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID))) {
-                                event = Event(
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID)),
-                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_NAME)),
-                                    IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ICON))),
-                                    DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_START_DATE))),
-                                    DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_END_DATE)))
-                                )
-                            }
-                            mConfirmedCheckBox?.isChecked = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CONFIRMED)) == 1
-                            mCountInTotalCheckBox?.isChecked = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.COUNT_IN_TOTAL)) == 1
-                        }
-                        cursor.close()
-                    }
-                    mRules.type = TYPE_STANDARD
-                }
-                datetime = Date()
-            }
+    @Suppress("DEPRECATION")
+    private fun initializeEditor(savedInstanceState: Bundle?): Boolean {
+        val initial = if (savedInstanceState == null) {
+            loadInitialPickerValues() ?: return false
         } else {
             val restored = savedInstanceState.getSerializable(SS_RULES) as? TransactionEditorRules
             if (restored != null) {
                 mRules = restored
             }
+            mDescription = savedInstanceState.getString(SS_DESCRIPTION, "")
+            mNote = savedInstanceState.getString(SS_NOTE, "")
+            mConfirmed = savedInstanceState.getBoolean(SS_CONFIRMED, true)
+            mCountInTotal = savedInstanceState.getBoolean(SS_COUNT_IN_TOTAL, true)
+            mCategoryFilledByRule = savedInstanceState.getBoolean(SS_CATEGORY_FILLED_BY_RULE, false)
             mSplitPartsEditor?.restoreState(savedInstanceState)
+            InitialPickerValues()
         }
 
-        if (savedInstanceState == null && category != null) {
-            mRules.isDebtPayment = TransactionEditorRules.isDebtPaymentTag(category.tag)
+        if (savedInstanceState == null && initial.category != null) {
+            mRules.isDebtPayment = TransactionEditorRules.isDebtPaymentTag(initial.category.tag)
         }
 
-        if (mRules.hidesCategoryField()) {
-            mCategoryEditText?.visibility = View.GONE
-        }
-        if (mRules.hidesWalletField()) {
-            mWalletEditText?.visibility = View.GONE
-        }
+        mTransactionType = mRules.type
+        mShowCategoryField = !mRules.hidesCategoryField()
+        mShowWalletField = !mRules.hidesWalletField()
 
-        val fragmentManager: FragmentManager = supportFragmentManager
-        mMoneyPicker = MoneyPicker.createPicker(fragmentManager, TAG_MONEY_PICKER, null, money)
-        mCategoryPicker = CategoryPicker.createPicker(fragmentManager, TAG_CATEGORY_PICKER, category)
-        mDateTimePicker = DateTimePicker.createPicker(fragmentManager, TAG_DATETIME_PICKER, datetime)
-        mWalletPicker = WalletPicker.createPicker(fragmentManager, TAG_WALLET_PICKER, wallet)
-        mEventPicker = EventPicker.createPicker(fragmentManager, TAG_EVENT_PICKER, event)
-        mPersonPicker = PersonPicker.createPicker(fragmentManager, TAG_PERSON_PICKER, people)
-        mPlacePicker = PlacePicker.createPicker(fragmentManager, TAG_PLACE_PICKER, place)
-        mAttachmentPicker = AttachmentPicker.createPicker(fragmentManager, TAG_ATTACHMENT_PICKER, attachments)
-        val partCategoryPicker = CategoryPicker.createPicker(fragmentManager, TAG_PART_CATEGORY_PICKER, null as Category?)
-        val partMoneyPicker = MoneyPicker.createPicker(fragmentManager, TAG_PART_MONEY_PICKER, null, 0L)
-        mPartCategoryPicker = partCategoryPicker
-        mPartMoneyPicker = partMoneyPicker
-        val moneyPicker = mMoneyPicker
-        val catPicker = mCategoryPicker
-        if (moneyPicker != null && catPicker != null) {
-            mSplitPartsEditor?.attach(mRules, moneyPicker, catPicker, partCategoryPicker, partMoneyPicker)
-        }
-
-        mDescriptionEditText?.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                fillCategoryFromRules()
-            }
-        }
+        attachPickers(initial)
 
         if (savedInstanceState == null) {
             fillFieldsFromIntent(intent)
-            if (getMode() == Mode.NEW_ITEM && intent.getBooleanExtra(AUTO_OPEN_CALCULATOR, false)) {
+            if (mMode == Mode.NEW_ITEM && intent.getBooleanExtra(AUTO_OPEN_CALCULATOR, false)) {
                 supportFragmentManager.executePendingTransactions()
                 mMoneyPicker?.showPicker()
             }
         }
+        return true
+    }
+
+    private fun attachPickers(initial: InitialPickerValues) {
+        val fragmentManager: FragmentManager = supportFragmentManager
+        val moneyPicker = MoneyPicker.createPicker(fragmentManager, TAG_MONEY_PICKER, null, initial.money)
+        val categoryPicker = CategoryPicker.createPicker(fragmentManager, TAG_CATEGORY_PICKER, initial.category)
+        mMoneyPicker = moneyPicker
+        mCategoryPicker = categoryPicker
+        mDateTimePicker = DateTimePicker.createPicker(fragmentManager, TAG_DATETIME_PICKER, initial.datetime)
+        mWalletPicker = WalletPicker.createPicker(fragmentManager, TAG_WALLET_PICKER, initial.wallet)
+        mEventPicker = EventPicker.createPicker(fragmentManager, TAG_EVENT_PICKER, initial.event)
+        mPersonPicker = PersonPicker.createPicker(fragmentManager, TAG_PERSON_PICKER, initial.people)
+        mPlacePicker = PlacePicker.createPicker(fragmentManager, TAG_PLACE_PICKER, initial.place)
+        mAttachmentPicker = AttachmentPicker.createPicker(fragmentManager, TAG_ATTACHMENT_PICKER, initial.attachments)
+        val partCategoryPicker = CategoryPicker.createPicker(
+            fragmentManager,
+            TAG_PART_CATEGORY_PICKER,
+            null as Category?
+        )
+        val partMoneyPicker = MoneyPicker.createPicker(fragmentManager, TAG_PART_MONEY_PICKER, null, 0L)
+        mPartCategoryPicker = partCategoryPicker
+        mPartMoneyPicker = partMoneyPicker
+        mSplitPartsEditor?.attach(mRules, moneyPicker, categoryPicker, partCategoryPicker, partMoneyPicker)
+    }
+
+    private fun loadInitialPickerValues(): InitialPickerValues? {
+        val duplicateId = if (mMode == Mode.NEW_ITEM) intent.getLongExtra(DUPLICATE_ID, 0L) else 0L
+        val duplicating = duplicateId > 0L && isPlainTransaction(contentResolver, duplicateId)
+        if (mMode == Mode.EDIT_ITEM || duplicating) {
+            return loadExistingOrDuplicatedTransaction(
+                targetId = if (duplicating) duplicateId else mItemId,
+                duplicating = duplicating
+            )
+        }
+        mRules.type = intent.getIntExtra(TYPE, TYPE_STANDARD)
+        val initial = when (mRules.type) {
+            TYPE_STANDARD -> loadStandardDefaults()
+            TYPE_TRANSFER -> {
+                val transferIntent = Intent(this, NewEditTransferActivity::class.java).apply {
+                    if (intent.getBooleanExtra(AUTO_OPEN_CALCULATOR, false)) {
+                        putExtra(NewEditTransferActivity.AUTO_OPEN_CALCULATOR, true)
+                    }
+                }
+                startActivity(transferIntent)
+                finish()
+                return null
+            }
+            TYPE_DEBT -> loadDebtPrefill()
+            TYPE_SAVING -> loadSavingPrefill() ?: return null
+            TYPE_MODEL -> loadModelPrefill().also { mRules.type = TYPE_STANDARD }
+            else -> InitialPickerValues()
+        }
+        return initial.copy(datetime = Date())
+    }
+
+    private fun loadExistingOrDuplicatedTransaction(
+        targetId: Long,
+        duplicating: Boolean
+    ): InitialPickerValues? {
+        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, targetId)
+        var money = 0L
+        var category: Category? = null
+        var datetime: Date? = if (duplicating) Date() else null
+        var wallet: Wallet? = null
+        var event: Event? = null
+        var place: Place? = null
+
+        val projection = arrayOf(
+            Contract.Transaction.MONEY,
+            Contract.Transaction.DATE,
+            Contract.Transaction.DESCRIPTION,
+            Contract.Transaction.CATEGORY_ID,
+            Contract.Transaction.CATEGORY_NAME,
+            Contract.Transaction.CATEGORY_ICON,
+            Contract.Transaction.CATEGORY_TYPE,
+            Contract.Transaction.CATEGORY_TAG,
+            Contract.Transaction.TYPE,
+            Contract.Transaction.WALLET_ID,
+            Contract.Transaction.WALLET_NAME,
+            Contract.Transaction.WALLET_ICON,
+            Contract.Transaction.WALLET_CURRENCY,
+            Contract.Transaction.PLACE_ID,
+            Contract.Transaction.PLACE_NAME,
+            Contract.Transaction.PLACE_ICON,
+            Contract.Transaction.PLACE_ADDRESS,
+            Contract.Transaction.PLACE_LATITUDE,
+            Contract.Transaction.PLACE_LONGITUDE,
+            Contract.Transaction.NOTE,
+            Contract.Transaction.EVENT_ID,
+            Contract.Transaction.EVENT_NAME,
+            Contract.Transaction.EVENT_ICON,
+            Contract.Transaction.EVENT_START_DATE,
+            Contract.Transaction.EVENT_END_DATE,
+            Contract.Transaction.SAVING_ID,
+            Contract.Transaction.DEBT_ID,
+            Contract.Transaction.RECURRENCE_ID,
+            Contract.Transaction.CONFIRMED,
+            Contract.Transaction.COUNT_IN_TOTAL
+        )
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY))
+                if (!duplicating) {
+                    datetime = DateUtils.getDateFromSQLDateTimeString(
+                        cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DATE))
+                    )
+                }
+                mDescription = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DESCRIPTION)).orEmpty()
+                category = readCategoryFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Transaction.CATEGORY_ID,
+                    nameCol = Contract.Transaction.CATEGORY_NAME,
+                    iconCol = Contract.Transaction.CATEGORY_ICON,
+                    typeCol = Contract.Transaction.CATEGORY_TYPE,
+                    tagCol = Contract.Transaction.CATEGORY_TAG
+                )
+                mRules.type = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE))
+                wallet = readWalletFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Transaction.WALLET_ID,
+                    nameCol = Contract.Transaction.WALLET_NAME,
+                    iconCol = Contract.Transaction.WALLET_ICON,
+                    currencyCol = Contract.Transaction.WALLET_CURRENCY
+                )
+                place = readPlaceFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Transaction.PLACE_ID,
+                    nameCol = Contract.Transaction.PLACE_NAME,
+                    iconCol = Contract.Transaction.PLACE_ICON,
+                    addressCol = Contract.Transaction.PLACE_ADDRESS,
+                    latCol = Contract.Transaction.PLACE_LATITUDE,
+                    lonCol = Contract.Transaction.PLACE_LONGITUDE
+                )
+                mNote = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.NOTE)).orEmpty()
+                event = readEventFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Transaction.EVENT_ID,
+                    nameCol = Contract.Transaction.EVENT_NAME,
+                    iconCol = Contract.Transaction.EVENT_ICON,
+                    startCol = Contract.Transaction.EVENT_START_DATE,
+                    endCol = Contract.Transaction.EVENT_END_DATE
+                )
+                if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.DEBT_ID))) {
+                    mRules.debtId = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.DEBT_ID))
+                }
+                if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.Transaction.SAVING_ID))) {
+                    mRules.savingId = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.SAVING_ID))
+                }
+                mRules.isRecurrent = !duplicating && !cursor.isNull(
+                    cursor.getColumnIndexOrThrow(Contract.Transaction.RECURRENCE_ID)
+                )
+                mConfirmed = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.CONFIRMED)) == 1
+                mCountInTotal = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.COUNT_IN_TOTAL)) == 1
+            }
+        }
+
+        if (mRules.offersSplit()) {
+            readParts(contentResolver, Uri.withAppendedPath(uri, "splits"))
+        }
+
+        if (mRules.type == TYPE_TRANSFER && redirectTransferTransaction(mItemId)) {
+            return null
+        }
+
+        val people = loadPeopleForUri(Uri.withAppendedPath(uri, "people"))
+        val attachments = if (duplicating) null else loadAttachmentsForUri(Uri.withAppendedPath(uri, "attachments"))
+        return InitialPickerValues(
+            money = money,
+            category = category,
+            datetime = datetime,
+            wallet = wallet,
+            event = event,
+            people = people,
+            place = place,
+            attachments = attachments
+        )
+    }
+
+    private fun redirectTransferTransaction(transactionId: Long): Boolean {
+        val transferProjection = arrayOf(Contract.Transfer.ID)
+        val selection = "${Contract.Transfer.TRANSACTION_FROM_ID} = ? OR " +
+            "${Contract.Transfer.TRANSACTION_TO_ID} = ? OR " +
+            "${Contract.Transfer.TRANSACTION_TAX_ID} = ?"
+        val idArg = transactionId.toString()
+        val selectionArgs = arrayOf(idArg, idArg, idArg)
+        contentResolver.query(
+            DataContentProvider.CONTENT_TRANSFERS,
+            transferProjection,
+            selection,
+            selectionArgs,
+            null
+        )?.use { transferCursor ->
+            if (transferCursor.moveToFirst()) {
+                val transferId = transferCursor.getLong(transferCursor.getColumnIndexOrThrow(Contract.Transfer.ID))
+                val editIntent = Intent(this, NewEditTransferActivity::class.java).apply {
+                    putExtra(NewEditItemActivity.MODE, Mode.EDIT_ITEM)
+                    putExtra(NewEditItemActivity.ID, transferId)
+                }
+                startActivity(editIntent)
+                finish()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun loadStandardDefaults(): InitialPickerValues {
+        val projection = arrayOf(
+            Contract.Wallet.ID,
+            Contract.Wallet.NAME,
+            Contract.Wallet.ICON,
+            Contract.Wallet.CURRENCY,
+            Contract.Wallet.START_MONEY,
+            Contract.Wallet.TOTAL_MONEY
+        )
+        val currentWallet = intent.getLongExtra(WALLET_ID, PreferenceManager.getCurrentWallet())
+        val walletUri = if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
+            DataContentProvider.CONTENT_WALLETS
+        } else {
+            ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, currentWallet)
+        }
+        var wallet: Wallet? = null
+        contentResolver.query(walletUri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                wallet = Wallet(
+                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.ID)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.NAME)),
+                    IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.ICON))),
+                    CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY))),
+                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)),
+                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.TOTAL_MONEY))
+                )
+            }
+        }
+
+        var people: Array<Person>? = null
+        if (intent.hasExtra(PERSON_ID)) {
+            val personUri = ContentUris.withAppendedId(
+                DataContentProvider.CONTENT_PEOPLE,
+                intent.getLongExtra(PERSON_ID, 0L)
+            )
+            people = loadPeopleForUri(personUri)
+        }
+        return InitialPickerValues(wallet = wallet, people = people)
+    }
+
+    private fun loadDebtPrefill(): InitialPickerValues {
+        val debtId = intent.getLongExtra(DEBT_ID, 0L)
+        mRules.debtId = debtId
+        var money = 0L
+        var debtType: Contract.DebtType? = null
+        var wallet: Wallet? = null
+        var place: Place? = null
+        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_DEBTS, debtId)
+        val projection = arrayOf(
+            Contract.Debt.TYPE,
+            Contract.Debt.DESCRIPTION,
+            Contract.Debt.MONEY,
+            Contract.Debt.PROGRESS,
+            Contract.Debt.WALLET_ID,
+            Contract.Debt.WALLET_NAME,
+            Contract.Debt.WALLET_ICON,
+            Contract.Debt.WALLET_CURRENCY,
+            Contract.Debt.PLACE_ID,
+            Contract.Debt.PLACE_NAME,
+            Contract.Debt.PLACE_ICON,
+            Contract.Debt.PLACE_ADDRESS,
+            Contract.Debt.PLACE_LATITUDE,
+            Contract.Debt.PLACE_LONGITUDE
+        )
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                debtType = Contract.DebtType.fromValue(
+                    cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Debt.TYPE))
+                )
+                mDescription = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Debt.DESCRIPTION)).orEmpty()
+                if (TransactionEditorRules.settlesInFull(intent.getIntExtra(DEBT_ACTION, 0))) {
+                    money = TransactionEditorRules.settleDebtPrefill(
+                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Debt.MONEY)),
+                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Debt.PROGRESS))
+                    )
+                }
+                wallet = readWalletFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Debt.WALLET_ID,
+                    nameCol = Contract.Debt.WALLET_NAME,
+                    iconCol = Contract.Debt.WALLET_ICON,
+                    currencyCol = Contract.Debt.WALLET_CURRENCY
+                )
+                place = readPlaceFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Debt.PLACE_ID,
+                    nameCol = Contract.Debt.PLACE_NAME,
+                    iconCol = Contract.Debt.PLACE_ICON,
+                    addressCol = Contract.Debt.PLACE_ADDRESS,
+                    latCol = Contract.Debt.PLACE_LATITUDE,
+                    lonCol = Contract.Debt.PLACE_LONGITUDE
+                )
+            }
+        }
+        val people = loadPeopleForUri(Uri.withAppendedPath(uri, "people"))
+        val resolvedDebtType = debtType ?: TransactionEditorRules.debtTypeFor(intent.getIntExtra(DEBT_ACTION, 0))
+        val debtTag = TransactionEditorRules.debtCategoryTag(resolvedDebtType)
+        val category = if (debtTag != null) queryCategoryByTag(debtTag) else null
+        return InitialPickerValues(
+            money = money,
+            category = category,
+            wallet = wallet,
+            people = people,
+            place = place
+        )
+    }
+
+    private fun loadSavingPrefill(): InitialPickerValues? {
+        val savingId = intent.getLongExtra(SAVING_ID, 0L)
+        mRules.savingId = savingId
+        var startMoney = 0L
+        var money = 0L
+        var wallet: Wallet? = null
+        val savingUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_SAVINGS, savingId)
+        val savingProjection = arrayOf(
+            Contract.Saving.START_MONEY,
+            Contract.Saving.WALLET_ID,
+            Contract.Saving.WALLET_NAME,
+            Contract.Saving.WALLET_ICON,
+            Contract.Saving.WALLET_CURRENCY
+        )
+        contentResolver.query(savingUri, savingProjection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                startMoney = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Saving.START_MONEY))
+                wallet = readWalletFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Saving.WALLET_ID,
+                    nameCol = Contract.Saving.WALLET_NAME,
+                    iconCol = Contract.Saving.WALLET_ICON,
+                    currencyCol = Contract.Saving.WALLET_CURRENCY
+                )
+            }
+        }
+        val action = intent.getIntExtra(SAVING_ACTION, 0)
+        val savingTag = TransactionEditorRules.savingCategoryTag(action)
+        if (savingTag == null) {
+            finish()
+            return null
+        }
+        if (TransactionEditorRules.completesTheSaving(action)) {
+            val lowest = readLowestSavingBalanceFrom(
+                contentResolver,
+                savingUri,
+                startMoney,
+                DateUtils.getSQLDateTimeString(Date()),
+                -1L
+            )
+            money = TransactionEditorRules.withdrawEverythingPrefill(lowest)
+            mRules.isSavingCompleted = true
+        }
+        val category = queryCategoryByTag(savingTag)
+        return InitialPickerValues(money = money, category = category, wallet = wallet)
+    }
+
+    private fun loadModelPrefill(): InitialPickerValues {
+        val modelId = intent.getLongExtra(MODEL_ID, 0L)
+        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTION_MODELS, modelId)
+        var money = 0L
+        var category: Category? = null
+        var wallet: Wallet? = null
+        var place: Place? = null
+        var event: Event? = null
+        val projection = arrayOf(
+            Contract.TransactionModel.MONEY,
+            Contract.TransactionModel.DESCRIPTION,
+            Contract.TransactionModel.CATEGORY_ID,
+            Contract.TransactionModel.CATEGORY_NAME,
+            Contract.TransactionModel.CATEGORY_ICON,
+            Contract.TransactionModel.CATEGORY_TYPE,
+            Contract.TransactionModel.WALLET_ID,
+            Contract.TransactionModel.WALLET_NAME,
+            Contract.TransactionModel.WALLET_ICON,
+            Contract.TransactionModel.WALLET_CURRENCY,
+            Contract.TransactionModel.PLACE_ID,
+            Contract.TransactionModel.PLACE_NAME,
+            Contract.TransactionModel.PLACE_ICON,
+            Contract.TransactionModel.PLACE_ADDRESS,
+            Contract.TransactionModel.PLACE_LATITUDE,
+            Contract.TransactionModel.PLACE_LONGITUDE,
+            Contract.TransactionModel.NOTE,
+            Contract.TransactionModel.EVENT_ID,
+            Contract.TransactionModel.EVENT_NAME,
+            Contract.TransactionModel.EVENT_ICON,
+            Contract.TransactionModel.EVENT_START_DATE,
+            Contract.TransactionModel.EVENT_END_DATE,
+            Contract.TransactionModel.CONFIRMED,
+            Contract.TransactionModel.COUNT_IN_TOTAL
+        )
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.MONEY))
+                mDescription = cursor.getString(
+                    cursor.getColumnIndexOrThrow(Contract.TransactionModel.DESCRIPTION)
+                ).orEmpty()
+                category = readCategoryFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.TransactionModel.CATEGORY_ID,
+                    nameCol = Contract.TransactionModel.CATEGORY_NAME,
+                    iconCol = Contract.TransactionModel.CATEGORY_ICON,
+                    typeCol = Contract.TransactionModel.CATEGORY_TYPE,
+                    tagCol = null
+                )
+                wallet = readWalletFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.TransactionModel.WALLET_ID,
+                    nameCol = Contract.TransactionModel.WALLET_NAME,
+                    iconCol = Contract.TransactionModel.WALLET_ICON,
+                    currencyCol = Contract.TransactionModel.WALLET_CURRENCY
+                )
+                place = readPlaceFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.TransactionModel.PLACE_ID,
+                    nameCol = Contract.TransactionModel.PLACE_NAME,
+                    iconCol = Contract.TransactionModel.PLACE_ICON,
+                    addressCol = Contract.TransactionModel.PLACE_ADDRESS,
+                    latCol = Contract.TransactionModel.PLACE_LATITUDE,
+                    lonCol = Contract.TransactionModel.PLACE_LONGITUDE
+                )
+                mNote = cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.NOTE)).orEmpty()
+                event = readEventFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.TransactionModel.EVENT_ID,
+                    nameCol = Contract.TransactionModel.EVENT_NAME,
+                    iconCol = Contract.TransactionModel.EVENT_ICON,
+                    startCol = Contract.TransactionModel.EVENT_START_DATE,
+                    endCol = Contract.TransactionModel.EVENT_END_DATE
+                )
+                mConfirmed = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CONFIRMED)) == 1
+                mCountInTotal = cursor.getInt(
+                    cursor.getColumnIndexOrThrow(Contract.TransactionModel.COUNT_IN_TOTAL)
+                ) == 1
+            }
+        }
+        return InitialPickerValues(
+            money = money,
+            category = category,
+            wallet = wallet,
+            event = event,
+            place = place
+        )
+    }
+
+    private fun queryCategoryByTag(tag: String): Category? {
+        val projection = arrayOf(
+            Contract.Category.ID,
+            Contract.Category.NAME,
+            Contract.Category.ICON,
+            Contract.Category.TYPE,
+            Contract.Category.TAG
+        )
+        contentResolver.query(
+            DataContentProvider.CONTENT_CATEGORIES,
+            projection,
+            "${Contract.Category.TAG} = ?",
+            arrayOf(tag),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                return readCategoryFromCursor(
+                    cursor = cursor,
+                    idCol = Contract.Category.ID,
+                    nameCol = Contract.Category.NAME,
+                    iconCol = Contract.Category.ICON,
+                    typeCol = Contract.Category.TYPE,
+                    tagCol = Contract.Category.TAG
+                )
+            }
+        }
+        return null
+    }
+
+    private fun loadPeopleForUri(uri: Uri): Array<Person>? {
+        val projection = arrayOf(Contract.Person.ID, Contract.Person.NAME, Contract.Person.ICON)
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val list = ArrayList<Person>(cursor.count)
+                do {
+                    list.add(
+                        Person(
+                            cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Person.ID)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(Contract.Person.NAME)),
+                            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Person.ICON)))
+                        )
+                    )
+                } while (cursor.moveToNext())
+                return list.toTypedArray()
+            }
+        }
+        return null
+    }
+
+    private fun loadAttachmentsForUri(uri: Uri): ArrayList<Attachment> {
+        val attachments = ArrayList<Attachment>()
+        val projection = arrayOf(
+            Contract.Attachment.ID,
+            Contract.Attachment.FILE,
+            Contract.Attachment.NAME,
+            Contract.Attachment.TYPE,
+            Contract.Attachment.SIZE
+        )
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                attachments.add(
+                    Attachment(
+                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Attachment.ID)),
+                        cursor.getString(cursor.getColumnIndexOrThrow(Contract.Attachment.FILE)),
+                        cursor.getString(cursor.getColumnIndexOrThrow(Contract.Attachment.NAME)),
+                        cursor.getString(cursor.getColumnIndexOrThrow(Contract.Attachment.TYPE)),
+                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Attachment.SIZE))
+                    )
+                )
+            }
+        }
+        return attachments
+    }
+
+    private fun readCategoryFromCursor(
+        cursor: Cursor,
+        idCol: String,
+        nameCol: String,
+        iconCol: String,
+        typeCol: String,
+        tagCol: String?
+    ): Category {
+        val tag = if (tagCol != null) cursor.getString(cursor.getColumnIndexOrThrow(tagCol)) else null
+        return Category(
+            cursor.getLong(cursor.getColumnIndexOrThrow(idCol)),
+            cursor.getString(cursor.getColumnIndexOrThrow(nameCol)),
+            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(iconCol))),
+            Contract.CategoryType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(typeCol)))
+                ?: Contract.CategoryType.EXPENSE,
+            tag
+        )
+    }
+
+    private fun readWalletFromCursor(
+        cursor: Cursor,
+        idCol: String,
+        nameCol: String,
+        iconCol: String,
+        currencyCol: String
+    ): Wallet {
+        return Wallet(
+            cursor.getLong(cursor.getColumnIndexOrThrow(idCol)),
+            cursor.getString(cursor.getColumnIndexOrThrow(nameCol)),
+            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(iconCol))),
+            CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(currencyCol))),
+            0L,
+            0L
+        )
+    }
+
+    private fun readPlaceFromCursor(
+        cursor: Cursor,
+        idCol: String,
+        nameCol: String,
+        iconCol: String,
+        addressCol: String,
+        latCol: String,
+        lonCol: String
+    ): Place? {
+        val idIndex = cursor.getColumnIndexOrThrow(idCol)
+        if (cursor.isNull(idIndex)) {
+            return null
+        }
+        val latIndex = cursor.getColumnIndexOrThrow(latCol)
+        val lonIndex = cursor.getColumnIndexOrThrow(lonCol)
+        val lat = if (cursor.isNull(latIndex)) null else cursor.getDouble(latIndex)
+        val lon = if (cursor.isNull(lonIndex)) null else cursor.getDouble(lonIndex)
+        return Place(
+            cursor.getLong(idIndex),
+            cursor.getString(cursor.getColumnIndexOrThrow(nameCol)),
+            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(iconCol))),
+            cursor.getString(cursor.getColumnIndexOrThrow(addressCol)),
+            lat,
+            lon
+        )
+    }
+
+    private fun readEventFromCursor(
+        cursor: Cursor,
+        idCol: String,
+        nameCol: String,
+        iconCol: String,
+        startCol: String,
+        endCol: String
+    ): Event? {
+        val idIndex = cursor.getColumnIndexOrThrow(idCol)
+        if (cursor.isNull(idIndex)) {
+            return null
+        }
+        return Event(
+            cursor.getLong(idIndex),
+            cursor.getString(cursor.getColumnIndexOrThrow(nameCol)),
+            IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(iconCol))),
+            DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(startCol))),
+            DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(endCol)))
+        )
     }
 
     private fun fillCategoryFromRules() {
-        if (getMode() != Mode.NEW_ITEM || mRules.hidesCategoryField()) {
+        if (mMode != Mode.NEW_ITEM || mRules.hidesCategoryField()) {
             return
         }
         if (mCategoryPicker?.isSelected == true && !mCategoryFilledByRule) {
             return
         }
-        val description = mDescriptionEditText?.getTextAsString()
-        val category = if (TextUtils.isEmpty(description)) {
+        val category = if (TextUtils.isEmpty(mDescription)) {
             null
         } else {
-            readCategoryNamedBy(contentResolver, description ?: "")
+            readCategoryNamedBy(contentResolver, mDescription)
         }
         if (category == null && !mCategoryFilledByRule) {
             return
@@ -902,7 +960,26 @@ class NewEditTransactionActivity : NewEditItemActivity(),
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putSerializable(SS_RULES, mRules)
+        outState.putString(SS_DESCRIPTION, mDescription)
+        outState.putString(SS_NOTE, mNote)
+        outState.putBoolean(SS_CONFIRMED, mConfirmed)
+        outState.putBoolean(SS_COUNT_IN_TOTAL, mCountInTotal)
+        outState.putBoolean(SS_CATEGORY_FILLED_BY_RULE, mCategoryFilledByRule)
         mSplitPartsEditor?.saveState(outState)
+    }
+
+    override fun onThemeSetup(theme: ITheme) {
+        super.onThemeSetup(theme)
+        mTheme = theme
+        mThemeVersion++
+    }
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
     private fun readParts(contentResolver: ContentResolver, uri: Uri) {
@@ -914,67 +991,63 @@ class NewEditTransactionActivity : NewEditItemActivity(),
             Contract.TransactionSplit.MONEY,
             Contract.TransactionSplit.NOTE
         )
-        val cursor = contentResolver.query(uri, projection, null, null, null) ?: return
-        cursor.use {
-            val typeIndex = it.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_TYPE)
-            val idIndex = it.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_ID)
-            val nameIndex = it.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_NAME)
-            val iconIndex = it.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_ICON)
-            val moneyIndex = it.getColumnIndexOrThrow(Contract.TransactionSplit.MONEY)
-            val noteIndex = it.getColumnIndexOrThrow(Contract.TransactionSplit.NOTE)
-            while (it.moveToNext()) {
-                val categoryType = if (it.isNull(typeIndex)) null else Contract.CategoryType.fromValue(it.getInt(typeIndex))
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            val typeIndex = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_TYPE)
+            val idIndex = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_ID)
+            val nameIndex = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_NAME)
+            val iconIndex = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.CATEGORY_ICON)
+            val moneyIndex = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.MONEY)
+            val noteIndex = cursor.getColumnIndexOrThrow(Contract.TransactionSplit.NOTE)
+            while (cursor.moveToNext()) {
+                val categoryType = if (cursor.isNull(typeIndex)) {
+                    null
+                } else {
+                    Contract.CategoryType.fromValue(cursor.getInt(typeIndex))
+                }
                 val category = Category(
-                    it.getLong(idIndex),
-                    it.getString(nameIndex),
-                    IconLoader.parse(it.getString(iconIndex)),
+                    cursor.getLong(idIndex),
+                    cursor.getString(nameIndex),
+                    IconLoader.parse(cursor.getString(iconIndex)),
                     categoryType
                 )
                 mSplitPartsEditor?.addPart(
                     category,
-                    it.getLong(moneyIndex),
-                    it.getString(noteIndex)
+                    cursor.getLong(moneyIndex),
+                    cursor.getString(noteIndex)
                 )
             }
         }
     }
 
-    @StringRes
-    override fun getActivityTileRes(mode: Mode): Int {
-        return when (mode) {
-            Mode.NEW_ITEM -> R.string.title_activity_new_transaction
-            Mode.EDIT_ITEM -> R.string.title_activity_edit_transaction
-        }
+    private fun validateDateField(): Boolean {
+        val valid = mDateTimePicker?.isSelected == true
+        mDateError = if (valid) null else getString(R.string.error_input_missing_date)
+        return valid
     }
 
-    @MenuRes
-    override fun onInflateMenu(): Int = R.menu.menu_new_edit_item_with_attachment
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        return if (item.itemId == R.id.action_attach_file) {
-            mAttachmentPicker?.showPicker()
-            false
-        } else {
-            super.onMenuItemClick(item)
-        }
+    private fun validateCategoryField(): Boolean {
+        val valid = mCategoryPicker?.isSelected == true
+        mCategoryError = if (valid) null else getString(R.string.error_input_missing_category)
+        return valid
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        super.onBackPressed()
-        mAttachmentPicker?.cleanUp(true)
+    private fun validateWalletField(): Boolean {
+        val valid = mWalletPicker?.isSelected == true
+        mWalletError = if (valid) null else getString(R.string.error_input_missing_wallet)
+        return valid
     }
 
     private fun validate(): Boolean {
-        if (mDateEditText?.validate() == true &&
-            mCategoryEditText?.validate() == true &&
-            mWalletEditText?.validate() == true
-        ) {
-            if (mAttachmentPicker?.areAllAttachmentsReady() == true) {
-                return validateSavingWithdraw()
-            }
+        val dateValid = validateDateField()
+        val categoryValid = validateCategoryField()
+        val walletValid = validateWalletField()
+        if (!dateValid || !categoryValid || !walletValid) {
+            return false
         }
-        return false
+        if (mAttachmentPicker?.areAllAttachmentsReady() != true) {
+            return false
+        }
+        return validateSavingWithdraw()
     }
 
     private fun readLowestSavingBalanceFrom(
@@ -991,7 +1064,7 @@ class NewEditTransactionActivity : NewEditItemActivity(),
             Contract.Transaction.DIRECTION,
             Contract.Transaction.CONFIRMED
         )
-        val selection = Contract.Transaction.CATEGORY_TAG + " IN (?, ?)"
+        val selection = "${Contract.Transaction.CATEGORY_TAG} IN (?, ?)"
         val selectionArgs = arrayOf(
             Contract.CategoryTag.SAVING_DEPOSIT,
             Contract.CategoryTag.SAVING_WITHDRAW
@@ -1001,21 +1074,22 @@ class NewEditTransactionActivity : NewEditItemActivity(),
             projection,
             selection,
             selectionArgs,
-            Contract.Transaction.DATE + " ASC"
+            "${Contract.Transaction.DATE} ASC"
         ) ?: return null
         val rows = ArrayList<TransactionEditorRules.SavingRow>()
-        while (cursor.moveToNext()) {
-            rows.add(
-                TransactionEditorRules.SavingRow(
-                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.ID)),
-                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)),
-                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)),
-                    cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.DIRECTION)),
-                    cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.CONFIRMED)) == 1
+        cursor.use {
+            while (it.moveToNext()) {
+                rows.add(
+                    TransactionEditorRules.SavingRow(
+                        it.getLong(it.getColumnIndexOrThrow(Contract.Transaction.ID)),
+                        it.getString(it.getColumnIndexOrThrow(Contract.Transaction.DATE)),
+                        it.getLong(it.getColumnIndexOrThrow(Contract.Transaction.MONEY)),
+                        it.getInt(it.getColumnIndexOrThrow(Contract.Transaction.DIRECTION)),
+                        it.getInt(it.getColumnIndexOrThrow(Contract.Transaction.CONFIRMED)) == 1
+                    )
                 )
-            )
+            }
         }
-        cursor.close()
         return TransactionEditorRules.lowestSavingBalanceFrom(startMoney, rows, excludedId, from)
     }
 
@@ -1024,17 +1098,13 @@ class NewEditTransactionActivity : NewEditItemActivity(),
         money: Long,
         date: String
     ): Boolean {
-        if (getMode() != Mode.EDIT_ITEM) {
+        if (mMode != Mode.EDIT_ITEM) {
             return false
         }
-        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, getItemId())
-        val projection = arrayOf(
-            Contract.Transaction.MONEY,
-            Contract.Transaction.DATE
-        )
-        val cursor = contentResolver.query(uri, projection, null, null, null)
+        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, mItemId)
+        val projection = arrayOf(Contract.Transaction.MONEY, Contract.Transaction.DATE)
         var unchangedOrSmaller = false
-        if (cursor != null) {
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 unchangedOrSmaller = TransactionEditorRules.isStoredWithdrawalKeptOrLowered(
                     money,
@@ -1043,7 +1113,6 @@ class NewEditTransactionActivity : NewEditItemActivity(),
                     cursor.getString(cursor.getColumnIndexOrThrow(Contract.Transaction.DATE))
                 )
             }
-            cursor.close()
         }
         return unchangedOrSmaller
     }
@@ -1054,23 +1123,17 @@ class NewEditTransactionActivity : NewEditItemActivity(),
         if (category == null || Contract.CategoryTag.SAVING_WITHDRAW != category.tag) {
             return true
         }
-        val contentResolver = contentResolver
         val savingUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_SAVINGS, savingId)
-        val projection = arrayOf(
-            Contract.Saving.START_MONEY,
-            Contract.Saving.WALLET_CURRENCY
-        )
+        val projection = arrayOf(Contract.Saving.START_MONEY, Contract.Saving.WALLET_CURRENCY)
         var startMoney = 0L
         var currencyIso: String? = null
-        val cursor = contentResolver.query(savingUri, projection, null, null, null)
-        if (cursor != null) {
+        contentResolver.query(savingUri, projection, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 startMoney = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Saving.START_MONEY))
                 currencyIso = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Saving.WALLET_CURRENCY))
             }
-            cursor.close()
         }
-        val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
+        val currency = currencyIso?.let { CurrencyManager.getCurrency(it) }
         val walletCurrency = mWalletPicker?.currentWallet?.currency
         if (!TransactionEditorRules.ceilingApplies(currency?.iso, walletCurrency?.iso)) {
             return true
@@ -1081,7 +1144,7 @@ class NewEditTransactionActivity : NewEditItemActivity(),
         if (isStoredWithdrawalKeptOrLowered(contentResolver, money, date)) {
             return true
         }
-        val lowest = readLowestSavingBalanceFrom(contentResolver, savingUri, startMoney, date, getItemId())
+        val lowest = readLowestSavingBalanceFrom(contentResolver, savingUri, startMoney, date, mItemId)
             ?: return true
         val limit = TransactionEditorRules.withdrawLimit(lowest)
         if (TransactionEditorRules.isWithinLimit(money, limit)) {
@@ -1099,70 +1162,76 @@ class NewEditTransactionActivity : NewEditItemActivity(),
         return false
     }
 
-    override fun onSaveChanges(mode: Mode) {
+    private fun onSaveChanges(mode: Mode) {
         fillCategoryFromRules()
-        if (validate() && mSplitPartsEditor?.validate() != false) {
-            val category = mCategoryPicker?.currentCategory ?: return
-            val wallet = mWalletPicker?.currentWallet ?: return
-            val dateTime = mDateTimePicker?.currentDateTime
-            val dateStr = if (dateTime != null) DateUtils.getSQLDateTimeString(dateTime) else ""
-            val contentValues = TransactionContentValuesBuilder()
-                .money(mMoneyPicker?.currentMoney ?: 0L)
-                .date(dateStr)
-                .description(mDescriptionEditText?.getTextAsString() ?: "")
-                .categoryId(category.id)
-                .direction(category.direction)
-                .type(mRules.type)
-                .walletId(wallet.id)
-                .placeId(if (mPlacePicker?.isSelected == true) mPlacePicker?.currentPlace?.id else null)
-                .note(mNoteEditText?.getTextAsString() ?: "")
-                .eventId(if (mEventPicker?.isSelected == true) mEventPicker?.currentEvent?.id else null)
-                .savingId(mRules.savingId)
-                .debtId(mRules.debtId)
-                .confirmed(mConfirmedCheckBox?.isChecked == true)
-                .countInTotal(mCountInTotalCheckBox?.isChecked == true)
-                .peopleIds(Contract.getObjectIds(mPersonPicker?.currentPeople))
-                .attachmentIds(Contract.getObjectIds(mAttachmentPicker?.currentAttachments))
-                .build()
-            if (mRules.offersSplit()) {
-                val encoded = mSplitPartsEditor?.encodeParts()
-                if (encoded != null) {
-                    contentValues.put(Contract.Transaction.SPLIT_PARTS, encoded)
-                }
-            }
-            val contentResolver = contentResolver
-            try {
-                when (mode) {
-                    Mode.NEW_ITEM -> {
-                        contentResolver.insert(DataContentProvider.CONTENT_TRANSACTIONS, contentValues)
-                        val savingId = mRules.savingId
-                        if (savingId != null && mRules.isSavingCompleted) {
-                            setSavingCompleted(contentResolver, savingId)
-                        }
-                    }
-                    Mode.EDIT_ITEM -> {
-                        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, getItemId())
-                        contentResolver.update(uri, contentValues, null, null)
-                    }
-                }
-            } catch (e: SQLiteDataException) {
-                val message = when (e.errorCode) {
-                    Contract.ErrorCode.WALLETS_NOT_CONSISTENT -> R.string.error_debt_wallet_currency_not_consistent
-                    Contract.ErrorCode.SPLIT_NOT_VALID -> R.string.error_split_not_saved
-                    else -> throw e
-                }
-                Log.w("NewEditTransactionActivity", "The save was refused", e)
-                ThemedDialog.buildMaterialDialog(this)
-                    .setTitle(R.string.title_error)
-                    .setMessage(message)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show()
-                return
-            }
-            mAttachmentPicker?.cleanUp(false)
-            setResult(Activity.RESULT_OK)
-            finishSaveDatedAt(mDateTimePicker?.currentDateTime)
+        if (!validate() || mSplitPartsEditor?.validate() == false) {
+            return
         }
+        val category = mCategoryPicker?.currentCategory ?: return
+        val wallet = mWalletPicker?.currentWallet ?: return
+        val dateTime = mDateTimePicker?.currentDateTime
+        val dateStr = if (dateTime != null) DateUtils.getSQLDateTimeString(dateTime) else ""
+        val contentValues = TransactionContentValuesBuilder()
+            .money(mMoneyPicker?.currentMoney ?: 0L)
+            .date(dateStr)
+            .description(mDescription)
+            .categoryId(category.id)
+            .direction(category.direction)
+            .type(mRules.type)
+            .walletId(wallet.id)
+            .placeId(if (mPlacePicker?.isSelected == true) mPlacePicker?.currentPlace?.id else null)
+            .note(mNote)
+            .eventId(if (mEventPicker?.isSelected == true) mEventPicker?.currentEvent?.id else null)
+            .savingId(mRules.savingId)
+            .debtId(mRules.debtId)
+            .confirmed(mConfirmed)
+            .countInTotal(mCountInTotal)
+            .peopleIds(Contract.getObjectIds(mPersonPicker?.currentPeople))
+            .attachmentIds(Contract.getObjectIds(mAttachmentPicker?.currentAttachments))
+            .build()
+        if (mRules.offersSplit()) {
+            mSplitPartsEditor?.encodeParts()?.let { encoded ->
+                contentValues.put(Contract.Transaction.SPLIT_PARTS, encoded)
+            }
+        }
+        try {
+            when (mode) {
+                Mode.NEW_ITEM -> {
+                    contentResolver.insert(DataContentProvider.CONTENT_TRANSACTIONS, contentValues)
+                    val savingId = mRules.savingId
+                    if (savingId != null && mRules.isSavingCompleted) {
+                        setSavingCompleted(contentResolver, savingId)
+                    }
+                }
+                Mode.EDIT_ITEM -> {
+                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, mItemId)
+                    contentResolver.update(uri, contentValues, null, null)
+                }
+            }
+        } catch (e: SQLiteDataException) {
+            val message = when (e.errorCode) {
+                Contract.ErrorCode.WALLETS_NOT_CONSISTENT -> R.string.error_debt_wallet_currency_not_consistent
+                Contract.ErrorCode.SPLIT_NOT_VALID -> R.string.error_split_not_saved
+                else -> throw e
+            }
+            Log.w("NewEditTransactionActivity", "The save was refused", e)
+            ThemedDialog.buildMaterialDialog(this)
+                .setTitle(R.string.title_error)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        mAttachmentPicker?.cleanUp(false)
+        setResult(Activity.RESULT_OK)
+        finishSaveDatedAt(mDateTimePicker?.currentDateTime)
+    }
+
+    private fun finishSaveDatedAt(date: Date?) {
+        if (date != null && date.after(Date())) {
+            Toast.makeText(this, R.string.message_saved_dated_ahead, Toast.LENGTH_LONG).show()
+        }
+        finish()
     }
 
     private fun setSavingCompleted(contentResolver: ContentResolver, savingId: Long) {
@@ -1178,12 +1247,8 @@ class NewEditTransactionActivity : NewEditItemActivity(),
             mSplitPartsEditor?.onPartMoneyChanged(money)
             return
         }
-        if (currency != null) {
-            mCurrencyTextView?.text = currency.symbol
-        } else {
-            mCurrencyTextView?.text = "?"
-        }
-        mMoneyTextView?.text = mMoneyFormatter.getNotTintedString(
+        mCurrencySymbol = currency?.symbol ?: "?"
+        mMoneyFormatted = mMoneyFormatter.getNotTintedString(
             currency,
             money,
             MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN
@@ -1197,76 +1262,55 @@ class NewEditTransactionActivity : NewEditItemActivity(),
             return
         }
         mCategoryFilledByRule = false
+        mCategoryName = category?.name.orEmpty()
+        mCategoryIcon = category?.icon
+        mCategoryDirection = category?.direction
         if (category != null) {
-            mCategoryEditText?.setText(category.name)
-        } else {
-            mCategoryEditText?.setText(null)
+            mCategoryError = null
         }
         mSplitPartsEditor?.showParts()
     }
 
     override fun onDateTimeChanged(tag: String?, date: Date?) {
         if (date != null) {
-            mDateEditText?.let { DateFormatter.applyDate(it, date) }
-            mTimeEditText?.let { DateFormatter.applyTime(it, date) }
+            mDateFormatted = DateFormatter.getFormattedDate(date)
+            mTimeFormatted = DateFormatter.getFormattedTime(date)
+            mDateError = null
         } else {
-            mDateEditText?.setText(null)
-            mTimeEditText?.setText(null)
+            mDateFormatted = ""
+            mTimeFormatted = ""
         }
     }
 
     override fun onWalletChanged(tag: String?, wallet: Wallet?) {
         if (wallet != null) {
-            mWalletEditText?.setText(wallet.name)
+            mWalletName = wallet.name.orEmpty()
+            mWalletIcon = wallet.icon
+            mWalletCurrencyIso = wallet.currency?.iso
+            mWalletError = null
             mMoneyPicker?.setCurrency(wallet.currency)
         } else {
-            mWalletEditText?.setText(null)
+            mWalletName = ""
+            mWalletIcon = null
+            mWalletCurrencyIso = null
             mMoneyPicker?.setCurrency(null)
         }
     }
 
     override fun onEventChanged(tag: String?, event: Event?) {
-        if (event != null) {
-            mEventEditText?.setText(event.name)
-        } else {
-            mEventEditText?.setText(null)
-        }
+        mEventName = event?.name.orEmpty()
     }
 
     override fun onPeopleChanged(tag: String?, people: Array<Person>?) {
-        if (people != null) {
-            val builder = StringBuilder()
-            for (i in people.indices) {
-                if (i != 0) {
-                    builder.append(", ")
-                }
-                builder.append(people[i].name)
-            }
-            mPeopleEditText?.setText(builder)
-        } else {
-            mPeopleEditText?.setText(null)
-        }
+        mPeopleNames = people?.joinToString(separator = ", ") { it.name.orEmpty() }.orEmpty()
     }
 
     override fun onPlaceChanged(tag: String?, place: Place?) {
-        if (place != null) {
-            mPlaceEditText?.setText(place.name)
-        } else {
-            mPlaceEditText?.setText(null)
-        }
+        mPlaceName = place?.name.orEmpty()
     }
 
     override fun onAttachmentListChanged(attachments: List<Attachment>) {
-        mAttachmentView?.visibility = if (attachments.isEmpty()) View.GONE else View.VISIBLE
-        mAttachmentView?.setAttachments(attachments)
-    }
-
-    override fun onAttachmentClick(attachment: Attachment) {
-        Attachment.openAttachment(this, attachment)
-    }
-
-    override fun onAttachmentDelete(attachment: Attachment) {
-        mAttachmentPicker?.remove(attachment)
+        mAttachments = attachments.toList()
     }
 
     companion object {
@@ -1308,18 +1352,20 @@ class NewEditTransactionActivity : NewEditItemActivity(),
         private const val TAG_PART_MONEY_PICKER = "NewEditTransactionActivity::Tag::PartMoneyPicker"
 
         private const val SS_RULES = "NewEditTransactionActivity::SavedState::Rules"
+        private const val SS_DESCRIPTION = "NewEditTransactionActivity::SavedState::Description"
+        private const val SS_NOTE = "NewEditTransactionActivity::SavedState::Note"
+        private const val SS_CONFIRMED = "NewEditTransactionActivity::SavedState::Confirmed"
+        private const val SS_COUNT_IN_TOTAL = "NewEditTransactionActivity::SavedState::CountInTotal"
+        private const val SS_CATEGORY_FILLED_BY_RULE = "NewEditTransactionActivity::SavedState::CategoryFilled"
 
         private fun isPlainTransaction(contentResolver: ContentResolver, transactionId: Long): Boolean {
             val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, transactionId)
-            val cursor = contentResolver.query(uri, arrayOf(Contract.Transaction.TYPE), null, null, null)
-            var plain = false
-            if (cursor != null) {
+            contentResolver.query(uri, arrayOf(Contract.Transaction.TYPE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    plain = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE)) == TYPE_STANDARD
+                    return cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE)) == TYPE_STANDARD
                 }
-                cursor.close()
             }
-            return plain
+            return false
         }
 
         private fun readCategoryNamedBy(contentResolver: ContentResolver, description: String): Category? {
@@ -1328,23 +1374,19 @@ class NewEditTransactionActivity : NewEditItemActivity(),
                 .appendPath(description)
                 .build()
             var categoryId: Long? = null
-            var cursor = contentResolver.query(
+            contentResolver.query(
                 matchUri,
                 arrayOf(Contract.CategoryRule.CATEGORY_ID),
                 null,
                 null,
                 null
-            )
-            if (cursor != null) {
+            )?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     categoryId = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.CategoryRule.CATEGORY_ID))
                 }
-                cursor.close()
             }
-            if (categoryId == null) {
-                return null
-            }
-            val categoryUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORIES, categoryId)
+            val resolvedId = categoryId ?: return null
+            val categoryUri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORIES, resolvedId)
             val projection = arrayOf(
                 Contract.Category.ID,
                 Contract.Category.NAME,
@@ -1352,11 +1394,9 @@ class NewEditTransactionActivity : NewEditItemActivity(),
                 Contract.Category.TYPE,
                 Contract.Category.TAG
             )
-            var category: Category? = null
-            cursor = contentResolver.query(categoryUri, projection, null, null, null)
-            if (cursor != null) {
+            contentResolver.query(categoryUri, projection, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    category = Category(
+                    return Category(
                         cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Category.ID)),
                         cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.NAME)),
                         IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.ICON))),
@@ -1365,9 +1405,8 @@ class NewEditTransactionActivity : NewEditItemActivity(),
                         cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.TAG))
                     )
                 }
-                cursor.close()
             }
-            return category
+            return null
         }
 
         @JvmStatic
@@ -1386,20 +1425,12 @@ class NewEditTransactionActivity : NewEditItemActivity(),
                 Contract.TransactionModel.CONFIRMED,
                 Contract.TransactionModel.COUNT_IN_TOTAL
             )
-            val cursor = contentResolver.query(uri, projection, null, null, null)
-            if (cursor != null) {
-                var resultUri: Uri? = null
+            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    val placeId = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID))) {
-                        null
-                    } else {
-                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID))
-                    }
-                    val eventId = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID))) {
-                        null
-                    } else {
-                        cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID))
-                    }
+                    val placeCol = cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID)
+                    val eventCol = cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID)
+                    val placeId = if (cursor.isNull(placeCol)) null else cursor.getLong(placeCol)
+                    val eventId = if (cursor.isNull(eventCol)) null else cursor.getLong(eventCol)
                     val contentValues = TransactionContentValuesBuilder()
                         .money(cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.MONEY)))
                         .date(DateUtils.getSQLDateTimeString(Date()))
@@ -1414,10 +1445,8 @@ class NewEditTransactionActivity : NewEditItemActivity(),
                         .confirmed(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CONFIRMED)))
                         .countInTotal(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.COUNT_IN_TOTAL)))
                         .build()
-                    resultUri = contentResolver.insert(DataContentProvider.CONTENT_TRANSACTIONS, contentValues)
+                    return contentResolver.insert(DataContentProvider.CONTENT_TRANSACTIONS, contentValues)
                 }
-                cursor.close()
-                return resultUri
             }
             return null
         }

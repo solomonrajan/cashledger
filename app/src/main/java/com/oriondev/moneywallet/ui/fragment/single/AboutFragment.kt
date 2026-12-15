@@ -78,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
@@ -149,135 +150,151 @@ class AboutFragment : Fragment() {
                     AppThemeMode.LIGHT -> false
                     AppThemeMode.DARK -> true
                 }
-                val aboutModel = remember(context) { loadAboutData(context) }
-                var dialogState by remember { mutableStateOf(AboutDialogState.NONE) }
-                var changeLogs by remember { mutableStateOf<List<ChangeLog>?>(null) }
-                var licenses by remember { mutableStateOf<List<License>?>(null) }
-
-                LaunchedEffect(dialogState) {
-                    if (dialogState == AboutDialogState.CHANGELOG && changeLogs == null) {
-                        changeLogs = withContext(Dispatchers.IO) {
-                            ChangeLogLoader(requireContext()).loadInBackground()
-                        }
-                    } else if (dialogState == AboutDialogState.LICENSES && licenses == null) {
-                        licenses = withContext(Dispatchers.IO) {
-                            LicenseLoader(requireContext()).loadInBackground()
-                        }
-                    }
-                }
-
                 CashLedgerTheme {
-                    AboutScreenContent(
+                    AboutScreenRoute(
                         isDark = isDark,
-                        fillsWindow = fillsWindow,
-                        issueUrl = aboutModel.issueUrl,
-                        extraSections = aboutModel.sections,
-                        onOpenChangelog = { dialogState = AboutDialogState.CHANGELOG },
-                        onRateApp = { openRateApp(requireContext()) },
-                        onOpenLicenses = { dialogState = AboutDialogState.LICENSES },
-                        onOpenUrl = { url -> openExternalUrl(url) }
+                        fillsWindow = fillsWindow
                     )
-
-                    when (dialogState) {
-                        AboutDialogState.NONE -> Unit
-                        AboutDialogState.CHANGELOG -> AboutChangeLogDialog(
-                            items = changeLogs,
-                            onDismiss = { dialogState = AboutDialogState.NONE }
-                        )
-                        AboutDialogState.LICENSES -> AboutLicensesDialog(
-                            items = licenses,
-                            onLicenseClick = { license -> license.url?.let { openExternalUrl(it) } },
-                            onDismiss = { dialogState = AboutDialogState.NONE }
-                        )
-                    }
                 }
             }
         }
     }
+}
 
-    private fun openRateApp(context: Context) {
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
-            .addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-        try {
-            startActivity(marketIntent)
-        } catch (_: ActivityNotFoundException) {
-            openExternalUrl("http://play.google.com/store/apps/details?id=${context.packageName}")
+@Composable
+internal fun AboutScreenRoute(
+    isDark: Boolean,
+    fillsWindow: Boolean,
+    contentPadding: PaddingValues? = null
+) {
+    val context = LocalContext.current
+    val aboutModel = remember(context) { loadAboutData(context) }
+    var dialogState by remember { mutableStateOf(AboutDialogState.NONE) }
+    var changeLogs by remember { mutableStateOf<List<ChangeLog>?>(null) }
+    var licenses by remember { mutableStateOf<List<License>?>(null) }
+
+    LaunchedEffect(dialogState) {
+        if (dialogState == AboutDialogState.CHANGELOG && changeLogs == null) {
+            changeLogs = withContext(Dispatchers.IO) {
+                ChangeLogLoader(context).loadInBackground()
+            }
+        } else if (dialogState == AboutDialogState.LICENSES && licenses == null) {
+            licenses = withContext(Dispatchers.IO) {
+                LicenseLoader(context).loadInBackground()
+            }
         }
     }
 
-    private fun openExternalUrl(url: String) {
-        if (url.isBlank()) {
-            return
-        }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: ActivityNotFoundException) {
-        }
-    }
-
-    private data class AboutModel(
-        val issueUrl: String?,
-        val sections: List<AboutSectionUi>
+    AboutScreenContent(
+        isDark = isDark,
+        fillsWindow = fillsWindow,
+        extraTopPadding = contentPadding?.calculateTopPadding() ?: 0.dp,
+        issueUrl = aboutModel.issueUrl,
+        extraSections = aboutModel.sections,
+        onOpenChangelog = { dialogState = AboutDialogState.CHANGELOG },
+        onRateApp = { openAboutRateApp(context) },
+        onOpenLicenses = { dialogState = AboutDialogState.LICENSES },
+        onOpenUrl = { url -> openAboutExternalUrl(context, url) }
     )
 
-    private fun loadAboutData(context: Context): AboutModel {
-        return try {
-            val json = context.assets.open("resources/about.json")
-                .bufferedReader()
-                .use { it.readText() }
-            val aboutObj = JSONObject(json)
-            val issueUrl = aboutObj.optJSONObject("repository")?.optString("issue_url")?.ifBlank { null }
-            val sections = ArrayList<AboutSectionUi>()
-            val otherInfo = aboutObj.optJSONArray("other_info")
-            if (otherInfo != null) {
-                for (i in 0 until otherInfo.length()) {
-                    val infoObj = otherInfo.getJSONObject(i)
-                    val title = resolveString(context, infoObj.optString("name_resource"))
-                    val itemsArray = infoObj.optJSONArray("items") ?: continue
-                    val entries = ArrayList<AboutEntryUi>(itemsArray.length())
-                    for (j in 0 until itemsArray.length()) {
-                        val itemObj = itemsArray.getJSONObject(j)
-                        val iconName = itemObj.optString("icon")
-                        val iconRes = resolveDrawable(context, iconName)
-                        val itemTitle = itemObj.optString("title").ifBlank {
-                            resolveString(context, itemObj.optString("title_resource")).orEmpty()
-                        }
-                        val itemSubtitle = itemObj.optString("subtitle").ifBlank {
-                            resolveString(context, itemObj.optString("subtitle_resource"))
-                        }
-                        val link = itemObj.optString("link").ifBlank { null }
-                        entries.add(
-                            AboutEntryUi(
-                                iconRes = if (iconRes > 0) iconRes else R.drawable.ic_info_outline_24dp,
-                                title = itemTitle,
-                                subtitle = itemSubtitle,
-                                link = link
-                            )
-                        )
+    when (dialogState) {
+        AboutDialogState.NONE -> Unit
+        AboutDialogState.CHANGELOG -> AboutChangeLogDialog(
+            items = changeLogs,
+            onDismiss = { dialogState = AboutDialogState.NONE }
+        )
+        AboutDialogState.LICENSES -> AboutLicensesDialog(
+            items = licenses,
+            onLicenseClick = { license ->
+                license.url?.let { openAboutExternalUrl(context, it) }
+            },
+            onDismiss = { dialogState = AboutDialogState.NONE }
+        )
+    }
+}
+
+private fun openAboutRateApp(context: Context) {
+    val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
+        .addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+    try {
+        context.startActivity(marketIntent)
+    } catch (_: ActivityNotFoundException) {
+        openAboutExternalUrl(context, "http://play.google.com/store/apps/details?id=${context.packageName}")
+    }
+}
+
+private fun openAboutExternalUrl(context: Context, url: String) {
+    if (url.isBlank()) {
+        return
+    }
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+    }
+}
+
+private data class AboutModel(
+    val issueUrl: String?,
+    val sections: List<AboutSectionUi>
+)
+
+private fun loadAboutData(context: Context): AboutModel {
+    return try {
+        val json = context.assets.open("resources/about.json")
+            .bufferedReader()
+            .use { it.readText() }
+        val aboutObj = JSONObject(json)
+        val issueUrl = aboutObj.optJSONObject("repository")?.optString("issue_url")?.ifBlank { null }
+        val sections = ArrayList<AboutSectionUi>()
+        val otherInfo = aboutObj.optJSONArray("other_info")
+        if (otherInfo != null) {
+            for (i in 0 until otherInfo.length()) {
+                val infoObj = otherInfo.getJSONObject(i)
+                val title = resolveAboutString(context, infoObj.optString("name_resource"))
+                val itemsArray = infoObj.optJSONArray("items") ?: continue
+                val entries = ArrayList<AboutEntryUi>(itemsArray.length())
+                for (j in 0 until itemsArray.length()) {
+                    val itemObj = itemsArray.getJSONObject(j)
+                    val iconName = itemObj.optString("icon")
+                    val iconRes = resolveAboutDrawable(context, iconName)
+                    val itemTitle = itemObj.optString("title").ifBlank {
+                        resolveAboutString(context, itemObj.optString("title_resource")).orEmpty()
                     }
-                    sections.add(AboutSectionUi(title = title, entries = entries))
+                    val itemSubtitle = itemObj.optString("subtitle").ifBlank {
+                        resolveAboutString(context, itemObj.optString("subtitle_resource"))
+                    }
+                    val link = itemObj.optString("link").ifBlank { null }
+                    entries.add(
+                        AboutEntryUi(
+                            iconRes = if (iconRes > 0) iconRes else R.drawable.ic_info_outline_24dp,
+                            title = itemTitle,
+                            subtitle = itemSubtitle,
+                            link = link
+                        )
+                    )
                 }
+                sections.add(AboutSectionUi(title = title, entries = entries))
             }
-            AboutModel(issueUrl = issueUrl, sections = sections)
-        } catch (_: Exception) {
-            AboutModel(issueUrl = null, sections = emptyList())
         }
+        AboutModel(issueUrl = issueUrl, sections = sections)
+    } catch (_: Exception) {
+        AboutModel(issueUrl = null, sections = emptyList())
     }
+}
 
-    private fun resolveDrawable(context: Context, name: String): Int {
-        if (name.isBlank()) {
-            return 0
-        }
-        return context.resources.getIdentifier(name, "drawable", context.packageName)
+private fun resolveAboutDrawable(context: Context, name: String): Int {
+    if (name.isBlank()) {
+        return 0
     }
+    return context.resources.getIdentifier(name, "drawable", context.packageName)
+}
 
-    private fun resolveString(context: Context, name: String): String? {
-        if (name.isBlank()) {
-            return null
-        }
-        val resId = context.resources.getIdentifier(name, "string", context.packageName)
-        return if (resId > 0) context.getString(resId) else null
+private fun resolveAboutString(context: Context, name: String): String? {
+    if (name.isBlank()) {
+        return null
     }
+    val resId = context.resources.getIdentifier(name, "string", context.packageName)
+    return if (resId > 0) context.getString(resId) else null
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -285,6 +302,7 @@ class AboutFragment : Fragment() {
 private fun AboutScreenContent(
     isDark: Boolean,
     fillsWindow: Boolean,
+    extraTopPadding: androidx.compose.ui.unit.Dp,
     issueUrl: String?,
     extraSections: List<AboutSectionUi>,
     onOpenChangelog: () -> Unit,
@@ -315,7 +333,7 @@ private fun AboutScreenContent(
             contentPadding = PaddingValues(
                 start = 16.dp + startInset,
                 end = 16.dp + endInset,
-                top = 12.dp,
+                top = 12.dp + extraTopPadding,
                 bottom = 24.dp + bottomInset
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp)
