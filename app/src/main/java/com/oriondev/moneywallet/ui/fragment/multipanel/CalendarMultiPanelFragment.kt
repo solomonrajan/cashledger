@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -20,133 +21,298 @@
 package com.oriondev.moneywallet.ui.fragment.multipanel
 
 import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
-import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.Fragment
 import androidx.loader.app.LoaderManager
-import androidx.loader.content.CursorLoader
 import androidx.loader.content.Loader
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.model.Category
-import com.oriondev.moneywallet.model.Wallet
-import com.oriondev.moneywallet.picker.CategoryPicker
-import com.oriondev.moneywallet.picker.WalletPicker
+import com.oriondev.moneywallet.model.Attachment
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
+import com.oriondev.moneywallet.storage.database.SQLiteDataException
 import com.oriondev.moneywallet.storage.preference.CurrentWalletController
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.adapter.recycler.AbstractCursorAdapter
-import com.oriondev.moneywallet.ui.adapter.recycler.TransactionCursorAdapter
-import com.oriondev.moneywallet.ui.fragment.base.MultiPanelAppBarItemFragment
-import com.oriondev.moneywallet.ui.fragment.base.SecondaryPanelFragment
-import com.oriondev.moneywallet.ui.fragment.base.TransactionSelectionMode
-import com.oriondev.moneywallet.ui.fragment.secondary.TransactionItemFragment
-import com.oriondev.moneywallet.ui.view.AdvancedRecyclerView
+import com.oriondev.moneywallet.ui.activity.NewEditItemActivity
+import com.oriondev.moneywallet.ui.activity.NewEditTransactionActivity
+import com.oriondev.moneywallet.ui.screen.FlatTransactionBrowseScreen
+import com.oriondev.moneywallet.ui.screen.ObservingAsyncLoader
+import com.oriondev.moneywallet.ui.screen.TransactionComposeData
+import com.oriondev.moneywallet.ui.screen.TransactionDetailUi
+import com.oriondev.moneywallet.ui.screen.TransactionDialogState
+import com.oriondev.moneywallet.ui.screen.TransactionRowItem
+import com.oriondev.moneywallet.ui.screen.rememberFinancialAppearanceConfig
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.calendar.MonthView
 import com.oriondev.moneywallet.ui.view.calendar.OnDateSelectedListener
 import com.oriondev.moneywallet.ui.view.calendar.TimelineView
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
+import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
 import java.util.Calendar
 import java.util.Collections
-import java.util.Date
-import java.util.HashSet
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
- * Created by andrea on 06/04/18.
+ * M3 Expressive Compose Calendar screen showing a scrollable monthly/daily timeline strip above
+ * segmented transaction rows and a responsive two-pane detail panel.
  */
-class CalendarMultiPanelFragment : MultiPanelAppBarItemFragment(),
+class CalendarMultiPanelFragment :
+    Fragment(),
     MonthView.OnMonthSelectedListener,
     OnDateSelectedListener,
     TimelineView.OnMonthScrolledListener,
-    SwipeRefreshLayout.OnRefreshListener,
-    TransactionCursorAdapter.ActionListener,
-    LoaderManager.LoaderCallbacks<Cursor>,
+    LoaderManager.LoaderCallbacks<List<TransactionRowItem>>,
     CurrentWalletController,
-    WalletPicker.SingleWalletController,
-    CategoryPicker.Controller {
+    ThemeEngine.ThemeObserver {
 
     private var currentWalletObserver: BroadcastReceiver? = null
+    private var observerContext: Context? = null
 
     private var monthView: MonthView? = null
     private var timelineView: TimelineView? = null
-    private var advancedRecyclerView: AdvancedRecyclerView? = null
-    private var abstractCursorAdapter: AbstractCursorAdapter<*>? = null
 
-    override fun onInflateRootLayout(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return inflater.inflate(R.layout.fragment_multi_panel_appbar_without_scroll, container, false)
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    private var mSelectedYear by mutableIntStateOf(0)
+    private var mSelectedMonth by mutableIntStateOf(0)
+    private var mSelectedDay by mutableIntStateOf(1)
+
+    private var mRows by mutableStateOf<List<TransactionRowItem>>(emptyList())
+    private var mIsLoading by mutableStateOf(true)
+    private var mMarkedDays by mutableStateOf<Set<Int>>(emptySet())
+    private var mWalletTitle by mutableStateOf("")
+
+    private var mActiveTransactionId by mutableLongStateOf(0L)
+    private var mIsDetailOpenOnCompact by mutableStateOf(false)
+    private var mDetailState by mutableStateOf<TransactionDetailUi?>(null)
+    private var mIsDetailLoading by mutableStateOf(false)
+    private var mDialogState by mutableStateOf<TransactionDialogState>(TransactionDialogState.None)
+    private var mDeletingSingleId: Long? = null
+
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
+        observerContext = context.applicationContext
+        currentWalletObserver = PreferenceManager.registerCurrentWalletObserver(context, this)
+        ThemeEngine.registerObserver(this)
     }
 
-    override fun onCreatePrimaryAppBar(inflater: LayoutInflater, primaryAppBar: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_calendar_app_bar_layout, primaryAppBar, true)
-        val mv: MonthView = view.findViewById(R.id.month_view)
-        monthView = mv
-        mv.setFirstDate(1900, Calendar.JANUARY)
-        mv.setOnMonthSelectedListener(this)
+    override fun onDetach() {
+        currentWalletObserver?.let { receiver ->
+            observerContext?.let { ctx ->
+                PreferenceManager.unregisterCurrentWalletObserver(ctx, receiver)
+            }
+        }
+        currentWalletObserver = null
+        observerContext = null
+        ThemeEngine.unregisterObserver(this)
+        super.onDetach()
     }
 
-    override fun onCreatePrimaryPanel(inflater: LayoutInflater, primaryPanel: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_calendar_primary_panel, primaryPanel, true)
-        val tv: TimelineView = view.findViewById(R.id.timeline_view)
-        val rv: AdvancedRecyclerView = view.findViewById(R.id.advanced_recycler_view)
-        timelineView = tv
-        advancedRecyclerView = rv
-        tv.setFirstDate(1900, Calendar.JANUARY, 1)
-        tv.setLastDate(2100, Calendar.DECEMBER, 31)
-        val adapter = TransactionCursorAdapter(this)
-        selectionMode = TransactionSelectionMode(this, this, adapter)
-        abstractCursorAdapter = adapter
-        rv.layoutManager = LinearLayoutManager(activity)
-        rv.setEmptyText(R.string.message_no_transaction_found)
-        rv.adapter = adapter
-        rv.setOnRefreshListener(this)
-
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         val calendar = Calendar.getInstance()
-        var year = calendar.get(Calendar.YEAR)
-        var month = calendar.get(Calendar.MONTH)
-        var day = calendar.get(Calendar.DAY_OF_MONTH)
         if (savedInstanceState != null && savedInstanceState.containsKey(STATE_SELECTED_YEAR)) {
-            year = savedInstanceState.getInt(STATE_SELECTED_YEAR)
-            month = savedInstanceState.getInt(STATE_SELECTED_MONTH)
-            day = savedInstanceState.getInt(STATE_SELECTED_DAY)
+            mSelectedYear = savedInstanceState.getInt(STATE_SELECTED_YEAR)
+            mSelectedMonth = savedInstanceState.getInt(STATE_SELECTED_MONTH)
+            mSelectedDay = savedInstanceState.getInt(STATE_SELECTED_DAY)
+        } else {
+            mSelectedYear = calendar.get(Calendar.YEAR)
+            mSelectedMonth = calendar.get(Calendar.MONTH)
+            mSelectedDay = calendar.get(Calendar.DAY_OF_MONTH)
         }
-
-        tv.setSelectedDate(year, month, day)
-        tv.setOnDateSelectedListener(this)
-        tv.setOnMonthScrolledListener(this)
-        onDateSelected(year, month, day, tv.getSelectedPosition())
-        LoaderManager.getInstance(this).initLoader(MARKED_DAYS_LOADER_ID, null, markedDaysCallbacks)
+        if (savedInstanceState != null) {
+            mActiveTransactionId = savedInstanceState.getLong(STATE_ACTIVE_TX_ID, 0L)
+            mIsDetailOpenOnCompact = savedInstanceState.getBoolean(STATE_DETAIL_OPEN, false)
+        }
+        mWalletTitle = context?.let {
+            TransactionComposeData.resolveWalletTitle(it, PreferenceManager.getCurrentWallet())
+        }.orEmpty()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        timelineView?.let { tv ->
-            outState.putInt(STATE_SELECTED_YEAR, tv.getSelectedYear())
-            outState.putInt(STATE_SELECTED_MONTH, tv.getSelectedMonth())
-            outState.putInt(STATE_SELECTED_DAY, tv.getSelectedDay())
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        val fragmentContext = requireContext()
+        return ComposeView(fragmentContext).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                CashLedgerTheme(theme = mTheme) {
+                    val appearance = rememberFinancialAppearanceConfig(
+                        theme = mTheme,
+                        themeVersion = mThemeVersion
+                    )
+                    val colorScheme = MaterialTheme.colorScheme
+                    val itemSurface = segmentedListItemColor(colorScheme, mTheme.isDark)
+                    val formattedSelectedDate = DateFormatter.getFormattedDate(
+                        DateUtils.getDate(mSelectedYear, mSelectedMonth, mSelectedDay)
+                    )
+                    val subtitle = if (mWalletTitle.isNotBlank()) {
+                        "$mWalletTitle • $formattedSelectedDate"
+                    } else {
+                        formattedSelectedDate
+                    }
+
+                    FlatTransactionBrowseScreen(
+                        title = stringResource(id = R.string.title_activity_calendar),
+                        subtitle = subtitle,
+                        isDark = mTheme.isDark,
+                        appearance = appearance,
+                        rows = mRows,
+                        isLoading = mIsLoading,
+                        emptyMessageRes = R.string.message_no_transaction_found,
+                        activeTransactionId = mActiveTransactionId,
+                        isDetailOpenOnCompact = mIsDetailOpenOnCompact,
+                        detailState = mDetailState,
+                        isDetailLoading = mIsDetailLoading,
+                        dialogState = mDialogState,
+                        onNavigateBack = { activity?.finish() },
+                        onCloseDetail = { closeDetail() },
+                        onTransactionClick = { txId -> openDetail(txId) },
+                        onEditTransaction = { txId -> openEditTransaction(txId) },
+                        onDuplicateTransaction = { txId -> openDuplicateTransaction(txId) },
+                        onRequestDeleteSingle = { txId ->
+                            mDialogState = TransactionDialogState.ConfirmDeleteSingle(txId)
+                        },
+                        onConfirmDeleteSingle = { txId -> deleteSingleTransaction(txId) },
+                        onAttachmentClick = { attachment ->
+                            Attachment.openAttachment(requireContext(), attachment)
+                        },
+                        onDismissDialog = { mDialogState = TransactionDialogState.None },
+                        topAccessory = {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = 8.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                color = itemSurface
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp)
+                                ) {
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            MonthView(ctx).apply {
+                                                monthView = this
+                                                setFirstDate(1900, Calendar.JANUARY)
+                                                setOnMonthSelectedListener(this@CalendarMultiPanelFragment)
+                                            }
+                                        },
+                                        update = { mv ->
+                                            mv.setDefaultColor(colorScheme.onSurfaceVariant.toArgb())
+                                            mv.setColorBeforeSelection(colorScheme.onSurfaceVariant.toArgb())
+                                            mv.setColorSelected(colorScheme.primary.toArgb())
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                    )
+                                    HorizontalDivider(
+                                        color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            TimelineView(ctx).apply {
+                                                timelineView = this
+                                                setFirstDate(1900, Calendar.JANUARY, 1)
+                                                setLastDate(2100, Calendar.DECEMBER, 31)
+                                                bindTimelineStrip(this, mSelectedYear, mSelectedMonth, mSelectedDay)
+                                            }
+                                        },
+                                        update = { tv ->
+                                            tv.setDayLabelColor(colorScheme.onSurfaceVariant.toArgb())
+                                            tv.setDateLabelColor(colorScheme.onSurface.toArgb())
+                                            tv.setDateLabelSelectedColor(colorScheme.primary.toArgb())
+                                            tv.setMarkedDays(mMarkedDays)
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(72.dp)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            }
         }
-        selectionMode?.onSaveInstanceState(outState)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        selectionMode?.onRestoreInstanceState(savedInstanceState)
+        LoaderManager.getInstance(this).initLoader(MARKED_DAYS_LOADER_ID, null, markedDaysCallbacks)
+        if (mActiveTransactionId > 0L) {
+            mIsDetailLoading = true
+            LoaderManager.getInstance(this).initLoader(DETAIL_LOADER_ID, null, detailCallbacks)
+        }
     }
 
-    override fun onCreateSecondaryPanel(): SecondaryPanelFragment = TransactionItemFragment()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val tv = timelineView
+        if (tv != null) {
+            outState.putInt(STATE_SELECTED_YEAR, tv.getSelectedYear())
+            outState.putInt(STATE_SELECTED_MONTH, tv.getSelectedMonth())
+            outState.putInt(STATE_SELECTED_DAY, tv.getSelectedDay())
+        } else {
+            outState.putInt(STATE_SELECTED_YEAR, mSelectedYear)
+            outState.putInt(STATE_SELECTED_MONTH, mSelectedMonth)
+            outState.putInt(STATE_SELECTED_DAY, mSelectedDay)
+        }
+        outState.putLong(STATE_ACTIVE_TX_ID, mActiveTransactionId)
+        outState.putBoolean(STATE_DETAIL_OPEN, mIsDetailOpenOnCompact)
+    }
 
-    override fun getSecondaryFragmentTag(): String = SECONDARY_PANEL_FRAGMENT_TAG
+    override fun onThemeChanged(theme: ITheme) {
+        mTheme = theme
+        mThemeVersion += 1
+    }
 
-    override fun getTitleRes(): Int = R.string.title_activity_calendar
-
-    override fun showsCurrentWallet(): Boolean = true
-
-    override fun isFloatingActionButtonEnabled(): Boolean = false
+    private fun bindTimelineStrip(tv: TimelineView, year: Int, month: Int, day: Int) {
+        tv.setSelectedDate(year, month, day)
+        tv.setOnDateSelectedListener(this)
+        tv.setOnMonthScrolledListener(this)
+        onDateSelected(year, month, day, tv.getSelectedPosition())
+    }
 
     override fun onMonthSelected(year: Int, month: Int, index: Int) {
         timelineView?.setSelectedDate(year, month, 1)
@@ -154,8 +320,11 @@ class CalendarMultiPanelFragment : MultiPanelAppBarItemFragment(),
 
     override fun onDateSelected(year: Int, month: Int, day: Int, index: Int) {
         monthView?.setSelectedMonth(year, month, false, true)
+        mSelectedYear = year
+        mSelectedMonth = month
+        mSelectedDay = day
+        mIsLoading = true
         loadTransactions(year, month, day)
-        advancedRecyclerView?.setState(AdvancedRecyclerView.State.LOADING)
     }
 
     override fun onMonthScrolled(year: Int, month: Int) {
@@ -166,105 +335,72 @@ class CalendarMultiPanelFragment : MultiPanelAppBarItemFragment(),
         mv.setSelectedMonth(year, month, false, true)
     }
 
-    override fun onHeaderClick(startDate: Date, endDate: Date) {
-        // never used here
+    override fun onCurrentWalletChanged(walletId: Long) {
+        val tv = timelineView ?: return
+        mWalletTitle = context?.let { TransactionComposeData.resolveWalletTitle(it, walletId) }.orEmpty()
+        mIsLoading = true
+        loadTransactions(tv.getSelectedYear(), tv.getSelectedMonth(), tv.getSelectedDay())
+        loadMarkedDays()
     }
 
-    override fun onTransactionClick(id: Long) {
-        showItemId(id)
-        showSecondaryPanel()
+    override fun onCreateLoader(id: Int, args: Bundle?): Loader<List<TransactionRowItem>> {
+        val year = args?.getInt(ARG_SELECTED_YEAR) ?: mSelectedYear
+        val month = args?.getInt(ARG_SELECTED_MONTH) ?: mSelectedMonth
+        val day = args?.getInt(ARG_SELECTED_DAY) ?: mSelectedDay
+        return DayTransactionsLoader(requireContext(), year, month, day)
     }
 
-    override fun onSelectionChanged(count: Int) {
-        selectionMode?.onSelectionChanged(count)
+    override fun onLoadFinished(loader: Loader<List<TransactionRowItem>>, data: List<TransactionRowItem>?) {
+        mRows = data ?: emptyList()
+        mIsLoading = false
     }
 
-    override fun onWalletChanged(tag: String?, wallet: Wallet?) {
-        selectionMode?.onWalletPicked(wallet)
+    override fun onLoaderReset(loader: Loader<List<TransactionRowItem>>) {
+        mRows = emptyList()
     }
 
-    override fun onCategoryChanged(tag: String?, category: Category?) {
-        selectionMode?.onCategoryPicked(category)
-    }
-
-    override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor>? {
-        val act = activity
-        if (act != null && args != null) {
-            val date = DateUtils.getDate(
-                args.getInt(ARG_SELECTED_YEAR),
-                args.getInt(ARG_SELECTED_MONTH),
-                args.getInt(ARG_SELECTED_DAY)
-            )
-            val uri: Uri = DataContentProvider.CONTENT_TRANSACTIONS
-            val selection = "${walletSelection()} AND DATE(${Contract.Transaction.DATE}) == DATE('${DateUtils.getSQLDateString(date)}')"
-            val sortOrder = "${Contract.Transaction.DATE} DESC"
-            return CursorLoader(act, uri, null, selection, null, sortOrder)
-        }
-        return null
-    }
-
-    private val markedDaysCallbacks = object : LoaderManager.LoaderCallbacks<Cursor> {
-        override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor> {
-            return CursorLoader(
-                requireContext(),
-                DataContentProvider.CONTENT_TRANSACTIONS,
-                MARKED_DAYS_PROJECTION,
-                walletSelection(),
-                null,
-                null
-            )
+    private val markedDaysCallbacks = object : LoaderManager.LoaderCallbacks<Set<Int>> {
+        override fun onCreateLoader(id: Int, args: Bundle?): Loader<Set<Int>> {
+            return MarkedDaysLoader(requireContext())
         }
 
-        override fun onLoadFinished(loader: Loader<Cursor>, cursor: Cursor?) {
-            timelineView?.setMarkedDays(readDays(cursor))
+        override fun onLoadFinished(loader: Loader<Set<Int>>, data: Set<Int>?) {
+            val marked = data ?: Collections.emptySet()
+            mMarkedDays = marked
+            timelineView?.setMarkedDays(marked)
         }
 
-        override fun onLoaderReset(loader: Loader<Cursor>) {
+        override fun onLoaderReset(loader: Loader<Set<Int>>) {
+            mMarkedDays = Collections.emptySet()
             timelineView?.setMarkedDays(Collections.emptySet())
         }
     }
 
-    override fun onLoadFinished(loader: Loader<Cursor>, cursor: Cursor?) {
-        abstractCursorAdapter?.changeCursor(cursor)
-        if (cursor != null && cursor.count > 0) {
-            advancedRecyclerView?.setState(AdvancedRecyclerView.State.READY)
-        } else {
-            advancedRecyclerView?.setState(AdvancedRecyclerView.State.EMPTY)
+    private val detailCallbacks = object : LoaderManager.LoaderCallbacks<TransactionDetailUi?> {
+        override fun onCreateLoader(id: Int, args: Bundle?): Loader<TransactionDetailUi?> {
+            return TransactionDetailLoader(requireContext(), mActiveTransactionId)
         }
-    }
 
-    override fun onLoaderReset(loader: Loader<Cursor>) {
-        abstractCursorAdapter?.changeCursor(null)
-    }
-
-    override fun onRefresh() {
-        val tv = timelineView
-        if (tv != null) {
-            loadTransactions(tv.getSelectedYear(), tv.getSelectedMonth(), tv.getSelectedDay())
+        override fun onLoadFinished(loader: Loader<TransactionDetailUi?>, data: TransactionDetailUi?) {
+            mIsDetailLoading = false
+            if (mActiveTransactionId > 0L) {
+                if (data == null) {
+                    closeDetail()
+                } else {
+                    mDetailState = data
+                }
+            }
         }
-        loadMarkedDays()
-        advancedRecyclerView?.setState(AdvancedRecyclerView.State.REFRESHING)
-    }
 
-    override fun onAttach(context: Context) {
-        super.onAttach(context)
-        currentWalletObserver = PreferenceManager.registerCurrentWalletObserver(context, this)
-    }
-
-    override fun onDetach() {
-        currentWalletObserver?.let { PreferenceManager.unregisterCurrentWalletObserver(activity, it) }
-        super.onDetach()
-    }
-
-    override fun onCurrentWalletChanged(walletId: Long) {
-        val tv = timelineView ?: return
-        selectionMode?.finish()
-        loadTransactions(tv.getSelectedYear(), tv.getSelectedMonth(), tv.getSelectedDay())
-        loadMarkedDays()
-        advancedRecyclerView?.setState(AdvancedRecyclerView.State.LOADING)
+        override fun onLoaderReset(loader: Loader<TransactionDetailUi?>) {
+            mDetailState = null
+        }
     }
 
     private fun loadTransactions(year: Int, month: Int, day: Int) {
+        if (!isAdded) {
+            return
+        }
         val arguments = Bundle().apply {
             putInt(ARG_SELECTED_YEAR, year)
             putInt(ARG_SELECTED_MONTH, month)
@@ -274,12 +410,137 @@ class CalendarMultiPanelFragment : MultiPanelAppBarItemFragment(),
     }
 
     private fun loadMarkedDays() {
+        if (!isAdded) {
+            return
+        }
         LoaderManager.getInstance(this).restartLoader(MARKED_DAYS_LOADER_ID, null, markedDaysCallbacks)
     }
 
-    companion object {
-        private const val SECONDARY_PANEL_FRAGMENT_TAG = "CalendarMultiPanelFragment::Tag::TransactionItemFragment"
+    private fun openDetail(transactionId: Long) {
+        mActiveTransactionId = transactionId
+        mIsDetailOpenOnCompact = true
+        mIsDetailLoading = true
+        LoaderManager.getInstance(this).restartLoader(DETAIL_LOADER_ID, null, detailCallbacks)
+    }
 
+    private fun closeDetail() {
+        mIsDetailOpenOnCompact = false
+        mActiveTransactionId = 0L
+        mDetailState = null
+        mIsDetailLoading = false
+    }
+
+    private fun openEditTransaction(id: Long) {
+        if (id <= 0L || mDeletingSingleId == id) {
+            return
+        }
+        val intent = Intent(requireContext(), NewEditTransactionActivity::class.java).apply {
+            putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.EDIT_ITEM)
+            putExtra(NewEditItemActivity.ID, id)
+        }
+        startActivity(intent)
+    }
+
+    private fun openDuplicateTransaction(id: Long) {
+        if (id <= 0L || mDeletingSingleId == id) {
+            return
+        }
+        val intent = Intent(requireContext(), NewEditTransactionActivity::class.java).apply {
+            putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
+            putExtra(NewEditTransactionActivity.DUPLICATE_ID, id)
+        }
+        startActivity(intent)
+    }
+
+    private fun deleteSingleTransaction(id: Long) {
+        mDialogState = TransactionDialogState.None
+        if (id <= 0L) {
+            return
+        }
+        mDeletingSingleId = id
+        val resolver = requireContext().applicationContext.contentResolver
+        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTIONS, id)
+        val mainHandler = Handler(Looper.getMainLooper())
+        sBackgroundExecutor.execute {
+            var error: SQLiteDataException? = null
+            try {
+                resolver.delete(uri, null, null)
+            } catch (e: SQLiteDataException) {
+                error = e
+            }
+            mainHandler.post {
+                if (!isAdded) {
+                    return@post
+                }
+                mDeletingSingleId = null
+                val exception = error
+                if (exception != null) {
+                    if (exception.errorCode == Contract.ErrorCode.TRANSACTION_USED_IN_TRANSFER) {
+                        mDialogState = TransactionDialogState.ErrorMessage(
+                            R.string.title_error,
+                            getString(R.string.message_error_delete_transaction_of_transfer)
+                        )
+                    }
+                    return@post
+                }
+                if (mActiveTransactionId == id) {
+                    closeDetail()
+                }
+            }
+        }
+    }
+
+    private class DayTransactionsLoader(
+        context: Context,
+        private val year: Int,
+        private val month: Int,
+        private val day: Int
+    ) : ObservingAsyncLoader<List<TransactionRowItem>>(context) {
+
+        override fun loadInBackground(): List<TransactionRowItem> {
+            val date = DateUtils.getDate(year, month, day)
+            val selection = "${walletSelection()} AND DATE(${Contract.Transaction.DATE}) == DATE('${DateUtils.getSQLDateString(date)}')"
+            val sortOrder = "${Contract.Transaction.DATE} DESC"
+            return context.contentResolver.query(
+                DataContentProvider.CONTENT_TRANSACTIONS,
+                null,
+                selection,
+                null,
+                sortOrder
+            )?.use { cursor ->
+                TransactionComposeData.readFlatTransactions(cursor)
+            } ?: emptyList()
+        }
+    }
+
+    private class MarkedDaysLoader(
+        context: Context
+    ) : ObservingAsyncLoader<Set<Int>>(context) {
+
+        override fun loadInBackground(): Set<Int> {
+            return context.contentResolver.query(
+                DataContentProvider.CONTENT_TRANSACTIONS,
+                MARKED_DAYS_PROJECTION,
+                walletSelection(),
+                null,
+                null
+            )?.use { cursor ->
+                readDays(cursor)
+            } ?: Collections.emptySet()
+        }
+    }
+
+    private class TransactionDetailLoader(
+        context: Context,
+        private val transactionId: Long
+    ) : ObservingAsyncLoader<TransactionDetailUi?>(context) {
+
+        override fun loadInBackground(): TransactionDetailUi? {
+            return TransactionComposeData.loadTransactionDetail(context.contentResolver, transactionId)
+        }
+    }
+
+    companion object {
         private const val ARG_SELECTED_YEAR = "CalendarMultiPanelFragment::Arguments::Year"
         private const val ARG_SELECTED_MONTH = "CalendarMultiPanelFragment::Arguments::Month"
         private const val ARG_SELECTED_DAY = "CalendarMultiPanelFragment::Arguments::Day"
@@ -287,13 +548,21 @@ class CalendarMultiPanelFragment : MultiPanelAppBarItemFragment(),
         private const val STATE_SELECTED_YEAR = "CalendarMultiPanelFragment::State::Year"
         private const val STATE_SELECTED_MONTH = "CalendarMultiPanelFragment::State::Month"
         private const val STATE_SELECTED_DAY = "CalendarMultiPanelFragment::State::Day"
+        private const val STATE_ACTIVE_TX_ID = "CalendarMultiPanelFragment::State::ActiveTxId"
+        private const val STATE_DETAIL_OPEN = "CalendarMultiPanelFragment::State::DetailOpen"
 
         private const val DEFAULT_LOADER_ID = 4834
         private const val MARKED_DAYS_LOADER_ID = 4835
+        private const val DETAIL_LOADER_ID = 4836
 
         private const val COLUMN_DAY = "day"
-
         const val NO_DAY: Int = -1
+
+        private val sBackgroundExecutor: Executor by lazy {
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "CalendarTxWorker")
+            }
+        }
 
         private val MARKED_DAYS_PROJECTION = arrayOf(
             "DISTINCT DATE(${Contract.Transaction.DATE}) AS $COLUMN_DAY"

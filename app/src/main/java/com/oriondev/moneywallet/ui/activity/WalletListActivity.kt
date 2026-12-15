@@ -20,21 +20,48 @@
 
 package com.oriondev.moneywallet.ui.activity
 
-import com.oriondev.moneywallet.ui.activity.base.MultiPanelActivity
-import com.oriondev.moneywallet.ui.fragment.base.MultiPanelFragment
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentContainerView
+import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
 import com.oriondev.moneywallet.ui.fragment.multipanel.WalletMultiPanelFragment
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
 
 /**
- * Created by andrea on 17/01/18.
+ * Wallet management activity hosting the M3 Expressive Compose [WalletMultiPanelFragment].
  */
-class WalletListActivity : MultiPanelActivity() {
+class WalletListActivity : ThemedActivity() {
 
-    override fun onCreateMultiPanelFragment(): MultiPanelFragment {
-        return WalletMultiPanelFragment()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            AndroidView(
+                factory = { ctx ->
+                    FragmentContainerView(ctx).apply {
+                        id = R.id.fragment_container
+                        val existing = supportFragmentManager.findFragmentByTag(TAG_FRAGMENT_WALLET_LIST)
+                        if (existing == null && !supportFragmentManager.isStateSaved) {
+                            supportFragmentManager.beginTransaction()
+                                .replace(id, WalletMultiPanelFragment(), TAG_FRAGMENT_WALLET_LIST)
+                                .commitNow()
+                        }
+                    }
+                }
+            )
+        }
     }
 
-    override fun getMultiPanelFragmentTag(): String {
-        return TAG_FRAGMENT_WALLET_LIST
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
     companion object {

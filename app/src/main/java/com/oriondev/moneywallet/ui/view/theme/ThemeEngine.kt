@@ -212,6 +212,21 @@ class ThemeEngine private constructor(context: Context) : ITheme {
     override val colorWindowBackground: Int
         get() = getTonalSpotColorScheme().background.toArgb()
 
+    override val colorPrimaryContainer: Int
+        get() = getTonalSpotColorScheme().primaryContainer.toArgb()
+
+    override val colorOnPrimaryContainer: Int
+        get() = getTonalSpotColorScheme().onPrimaryContainer.toArgb()
+
+    override val colorSurfaceContainer: Int
+        get() = getTonalSpotColorScheme().surfaceContainer.toArgb()
+
+    override val colorSurfaceContainerLow: Int
+        get() = getTonalSpotColorScheme().surfaceContainerLow.toArgb()
+
+    override val colorOutlineVariant: Int
+        get() = getTonalSpotColorScheme().outlineVariant.toArgb()
+
     override val colorRipple: Int
         get() = DEFAULT_COLOR_RIPPLE[getResolvedIndex()]
 

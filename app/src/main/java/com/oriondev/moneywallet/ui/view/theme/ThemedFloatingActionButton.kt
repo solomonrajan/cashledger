@@ -25,6 +25,8 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.utils.SystemBars
 
@@ -69,15 +71,19 @@ class ThemedFloatingActionButton : FloatingActionButton, ThemeEngine.ThemeConsum
     }
 
     override fun onApplyTheme(theme: ITheme) {
+        val cornerPx = resources.displayMetrics.density * EXPRESSIVE_FAB_RADIUS_DP
+        shapeAppearanceModel = ShapeAppearanceModel.builder()
+            .setAllCorners(CornerFamily.ROUNDED, cornerPx)
+            .build()
         val isDark = theme.isDark
-        val colorAccent = theme.colorAccent
-        val colorPressed = Util.shiftColor(colorAccent, if (isDark) 0.9f else 1.1f)
+        val containerColor = theme.colorPrimaryContainer
+        val pressedColor = Util.shiftColor(containerColor, if (isDark) 0.92f else 1.06f)
         val stateList = ColorStateList(
             arrayOf(
                 intArrayOf(-android.R.attr.state_pressed),
                 intArrayOf(android.R.attr.state_pressed)
             ),
-            intArrayOf(colorAccent, colorPressed)
+            intArrayOf(containerColor, pressedColor)
         )
         setRippleColor(theme.colorRipple)
         backgroundTintList = stateList
@@ -91,7 +97,11 @@ class ThemedFloatingActionButton : FloatingActionButton, ThemeEngine.ThemeConsum
 
     private fun setIconColor(theme: ITheme) {
         val drawable = drawable ?: return
-        val color = theme.getBestColor(theme.colorAccent)
+        val color = theme.colorOnPrimaryContainer
         super.setImageDrawable(TintHelper.createTintedDrawable(drawable, color))
+    }
+
+    companion object {
+        private const val EXPRESSIVE_FAB_RADIUS_DP = 18f
     }
 }

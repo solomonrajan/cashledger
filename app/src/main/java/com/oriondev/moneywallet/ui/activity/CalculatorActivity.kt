@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -21,193 +22,159 @@ package com.oriondev.moneywallet.ui.activity
 
 import android.content.Intent
 import android.os.Bundle
-import android.text.InputFilter
-import android.view.ActionMode
-import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.CurrencyUnit
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelActivity
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveCenteredColumnBody
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveConfirmDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveScaffold
+import com.oriondev.moneywallet.ui.screen.components.expressivePressScale
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.GoogleSansCodeFontFamily
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.EquationSolver
-import com.oriondev.moneywallet.utils.SystemBars
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Created by andre on 23/03/2018.
+ * Calculator & keypad screen implemented exclusively in Jetpack Compose with Material Design 3 Expressive.
  */
-class CalculatorActivity : SinglePanelActivity(), View.OnClickListener, EquationSolver.Controller {
+class CalculatorActivity : ThemedActivity(), EquationSolver.Controller {
 
-    private var displayEditText: EditText? = null
-    private var actionButton: Button? = null
     private var solver: EquationSolver? = null
+    private var keypadMode by mutableStateOf(false)
+    private var allowNegative by mutableStateOf(false)
+    private var displayText by mutableStateOf("0")
+    private var isPendingOp by mutableStateOf(false)
+    private var showNegativeError by mutableStateOf(false)
 
-    private var keypadMode = false
-    private var allowNegative = false
-    private var rendering = false
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
 
-    override fun getColorBehindNavigationBar(theme: ITheme): Int {
-        return theme.colorPrimary
-    }
-
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_calculator, parent, true)
-        val keypadContainer: View? = view.findViewById(R.id.keypad_container)
-        if (keypadContainer != null) {
-            SystemBars.pad(
-                keypadContainer,
-                false,
-                resources.getBoolean(R.bool.panel_fills_window),
-                true
-            )
-        }
-        val editText: EditText = view.findViewById(R.id.display_text_view)
-        displayEditText = editText
-        editText.showSoftInputOnFocus = false
-        editText.filters = arrayOf(InputFilter { _, _, _, dest, dstart, dend ->
-            if (rendering) null else dest.subSequence(dstart, dend)
-        })
-        editText.isSaveEnabled = false
-        editText.customSelectionActionModeCallback = NO_TEXT_ACTION_MODE
-        editText.customInsertionActionModeCallback = NO_TEXT_ACTION_MODE
-        editText.requestFocus()
-
-        actionButton = view.findViewById(R.id.keyboard_action_button)
-        registerListener(view.findViewById(R.id.keyboard_00_button), OP_00)
-        registerListener(view.findViewById(R.id.keyboard_0_button), OP_0)
-        registerListener(view.findViewById(R.id.keyboard_1_button), OP_1)
-        registerListener(view.findViewById(R.id.keyboard_2_button), OP_2)
-        registerListener(view.findViewById(R.id.keyboard_3_button), OP_3)
-        registerListener(view.findViewById(R.id.keyboard_4_button), OP_4)
-        registerListener(view.findViewById(R.id.keyboard_5_button), OP_5)
-        registerListener(view.findViewById(R.id.keyboard_6_button), OP_6)
-        registerListener(view.findViewById(R.id.keyboard_7_button), OP_7)
-        registerListener(view.findViewById(R.id.keyboard_8_button), OP_8)
-        registerListener(view.findViewById(R.id.keyboard_9_button), OP_9)
-        registerListener(view.findViewById(R.id.keyboard_clear_button), OP_CLEAR)
-        registerListener(view.findViewById(R.id.keyboard_cancel_button), OP_CANCEL)
-        registerListener(view.findViewById(R.id.keyboard_point_button), OP_POINT)
-        registerListener(view.findViewById(R.id.keyboard_division_button), OP_DIVISION)
-        registerListener(view.findViewById(R.id.keyboard_multiplication_button), OP_MULTIPLICATION)
-        registerListener(view.findViewById(R.id.keyboard_addition_button), OP_ADDITION)
-        registerListener(view.findViewById(R.id.keyboard_subtraction_button), OP_SUBTRACTION)
-        registerListener(view.findViewById(R.id.keyboard_action_button), OP_EXECUTE)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mTheme = ThemeEngine.getTheme()
+        keypadMode = intent?.getIntExtra(ACTIVITY_MODE, MODE_CALCULATOR) == MODE_KEYPAD
+        allowNegative = intent?.getBooleanExtra(ALLOW_NEGATIVE, false) == true
 
         val newSolver = EquationSolver(savedInstanceState, this)
         solver = newSolver
-        if (savedInstanceState != null) {
-            setCursor(savedInstanceState.getInt(SS_CURSOR, editText.length()))
-        }
-    }
-
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        val callerIntent = intent
-        keypadMode = callerIntent.getIntExtra(ACTIVITY_MODE, MODE_CALCULATOR) == MODE_KEYPAD
-        allowNegative = callerIntent.getBooleanExtra(ALLOW_NEGATIVE, false)
         if (savedInstanceState == null) {
-            val currency: CurrencyUnit? = callerIntent.getParcelableExtra(CURRENCY)
-            val money = callerIntent.getLongExtra(MONEY, 0L)
-            solver?.setValue(currency, money)
+            @Suppress("DEPRECATION")
+            val currency: CurrencyUnit? = intent?.getParcelableExtra(CURRENCY)
+            val money = intent?.getLongExtra(MONEY, 0L) ?: 0L
+            newSolver.setValue(currency, money)
         }
-        updateActionButton()
-    }
 
-    private fun registerListener(button: View?, operation: String) {
-        if (button != null) {
-            button.tag = operation
-            button.setOnClickListener(this)
+        setContent {
+            CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
+                CalculatorScreen(
+                    isDark = mTheme.isDark,
+                    displayText = displayText,
+                    confirmReady = keypadMode && !isPendingOp,
+                    onKeyPress = { op -> handleOperation(op) },
+                    onNavigateBack = { finish() }
+                )
+
+                if (showNegativeError) {
+                    ExpressiveConfirmDialog(
+                        title = stringResource(id = R.string.title_error),
+                        message = stringResource(id = R.string.message_error_negative_amount),
+                        confirmText = stringResource(id = android.R.string.ok),
+                        onConfirm = { showNegativeError = false },
+                        onDismiss = { showNegativeError = false }
+                    )
+                }
+            }
         }
-    }
-
-    override fun getActivityTitleRes(): Int {
-        return R.string.title_activity_calculator
-    }
-
-    override fun isFloatingActionButtonEnabled(): Boolean {
-        return false
-    }
-
-    override fun onClick(button: View) {
-        val operation = button.tag as? String ?: return
-        val currentSolver = solver ?: return
-        val editText = displayEditText
-        val selectionStart = editText?.selectionStart ?: 0
-
-        when (operation) {
-            OP_CLEAR -> currentSolver.clear()
-            OP_CANCEL -> setCursor(currentSolver.backspace(selectionStart))
-            OP_EXECUTE -> execute()
-            OP_ADDITION -> currentSolver.appendOperation(EquationSolver.Operation.ADDITION)
-            OP_SUBTRACTION -> currentSolver.appendOperation(EquationSolver.Operation.SUBTRACTION)
-            OP_MULTIPLICATION -> currentSolver.appendOperation(EquationSolver.Operation.MULTIPLICATION)
-            OP_DIVISION -> currentSolver.appendOperation(EquationSolver.Operation.DIVISION)
-            OP_POINT -> setCursor(currentSolver.insertPoint(selectionStart))
-            else -> setCursor(currentSolver.insertNumber(operation, selectionStart))
-        }
-    }
-
-    private fun setCursor(cursor: Int) {
-        val editText = displayEditText ?: return
-        val target = min(max(cursor, 0), editText.length())
-        editText.setSelection(target)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         solver?.onSaveInstanceState(outState)
-        displayEditText?.let { editText ->
-            outState.putInt(SS_CURSOR, editText.selectionStart)
+    }
+
+    override fun onThemeSetup(theme: ITheme) {
+        super.onThemeSetup(theme)
+        mTheme = theme
+        mThemeVersion++
+    }
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun onUpdateDisplay(text: String) {
+        displayText = text
+        isPendingOp = solver?.isPendingOperation() == true
+    }
+
+    private fun handleOperation(operation: String) {
+        val currentSolver = solver ?: return
+        val cursorEnd = displayText.length
+        when (operation) {
+            OP_CLEAR -> currentSolver.clear()
+            OP_CANCEL -> currentSolver.backspace(cursorEnd)
+            OP_EXECUTE -> execute()
+            OP_ADDITION -> currentSolver.appendOperation(EquationSolver.Operation.ADDITION)
+            OP_SUBTRACTION -> currentSolver.appendOperation(EquationSolver.Operation.SUBTRACTION)
+            OP_MULTIPLICATION -> currentSolver.appendOperation(EquationSolver.Operation.MULTIPLICATION)
+            OP_DIVISION -> currentSolver.appendOperation(EquationSolver.Operation.DIVISION)
+            OP_POINT -> currentSolver.insertPoint(cursorEnd)
+            else -> currentSolver.insertNumber(operation, cursorEnd)
         }
+        isPendingOp = currentSolver.isPendingOperation()
     }
 
     private fun execute() {
         val currentSolver = solver ?: return
         if (currentSolver.isPendingOperation()) {
-            if (!currentSolver.execute(true)) {
-                // TODO: show error!
-            }
+            currentSolver.execute(true)
         } else if (keypadMode) {
             val money = currentSolver.getResult()
-            if (money < 0 && !allowNegative) {
-                ThemedDialog.buildMaterialDialog(this)
-                    .setTitle(R.string.title_error)
-                    .setMessage(R.string.message_error_negative_amount)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show()
+            if (money < 0L && !allowNegative) {
+                showNegativeError = true
                 return
             }
-            val intent = Intent()
-            intent.putExtra(MONEY, money)
-            setResult(RESULT_OK, intent)
+            setResult(RESULT_OK, Intent().putExtra(MONEY, money))
             finish()
-        }
-    }
-
-    override fun onUpdateDisplay(text: String) {
-        rendering = true
-        displayEditText?.setText(text)
-        rendering = false
-        displayEditText?.setSelection(text.length)
-        updateActionButton()
-    }
-
-    private fun updateActionButton() {
-        val button = actionButton ?: return
-        val currentSolver = solver ?: return
-        val confirm = keypadMode && !currentSolver.isPendingOperation()
-        if (confirm) {
-            button.setText(R.string.keyboard_confirm)
-            button.contentDescription = getString(R.string.description_calculator_confirm)
-        } else {
-            button.setText(R.string.keyboard_equal)
-            button.contentDescription = getString(R.string.description_calculator_equals)
         }
     }
 
@@ -216,37 +183,168 @@ class CalculatorActivity : SinglePanelActivity(), View.OnClickListener, Equation
         const val CURRENCY = "CalculatorActivity::Parameters::Currency"
         const val MONEY = "CalculatorActivity::Parameters::Money"
         const val ALLOW_NEGATIVE = "CalculatorActivity::Parameters::AllowNegative"
-
-        private const val SS_CURSOR = "CalculatorActivity::SavedState::Cursor"
-
         const val MODE_CALCULATOR = 0
         const val MODE_KEYPAD = 1
 
-        private const val OP_00 = "00"
-        private const val OP_0 = "0"
-        private const val OP_1 = "1"
-        private const val OP_2 = "2"
-        private const val OP_3 = "3"
-        private const val OP_4 = "4"
-        private const val OP_5 = "5"
-        private const val OP_6 = "6"
-        private const val OP_7 = "7"
-        private const val OP_8 = "8"
-        private const val OP_9 = "9"
-        private const val OP_POINT = "."
-        private const val OP_CLEAR = "C"
-        private const val OP_CANCEL = "B"
-        private const val OP_ADDITION = "A"
-        private const val OP_SUBTRACTION = "S"
-        private const val OP_MULTIPLICATION = "M"
-        private const val OP_DIVISION = "D"
-        private const val OP_EXECUTE = "E"
+        internal const val OP_00 = "00"
+        internal const val OP_0 = "0"
+        internal const val OP_1 = "1"
+        internal const val OP_2 = "2"
+        internal const val OP_3 = "3"
+        internal const val OP_4 = "4"
+        internal const val OP_5 = "5"
+        internal const val OP_6 = "6"
+        internal const val OP_7 = "7"
+        internal const val OP_8 = "8"
+        internal const val OP_9 = "9"
+        internal const val OP_POINT = "."
+        internal const val OP_CLEAR = "C"
+        internal const val OP_CANCEL = "B"
+        internal const val OP_ADDITION = "A"
+        internal const val OP_SUBTRACTION = "S"
+        internal const val OP_MULTIPLICATION = "M"
+        internal const val OP_DIVISION = "D"
+        internal const val OP_EXECUTE = "E"
+    }
+}
 
-        private val NO_TEXT_ACTION_MODE: ActionMode.Callback = object : ActionMode.Callback {
-            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean = false
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
-            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = false
-            override fun onDestroyActionMode(mode: ActionMode) {}
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CalculatorScreen(
+    isDark: Boolean,
+    displayText: String,
+    confirmReady: Boolean,
+    onKeyPress: (String) -> Unit,
+    onNavigateBack: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val itemColor = segmentedListItemColor(colorScheme, isDark)
+    val equalsLabel = stringResource(
+        id = if (confirmReady) R.string.keyboard_confirm else R.string.keyboard_equal
+    )
+
+    ExpressiveScaffold(
+        title = stringResource(id = R.string.title_activity_calculator),
+        isDark = isDark,
+        onNavigateBack = onNavigateBack
+    ) { innerPadding ->
+        ExpressiveCenteredColumnBody(innerPadding = innerPadding) { bodyPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 16.dp + bodyPadding.calculateBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(32.dp),
+                    color = colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.32f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.BottomEnd
+                    ) {
+                        Text(
+                            text = displayText,
+                            style = MaterialTheme.typography.displayMediumEmphasized.copy(
+                                fontFamily = GoogleSansCodeFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colorScheme.onPrimaryContainer,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.68f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val rows = listOf(
+                        listOf("C" to CalculatorActivity.OP_CLEAR, "⌫" to CalculatorActivity.OP_CANCEL, "÷" to CalculatorActivity.OP_DIVISION, "×" to CalculatorActivity.OP_MULTIPLICATION),
+                        listOf("7" to CalculatorActivity.OP_7, "8" to CalculatorActivity.OP_8, "9" to CalculatorActivity.OP_9, "−" to CalculatorActivity.OP_SUBTRACTION),
+                        listOf("4" to CalculatorActivity.OP_4, "5" to CalculatorActivity.OP_5, "6" to CalculatorActivity.OP_6, "+" to CalculatorActivity.OP_ADDITION),
+                        listOf("1" to CalculatorActivity.OP_1, "2" to CalculatorActivity.OP_2, "3" to CalculatorActivity.OP_3, equalsLabel to CalculatorActivity.OP_EXECUTE),
+                        listOf("00" to CalculatorActivity.OP_00, "0" to CalculatorActivity.OP_0, "." to CalculatorActivity.OP_POINT)
+                    )
+                    rows.forEachIndexed { rIdx, row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            row.forEach { (label, op) ->
+                                val isAction = op == CalculatorActivity.OP_EXECUTE
+                                val isOperator = op in setOf(
+                                    CalculatorActivity.OP_DIVISION,
+                                    CalculatorActivity.OP_MULTIPLICATION,
+                                    CalculatorActivity.OP_SUBTRACTION,
+                                    CalculatorActivity.OP_ADDITION
+                                )
+                                val isUtility = op == CalculatorActivity.OP_CLEAR || op == CalculatorActivity.OP_CANCEL
+                                val bgColor: Color
+                                val fgColor: Color
+                                when {
+                                    isAction -> {
+                                        bgColor = colorScheme.primary
+                                        fgColor = colorScheme.onPrimary
+                                    }
+                                    isOperator -> {
+                                        bgColor = colorScheme.secondaryContainer
+                                        fgColor = colorScheme.onSecondaryContainer
+                                    }
+                                    isUtility -> {
+                                        bgColor = colorScheme.tertiaryContainer
+                                        fgColor = colorScheme.onTertiaryContainer
+                                    }
+                                    else -> {
+                                        bgColor = itemColor
+                                        fgColor = colorScheme.onSurface
+                                    }
+                                }
+                                val keyWeight = if (rIdx == 4 && op == CalculatorActivity.OP_0) 2f else 1f
+                                val source = remember { MutableInteractionSource() }
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(keyWeight)
+                                        .fillMaxSize()
+                                        .expressivePressScale(source, pressedScale = 0.93f),
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = bgColor,
+                                    interactionSource = source,
+                                    onClick = { onKeyPress(op) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                                                fontFamily = GoogleSansCodeFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = fgColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            if (rIdx == 4) {
+                                Spacer(modifier = Modifier.weight(0.01f))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

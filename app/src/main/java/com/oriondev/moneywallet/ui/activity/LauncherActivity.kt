@@ -23,12 +23,48 @@ package com.oriondev.moneywallet.ui.activity
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
-import android.view.View
-import android.widget.Button
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -40,71 +76,78 @@ import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
 import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveConfirmDialog
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
 import com.oriondev.moneywallet.ui.view.theme.ITheme
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
-import com.oriondev.moneywallet.utils.SystemBars
 
 /**
- * Created by andrea on 30/07/18.
+ * Welcome & legacy upgrade launcher rendered in pure Jetpack Compose with Material Design 3 Expressive.
  */
 class LauncherActivity : ThemedActivity() {
 
-    private var mUpgradeLegacyEditionError: String? = null
-    private var mProgressWheel: View? = null
+    private var mUpgradeLegacyEditionError by mutableStateOf<String?>(null)
+    private var mUpgradeInProgress by mutableStateOf(false)
 
-    /**
-     * Neither screen this activity shows has a toolbar. Both paint the window foreground across the
-     * whole window, so that is what is behind both bars and the icons have to be picked for it.
-     */
     override fun getColorBehindStatusBar(theme: ITheme): Int {
-        return theme.colorWindowForeground
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isMainScreenAtTheBaseOfThisTask()) {
-            // the running main screen is left as it was instead of stacking a second one
             finish()
             return
         }
         if (UpgradeLegacyEditionIntentService.isLegacyEditionDetected(this)) {
-            setContentView(R.layout.activity_launcher_legacy_edition_upgrade)
-            SystemBars.pad(findViewById(R.id.legacy_upgrade_layout), true, true, true)
-            mProgressWheel = findViewById(R.id.progress_wheel)
-            // prepare the broadcast receiver
             val intentFilter = IntentFilter().apply {
                 addAction(LocalAction.ACTION_LEGACY_EDITION_UPGRADE_STARTED)
                 addAction(LocalAction.ACTION_LEGACY_EDITION_UPGRADE_FINISHED)
                 addAction(LocalAction.ACTION_LEGACY_EDITION_UPGRADE_FAILED)
             }
             LocalBroadcastManager.getInstance(this).registerReceiver(mBroadcastReceiver, intentFilter)
-            // start the service
             if (savedInstanceState == null) {
-                mProgressWheel?.visibility = View.INVISIBLE
                 startService(Intent(this, UpgradeLegacyEditionIntentService::class.java))
             } else {
                 mUpgradeLegacyEditionError = savedInstanceState.getString(SS_UPGRADE_ERROR)
-                showUpgradeLegacyEditionErrorMessage()
+            }
+            setContent {
+                CashLedgerTheme {
+                    LauncherUpgradeScreen(
+                        inProgress = mUpgradeInProgress,
+                        errorMessage = mUpgradeLegacyEditionError,
+                        onAcknowledgeError = { startMainActivity() }
+                    )
+                }
+            }
+        } else if (isFirstStart()) {
+            setContent {
+                CashLedgerTheme {
+                    LauncherFirstStartScreen(
+                        onStartFresh = {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(
+                                Intent(this@LauncherActivity, TutorialActivity::class.java),
+                                REQUEST_FIRST_START
+                            )
+                        },
+                        onRestoreBackup = {
+                            val intent = Intent(this@LauncherActivity, BackupListActivity::class.java).apply {
+                                putExtra(BackupListActivity.BACKUP_MODE, BackupListActivity.RESTORE_ONLY)
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, REQUEST_FIRST_START)
+                        }
+                    )
+                }
             }
         } else {
-            if (isFirstStart()) {
-                setContentView(R.layout.activity_launcher_first_start)
-                SystemBars.pad(findViewById(R.id.first_start_layout), true, true, true)
-                val firstStartButton: Button = findViewById(R.id.first_start_button)
-                val restoreBackupButton: Button = findViewById(R.id.restore_backup_button)
-                firstStartButton.setOnClickListener {
-                    val intent = Intent(this@LauncherActivity, TutorialActivity::class.java)
-                    startActivityForResult(intent, REQUEST_FIRST_START)
-                }
-                restoreBackupButton.setOnClickListener {
-                    val intent = Intent(this@LauncherActivity, BackupListActivity::class.java).apply {
-                        putExtra(BackupListActivity.BACKUP_MODE, BackupListActivity.RESTORE_ONLY)
-                    }
-                    startActivityForResult(intent, REQUEST_FIRST_START)
-                }
-            } else {
-                startMainActivity()
-            }
+            startMainActivity()
         }
     }
 
@@ -118,22 +161,6 @@ class LauncherActivity : ThemedActivity() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mBroadcastReceiver)
     }
 
-    /**
-     * Whether the welcome screen is the right thing to show.
-     *
-     * The preference cannot answer on its own. shared_prefs is deliberately outside the backup
-     * rules because four of the files there hold a secret in the clear, so an Android restore
-     * brings the ledger back with the preference missing and the welcome screen has no safe
-     * exit: the tutorial inserts a second copy of every default category, and a backup import
-     * cleans the attachment folder and renames the restored database away.
-     *
-     * A wallet is the signal, because a fresh install has none: the database seeds the system
-     * categories when it is created and never a wallet. The preference is read first, so the
-     * wallets are counted only on a launch that still believes the setup is unfinished.
-     *
-     * A provider that cannot be reached answers no and records nothing, since
-     * [MainActivity] is recoverable and the two exits from the welcome screen are not.
-     */
     private fun isFirstStart(): Boolean {
         if (PreferenceManager.isFirstStartDone()) {
             return false
@@ -148,9 +175,6 @@ class LauncherActivity : ThemedActivity() {
         return false
     }
 
-    /**
-     * The number of wallets, or -1 when the provider could not be reached at all.
-     */
     private fun walletCount(): Int {
         contentResolver.query(
             DataContentProvider.CONTENT_WALLETS,
@@ -174,7 +198,7 @@ class LauncherActivity : ThemedActivity() {
         for (task in appTasks) {
             val info = try {
                 task.taskInfo
-            } catch (e: IllegalArgumentException) {
+            } catch (_: IllegalArgumentException) {
                 continue
             }
             if (info != null && info.persistentId == taskId) {
@@ -193,22 +217,6 @@ class LauncherActivity : ThemedActivity() {
         finish()
     }
 
-    /**
-     * Publish the launcher shortcuts. Every route into the app passes through
-     * [startMainActivity], which is why they are published from there, and after the
-     * hand off rather than before it so that publishing them is never in front of startup.
-     *
-     * The intents are built from the activity classes, so the package is this build's own in every
-     * variant. The static definition these replace named the release application id as a literal,
-     * which is not the package of any build carrying an applicationIdSuffix.
-     *
-     * The rank is the ordering decision made when these were last touched: the launcher sorts by
-     * rank ascending, and recording a transaction is what people open this app to do, while a
-     * transfer between their own wallets is the rarer of the two.
-     *
-     * The ids are the ones the static definition used, so a pinned copy of either is addressed by
-     * the same id rather than becoming a second entry beside it.
-     */
     private fun publishShortcuts() {
         val transaction = ShortcutInfoCompat.Builder(this, "fast_transaction")
             .setShortLabel(getString(R.string.title_activity_new_transaction))
@@ -227,20 +235,7 @@ class LauncherActivity : ThemedActivity() {
         ShortcutManagerCompat.addDynamicShortcuts(this, listOf(transaction, transfer))
     }
 
-    private fun showUpgradeLegacyEditionErrorMessage() {
-        mProgressWheel?.visibility = View.INVISIBLE
-        // both buttons do the same thing, as the onAny callback this replaces did
-        val listener = DialogInterface.OnClickListener { _, _ ->
-            startMainActivity()
-        }
-        ThemedDialog.buildMaterialDialog(this@LauncherActivity)
-            .setTitle(R.string.title_failed)
-            .setMessage(getString(R.string.message_error_legacy_upgrade_failed, mUpgradeLegacyEditionError))
-            .setPositiveButton(android.R.string.ok, listener)
-            .setNegativeButton(android.R.string.cancel, listener)
-            .show()
-    }
-
+    @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQUEST_FIRST_START) {
             if (resultCode == RESULT_OK) {
@@ -248,23 +243,22 @@ class LauncherActivity : ThemedActivity() {
                 startMainActivity()
             }
         } else {
+            @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
     private val mBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent != null && intent.action != null) {
+            if (intent?.action != null) {
                 when (intent.action) {
-                    LocalAction.ACTION_LEGACY_EDITION_UPGRADE_STARTED -> {
-                        mProgressWheel?.visibility = View.VISIBLE
-                    }
-                    LocalAction.ACTION_LEGACY_EDITION_UPGRADE_FINISHED -> {
-                        startMainActivity()
-                    }
+                    LocalAction.ACTION_LEGACY_EDITION_UPGRADE_STARTED -> mUpgradeInProgress = true
+                    LocalAction.ACTION_LEGACY_EDITION_UPGRADE_FINISHED -> startMainActivity()
                     LocalAction.ACTION_LEGACY_EDITION_UPGRADE_FAILED -> {
-                        mUpgradeLegacyEditionError = intent.getStringExtra(UpgradeLegacyEditionIntentService.ERROR_MESSAGE)
-                        showUpgradeLegacyEditionErrorMessage()
+                        mUpgradeInProgress = false
+                        mUpgradeLegacyEditionError = intent.getStringExtra(
+                            UpgradeLegacyEditionIntentService.ERROR_MESSAGE
+                        )
                     }
                 }
             }
@@ -274,5 +268,147 @@ class LauncherActivity : ThemedActivity() {
     companion object {
         private const val SS_UPGRADE_ERROR = "LauncherActivity::SavedState::UpgradeLegacyEditionError"
         private const val REQUEST_FIRST_START = 273
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LauncherFirstStartScreen(
+    onStartFresh: () -> Unit,
+    onRestoreBackup: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorScheme.background)
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(32.dp),
+            color = colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(MaterialShapes.SoftBurst.toShape())
+                        .background(colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
+                        contentDescription = null,
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+
+                Text(
+                    text = stringResource(id = R.string.app_name),
+                    style = MaterialTheme.typography.displaySmallEmphasized,
+                    color = colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = onStartFresh,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ButtonDefaults.MediumContainerHeight)
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.activity_launcher_first_start_button_first_time),
+                        style = MaterialTheme.typography.titleSmallEmphasized
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onRestoreBackup,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ButtonDefaults.MediumContainerHeight)
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.activity_launcher_first_start_button_restore_backup),
+                        style = MaterialTheme.typography.titleSmallEmphasized
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LauncherUpgradeScreen(
+    inProgress: Boolean,
+    errorMessage: String?,
+    onAcknowledgeError: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorScheme.background)
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                    .background(colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_restore_24dp),
+                    contentDescription = null,
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            if (inProgress) {
+                LoadingIndicator(
+                    modifier = Modifier.size(44.dp),
+                    color = colorScheme.primary
+                )
+            }
+            Text(
+                text = stringResource(id = R.string.app_name),
+                style = MaterialTheme.typography.headlineMediumEmphasized,
+                color = colorScheme.onSurface
+            )
+        }
+    }
+
+    if (!errorMessage.isNullOrBlank()) {
+        ExpressiveConfirmDialog(
+            title = stringResource(id = R.string.title_failed),
+            message = stringResource(id = R.string.message_error_legacy_upgrade_failed, errorMessage),
+            confirmText = stringResource(id = android.R.string.ok),
+            onConfirm = onAcknowledgeError,
+            onDismiss = onAcknowledgeError
+        )
     }
 }

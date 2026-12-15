@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -19,20 +20,49 @@
 
 package com.oriondev.moneywallet.ui.activity
 
-import com.oriondev.moneywallet.ui.activity.base.MultiPanelActivity
-import com.oriondev.moneywallet.ui.fragment.base.MultiPanelFragment
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentContainerView
+import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
 import com.oriondev.moneywallet.ui.fragment.multipanel.SearchMultiPanelFragment
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
 
 /**
- * Created by andrea on 04/04/18.
+ * Search screen activity hosting the M3 Expressive Compose [SearchMultiPanelFragment].
  */
-class SearchActivity : MultiPanelActivity() {
+class SearchActivity : ThemedActivity() {
 
-    override fun onCreateMultiPanelFragment(): MultiPanelFragment {
-        return SearchMultiPanelFragment()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            AndroidView(
+                factory = { ctx ->
+                    FragmentContainerView(ctx).apply {
+                        id = R.id.fragment_container
+                        val existing = supportFragmentManager.findFragmentByTag(TAG_FRAGMENT_SEARCH)
+                        if (existing == null && !supportFragmentManager.isStateSaved) {
+                            supportFragmentManager.beginTransaction()
+                                .replace(id, SearchMultiPanelFragment(), TAG_FRAGMENT_SEARCH)
+                                .commitNow()
+                        }
+                    }
+                }
+            )
+        }
     }
 
-    override fun getMultiPanelFragmentTag(): String = TAG_FRAGMENT_SEARCH
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
 
     companion object {
         private const val TAG_FRAGMENT_SEARCH = "SearchActivity::SearchMultiPanelFragment"

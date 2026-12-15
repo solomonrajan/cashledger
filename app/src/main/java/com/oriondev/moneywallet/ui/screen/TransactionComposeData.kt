@@ -23,6 +23,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
+import android.database.Cursor
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -99,7 +100,10 @@ data class TransferDetailUi(
     val attachments: List<Attachment>
 )
 
-abstract class ObservingAsyncLoader<T>(context: Context) : AsyncTaskLoader<T>(context) {
+abstract class ObservingAsyncLoader<T>(
+    context: Context,
+    private val observeUris: List<Uri> = listOf(DataContentProvider.CONTENT_ALL)
+) : AsyncTaskLoader<T>(context) {
 
     private var mCachedResult: T? = null
     private var mObserverRegistered = false
@@ -115,11 +119,13 @@ abstract class ObservingAsyncLoader<T>(context: Context) : AsyncTaskLoader<T>(co
             deliverResult(cached)
         }
         if (!mObserverRegistered) {
-            context.contentResolver.registerContentObserver(
-                DataContentProvider.CONTENT_ALL,
-                true,
-                mObserver
-            )
+            observeUris.forEach { uri ->
+                context.contentResolver.registerContentObserver(
+                    uri,
+                    true,
+                    mObserver
+                )
+            }
             mObserverRegistered = true
         }
         if (takeContentChanged() || mCachedResult == null) {
@@ -147,6 +153,14 @@ abstract class ObservingAsyncLoader<T>(context: Context) : AsyncTaskLoader<T>(co
             mObserverRegistered = false
         }
     }
+}
+
+fun <T> ObservingAsyncLoader(
+    context: Context,
+    uris: List<Uri> = listOf(DataContentProvider.CONTENT_ALL),
+    loader: () -> T
+): ObservingAsyncLoader<T> = object : ObservingAsyncLoader<T>(context, uris) {
+    override fun loadInBackground(): T = loader()
 }
 
 object TransactionComposeData {
@@ -242,38 +256,20 @@ object TransactionComposeData {
                 )
                 currentItems = ArrayList()
             } else {
-                val dateStr = cursor.getString(idxTxDate)
-                val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
-                val currencyIso = cursor.getString(idxCurrency)
-                val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
-                val direction = cursor.getInt(idxTxDirection)
-                val money = cursor.getLong(idxTxMoney)
-                val isIncome = direction == Contract.Direction.INCOME
-                val absMoney = abs(money)
-                val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
-                val formattedAmount = if (currency != null) {
-                    formatter.getNotTintedString(currency, displayMoney)
-                } else {
-                    formatter.getNotTintedString(
-                        null,
-                        displayMoney,
-                        MoneyFormatter.CurrencyMode.USER_PREFERENCE
-                    )
-                }
-                val formattedDate = date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
-                val row = TransactionRowItem(
-                    id = cursor.getLong(idxTxId),
-                    type = cursor.getInt(idxTxType),
-                    direction = direction,
-                    categoryName = cursor.getString(idxCatName) ?: "",
-                    categoryIcon = IconLoader.parse(cursor.getString(idxCatIcon)),
-                    description = cursor.getString(idxTxDesc) ?: "",
-                    date = date,
-                    currency = currency,
-                    money = money,
-                    splitCategories = if (idxSplit != -1) cursor.getInt(idxSplit) else 0,
-                    formattedAmount = formattedAmount,
-                    formattedDate = formattedDate
+                val row = readTransactionRowAtCursor(
+                    cursor = cursor,
+                    formatter = formatter,
+                    showPlusMinus = showPlusMinus,
+                    idxTxId = idxTxId,
+                    idxTxType = idxTxType,
+                    idxTxDirection = idxTxDirection,
+                    idxCatName = idxCatName,
+                    idxCatIcon = idxCatIcon,
+                    idxTxDesc = idxTxDesc,
+                    idxTxDate = idxTxDate,
+                    idxTxMoney = idxTxMoney,
+                    idxCurrency = idxCurrency,
+                    idxSplit = idxSplit
                 )
                 currentItems.add(row)
             }
@@ -283,6 +279,96 @@ object TransactionComposeData {
             outGroups.add(TransactionPeriodGroup(lastHeader, currentItems))
         }
         return outGroups
+    }
+
+    fun readFlatTransactions(cursor: Cursor): List<TransactionRowItem> {
+        if (cursor.count == 0) {
+            return emptyList()
+        }
+        val formatter = MoneyFormatter.getInstance()
+        val showPlusMinus = formatter.isShowSymbolEnabled
+        val idxTxId = cursor.getColumnIndexOrThrow(Contract.Transaction.ID)
+        val idxTxType = cursor.getColumnIndexOrThrow(Contract.Transaction.TYPE)
+        val idxTxDirection = cursor.getColumnIndexOrThrow(Contract.Transaction.DIRECTION)
+        val idxCatName = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_NAME)
+        val idxCatIcon = cursor.getColumnIndexOrThrow(Contract.Transaction.CATEGORY_ICON)
+        val idxTxDesc = cursor.getColumnIndexOrThrow(Contract.Transaction.DESCRIPTION)
+        val idxTxDate = cursor.getColumnIndexOrThrow(Contract.Transaction.DATE)
+        val idxTxMoney = cursor.getColumnIndexOrThrow(Contract.Transaction.MONEY)
+        val idxCurrency = cursor.getColumnIndexOrThrow(Contract.Transaction.WALLET_CURRENCY)
+        val idxSplit = cursor.getColumnIndex(Contract.Transaction.SPLIT_CATEGORIES)
+        val rows = ArrayList<TransactionRowItem>(cursor.count)
+        cursor.moveToPosition(-1)
+        while (cursor.moveToNext()) {
+            rows.add(
+                readTransactionRowAtCursor(
+                    cursor = cursor,
+                    formatter = formatter,
+                    showPlusMinus = showPlusMinus,
+                    idxTxId = idxTxId,
+                    idxTxType = idxTxType,
+                    idxTxDirection = idxTxDirection,
+                    idxCatName = idxCatName,
+                    idxCatIcon = idxCatIcon,
+                    idxTxDesc = idxTxDesc,
+                    idxTxDate = idxTxDate,
+                    idxTxMoney = idxTxMoney,
+                    idxCurrency = idxCurrency,
+                    idxSplit = idxSplit
+                )
+            )
+        }
+        return rows
+    }
+
+    private fun readTransactionRowAtCursor(
+        cursor: Cursor,
+        formatter: MoneyFormatter,
+        showPlusMinus: Boolean,
+        idxTxId: Int,
+        idxTxType: Int,
+        idxTxDirection: Int,
+        idxCatName: Int,
+        idxCatIcon: Int,
+        idxTxDesc: Int,
+        idxTxDate: Int,
+        idxTxMoney: Int,
+        idxCurrency: Int,
+        idxSplit: Int
+    ): TransactionRowItem {
+        val dateStr = cursor.getString(idxTxDate)
+        val date = if (dateStr != null) DateUtils.getDateFromSQLDateTimeString(dateStr) else null
+        val currencyIso = cursor.getString(idxCurrency)
+        val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
+        val direction = cursor.getInt(idxTxDirection)
+        val money = cursor.getLong(idxTxMoney)
+        val isIncome = direction == Contract.Direction.INCOME
+        val absMoney = abs(money)
+        val displayMoney = if (!isIncome && showPlusMinus) -absMoney else absMoney
+        val formattedAmount = if (currency != null) {
+            formatter.getNotTintedString(currency, displayMoney)
+        } else {
+            formatter.getNotTintedString(
+                null,
+                displayMoney,
+                MoneyFormatter.CurrencyMode.USER_PREFERENCE
+            )
+        }
+        val formattedDate = date?.let { DateFormatter.getFormattedDateTime(it) }.orEmpty()
+        return TransactionRowItem(
+            id = cursor.getLong(idxTxId),
+            type = cursor.getInt(idxTxType),
+            direction = direction,
+            categoryName = cursor.getString(idxCatName) ?: "",
+            categoryIcon = IconLoader.parse(cursor.getString(idxCatIcon)),
+            description = cursor.getString(idxTxDesc) ?: "",
+            date = date,
+            currency = currency,
+            money = money,
+            splitCategories = if (idxSplit != -1) cursor.getInt(idxSplit) else 0,
+            formattedAmount = formattedAmount,
+            formattedDate = formattedDate
+        )
     }
 
     fun readGroupedTransfers(

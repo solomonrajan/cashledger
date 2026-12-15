@@ -55,6 +55,7 @@ class ThemedTabLayout : TabLayout, ThemeEngine.ThemeConsumer {
     }
 
     override fun onApplyTheme(theme: ITheme) {
+        isTabIndicatorFullWidth = false
         if (mBackgroundColor != null) {
             val background = getBackgroundColor(theme)
             setBackgroundColor(background)

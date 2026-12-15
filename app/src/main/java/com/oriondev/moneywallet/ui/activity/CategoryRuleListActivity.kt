@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -21,90 +22,275 @@ package com.oriondev.moneywallet.ui.activity
 
 import android.content.ContentUris
 import android.content.Intent
-import android.database.Cursor
-import android.net.Uri
+import android.database.ContentObserver
 import android.os.Bundle
-import android.view.MenuItem
-import androidx.annotation.MenuRes
-import androidx.annotation.StringRes
-import androidx.loader.content.CursorLoader
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.loader.app.LoaderManager
 import androidx.loader.content.Loader
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelSimpleListActivity
-import com.oriondev.moneywallet.ui.adapter.recycler.AbstractCursorAdapter
-import com.oriondev.moneywallet.ui.adapter.recycler.CategoryRuleCursorAdapter
-import com.oriondev.moneywallet.ui.view.AdvancedRecyclerView
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.ObservingAsyncLoader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveCenteredColumnBody
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveConfirmDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEmptyState
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveFloatingActionButton
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveListRowCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveLoadingState
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
+
+@Immutable
+private data class CategoryRuleRowUi(
+    val id: Long,
+    val pattern: String,
+    val categoryName: String
+)
 
 /**
- * The rules that file a transaction under a category from what its description holds. A tap opens
- * a rule, a long press offers to delete it, and the button adds one.
+ * Category rules screen implemented exclusively in Jetpack Compose with Material Design 3 Expressive.
  */
-class CategoryRuleListActivity : SinglePanelSimpleListActivity(), CategoryRuleCursorAdapter.ActionListener {
+class CategoryRuleListActivity : ThemedActivity() {
 
-    override fun onPrepareRecyclerView(recyclerView: AdvancedRecyclerView) {
-        recyclerView.layoutManager = LinearLayoutManager(this)
-        recyclerView.setEmptyText(R.string.message_no_category_rule_found)
-    }
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+    private var mRules by mutableStateOf<List<CategoryRuleRowUi>?>(null)
+    private var mObserver: ContentObserver? = null
 
-    override fun onCreateAdapter(): AbstractCursorAdapter<*> {
-        return CategoryRuleCursorAdapter(this)
-    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mTheme = ThemeEngine.getTheme()
 
-    @StringRes
-    override fun getActivityTitleRes(): Int = R.string.title_activity_category_rule_list
-
-    @MenuRes
-    override fun onInflateMenu(): Int = R.menu.menu_sort_items
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_sort_items) {
-            startActivity(Intent(this, CategoryRuleSortActivity::class.java))
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                LoaderManager.getInstance(this@CategoryRuleListActivity).restartLoader(LOADER_ID, null, mCallbacks)
+            }
         }
-        return false
-    }
+        mObserver = observer
+        contentResolver.registerContentObserver(DataContentProvider.CONTENT_CATEGORY_RULES, true, observer)
+        LoaderManager.getInstance(this).initLoader(LOADER_ID, null, mCallbacks)
 
-    override fun isFloatingActionButtonEnabled(): Boolean = true
+        setContent {
+            var deleteCandidate by remember { mutableStateOf<CategoryRuleRowUi?>(null) }
+            CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
+                CategoryRuleListScreen(
+                    isDark = mTheme.isDark,
+                    rules = mRules,
+                    onSortClick = { startActivity(Intent(this, CategoryRuleSortActivity::class.java)) },
+                    onAddRuleClick = {
+                        startActivity(
+                            Intent(this, NewEditCategoryRuleActivity::class.java).apply {
+                                putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
+                            }
+                        )
+                    },
+                    onRuleClick = { id ->
+                        startActivity(
+                            Intent(this, NewEditCategoryRuleActivity::class.java).apply {
+                                putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.EDIT_ITEM)
+                                putExtra(NewEditItemActivity.ID, id)
+                            }
+                        )
+                    },
+                    onDeleteRequest = { deleteCandidate = it },
+                    onNavigateBack = { finish() }
+                )
 
-    override fun onFloatingActionButtonClick() {
-        val intent = Intent(this, NewEditCategoryRuleActivity::class.java).apply {
-            putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.NEW_ITEM)
+                deleteCandidate?.let { rule ->
+                    ExpressiveConfirmDialog(
+                        title = stringResource(id = R.string.title_warning),
+                        message = stringResource(id = R.string.message_delete_category_rule, rule.pattern),
+                        confirmText = stringResource(id = android.R.string.ok),
+                        isDestructive = true,
+                        onConfirm = {
+                            deleteCandidate = null
+                            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORY_RULES, rule.id)
+                            contentResolver.delete(uri, null, null)
+                        },
+                        onDismiss = { deleteCandidate = null }
+                    )
+                }
+            }
         }
-        startActivity(intent)
     }
 
-    override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor> {
-        val uri: Uri = DataContentProvider.CONTENT_CATEGORY_RULES
+    override fun onDestroy() {
+        mObserver?.let { contentResolver.unregisterContentObserver(it) }
+        mObserver = null
+        super.onDestroy()
+    }
+
+    override fun onThemeSetup(theme: ITheme) {
+        super.onThemeSetup(theme)
+        mTheme = theme
+        mThemeVersion++
+    }
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    private val mCallbacks = object : LoaderManager.LoaderCallbacks<List<CategoryRuleRowUi>> {
+        override fun onCreateLoader(id: Int, args: Bundle?): Loader<List<CategoryRuleRowUi>> {
+            return ObservingAsyncLoader(
+                context = this@CategoryRuleListActivity,
+                uris = listOf(DataContentProvider.CONTENT_CATEGORY_RULES)
+            ) { loadRules() }
+        }
+
+        override fun onLoadFinished(loader: Loader<List<CategoryRuleRowUi>>, data: List<CategoryRuleRowUi>) {
+            mRules = data
+        }
+
+        override fun onLoaderReset(loader: Loader<List<CategoryRuleRowUi>>) = Unit
+    }
+
+    private fun loadRules(): List<CategoryRuleRowUi> {
         val projection = arrayOf(
             Contract.CategoryRule.ID,
             Contract.CategoryRule.PATTERN,
             Contract.CategoryRule.CATEGORY_NAME
         )
-        // the order the rules are matched in, so the list reads the way the lookup does
         val sortBy = "${Contract.CategoryRule.INDEX} ASC, ${Contract.CategoryRule.ID} ASC"
-        return CursorLoader(this, uri, projection, null, null, sortBy)
-    }
-
-    override fun onCategoryRuleClick(id: Long) {
-        val intent = Intent(this, NewEditCategoryRuleActivity::class.java).apply {
-            putExtra(NewEditItemActivity.MODE, NewEditItemActivity.Mode.EDIT_ITEM)
-            putExtra(NewEditItemActivity.ID, id)
-        }
-        startActivity(intent)
-    }
-
-    override fun onCategoryRuleLongClick(id: Long, pattern: String?) {
-        ThemedDialog.buildMaterialDialog(this)
-            .setTitle(R.string.title_warning)
-            .setMessage(getString(R.string.message_delete_category_rule, pattern))
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORY_RULES, id)
-                contentResolver.delete(uri, null, null)
+        val items = ArrayList<CategoryRuleRowUi>()
+        contentResolver.query(
+            DataContentProvider.CONTENT_CATEGORY_RULES,
+            projection,
+            null,
+            null,
+            sortBy
+        )?.use { cursor ->
+            val idxId = cursor.getColumnIndexOrThrow(Contract.CategoryRule.ID)
+            val idxPattern = cursor.getColumnIndexOrThrow(Contract.CategoryRule.PATTERN)
+            val idxCategory = cursor.getColumnIndexOrThrow(Contract.CategoryRule.CATEGORY_NAME)
+            while (cursor.moveToNext()) {
+                items.add(
+                    CategoryRuleRowUi(
+                        id = cursor.getLong(idxId),
+                        pattern = cursor.getString(idxPattern).orEmpty(),
+                        categoryName = cursor.getString(idxCategory).orEmpty()
+                    )
+                )
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
+        return items
+    }
+
+    companion object {
+        private const val LOADER_ID = 8292
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CategoryRuleListScreen(
+    isDark: Boolean,
+    rules: List<CategoryRuleRowUi>?,
+    onSortClick: () -> Unit,
+    onAddRuleClick: () -> Unit,
+    onRuleClick: (Long) -> Unit,
+    onDeleteRequest: (CategoryRuleRowUi) -> Unit,
+    onNavigateBack: () -> Unit
+) {
+    val itemColor = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
+    ExpressiveScaffold(
+        title = stringResource(id = R.string.title_activity_category_rule_list),
+        isDark = isDark,
+        onNavigateBack = onNavigateBack,
+        actions = {
+            IconButton(onClick = onSortClick, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_sort_black_24dp),
+                    contentDescription = stringResource(id = R.string.menu_action_sort_items)
+                )
+            }
+        },
+        floatingActionButton = {
+            ExpressiveFloatingActionButton(
+                onClick = onAddRuleClick,
+                contentDescription = stringResource(id = R.string.title_activity_category_rule_list)
+            )
+        }
+    ) { innerPadding ->
+        ExpressiveCenteredColumnBody(innerPadding = innerPadding) { bodyPadding ->
+            when {
+                rules == null -> ExpressiveLoadingState()
+                rules.isEmpty() -> ExpressiveEmptyState(
+                    message = stringResource(id = R.string.message_no_category_rule_found),
+                    iconRes = R.drawable.ic_table_large_24dp
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 96.dp + bodyPadding.calculateBottomPadding()
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    itemsIndexed(rules, key = { _, rule -> rule.id }) { index, rule ->
+                        ExpressiveListRowCard(
+                            title = rule.pattern,
+                            subtitle = rule.categoryName,
+                            shape = expressiveSegmentedShape(index, rules.size),
+                            containerColor = itemColor,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = index, iconRes = R.drawable.ic_table_large_24dp)
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { onDeleteRequest(rule) },
+                                    shapes = IconButtonDefaults.shapes()
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_delete_black_24dp),
+                                        contentDescription = stringResource(id = R.string.menu_action_delete_item),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            onClick = { onRuleClick(rule.id) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }

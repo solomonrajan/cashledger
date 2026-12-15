@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -20,36 +21,85 @@
 package com.oriondev.moneywallet.ui.activity
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.ViewGroup
-import androidx.annotation.StringRes
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentContainerView
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelActivity
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
 import com.oriondev.moneywallet.ui.fragment.single.AboutFragment
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveScaffold
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 
 /**
- * Created by andre on 22/03/2018.
+ * About screen host rendered with Jetpack Compose Material Design 3 Expressive surface chrome.
  */
-class AboutActivity : SinglePanelActivity() {
+class AboutActivity : ThemedActivity() {
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val fragmentManager = supportFragmentManager
-        val fragment = fragmentManager.findFragmentByTag(FRAGMENT_TAG)
-        if (fragment == null) {
-            fragmentManager.beginTransaction()
-                .replace(parent.id, AboutFragment(), FRAGMENT_TAG)
-                .commit()
-        } else {
-            fragmentManager.beginTransaction()
-                .show(fragment)
-                .commit()
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mTheme = ThemeEngine.getTheme()
+        setContent {
+            CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
+                ExpressiveScaffold(
+                    title = stringResource(id = R.string.title_activity_about),
+                    isDark = mTheme.isDark,
+                    onNavigateBack = { finish() }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding())
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                FragmentContainerView(ctx).apply {
+                                    id = R.id.fragment_container
+                                    val existing = supportFragmentManager.findFragmentByTag(FRAGMENT_TAG)
+                                    if (existing == null && !supportFragmentManager.isStateSaved) {
+                                        supportFragmentManager.beginTransaction()
+                                            .replace(id, AboutFragment(), FRAGMENT_TAG)
+                                            .commitNow()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 
-    @StringRes
-    override fun getActivityTitleRes(): Int = R.string.title_activity_about
+    override fun onThemeSetup(theme: ITheme) {
+        super.onThemeSetup(theme)
+        mTheme = theme
+        mThemeVersion++
+    }
 
-    override fun isFloatingActionButtonEnabled(): Boolean = false
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
 
     companion object {
         private const val FRAGMENT_TAG = "AboutActivity::Tag::AboutFragment"

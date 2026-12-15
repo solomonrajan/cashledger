@@ -51,6 +51,21 @@ interface ITheme {
 
     val colorWindowBackground: Int
 
+    val colorPrimaryContainer: Int
+        get() = colorPrimary
+
+    val colorOnPrimaryContainer: Int
+        get() = getBestTextColor(colorPrimary)
+
+    val colorSurfaceContainer: Int
+        get() = colorCardBackground
+
+    val colorSurfaceContainerLow: Int
+        get() = colorCardBackground
+
+    val colorOutlineVariant: Int
+        get() = drawerDividerColor
+
     val colorRipple: Int
 
     val iconColor: Int

@@ -861,33 +861,8 @@ internal fun TransactionListPane(
                 }
             }
             else -> {
-                val colorScheme = MaterialTheme.colorScheme
-                val semanticColors = LocalCashLedgerColors.current
-                val isDark = appearance.isDark
                 val showPlusMinus = appearance.showPlusMinus
-                val palette = remember(colorScheme, semanticColors, appearance) {
-                    val canvasColor = segmentedListCanvasColor(colorScheme, isDark)
-                    val defaultItemColor = segmentedListItemColor(colorScheme, isDark)
-                    val selectedItemColor = colorScheme.secondaryContainer
-                    val activeItemColor = colorScheme.surfaceContainerHigh
-                    val rawIncome = appearance.customIncomeColor ?: semanticColors.incomeColor
-                    val rawExpense = appearance.customExpenseColor ?: semanticColors.expenseColor
-                    TransactionRowPalette(
-                        isDark = isDark,
-                        canvasColor = canvasColor,
-                        defaultItemColor = defaultItemColor,
-                        selectedItemColor = selectedItemColor,
-                        activeItemColor = activeItemColor,
-                        incomeDefault = ensureReadableColor(rawIncome, defaultItemColor, isIncome = true),
-                        expenseDefault = ensureReadableColor(rawExpense, defaultItemColor, isIncome = false),
-                        incomeSelected = ensureReadableColor(rawIncome, selectedItemColor, isIncome = true),
-                        expenseSelected = ensureReadableColor(rawExpense, selectedItemColor, isIncome = false),
-                        incomeActive = ensureReadableColor(rawIncome, activeItemColor, isIncome = true),
-                        expenseActive = ensureReadableColor(rawExpense, activeItemColor, isIncome = false),
-                        incomeHeader = ensureReadableColor(rawIncome, canvasColor, isIncome = true),
-                        expenseHeader = ensureReadableColor(rawExpense, canvasColor, isIncome = false)
-                    )
-                }
+                val palette = rememberTransactionRowPalette(appearance = appearance)
                 val selectionActive = uiState.selectedIds.isNotEmpty()
                 val incomesLabel = stringResource(id = R.string.hint_incomes)
                 val expensesLabel = stringResource(id = R.string.hint_expenses)
@@ -996,7 +971,7 @@ internal fun staticSegmentedItemShape(
 }
 
 @Immutable
-private data class TransactionRowPalette(
+internal data class TransactionRowPalette(
     val isDark: Boolean,
     val canvasColor: Color,
     val defaultItemColor: Color,
@@ -1011,6 +986,38 @@ private data class TransactionRowPalette(
     val incomeHeader: Color,
     val expenseHeader: Color
 )
+
+@Composable
+internal fun rememberTransactionRowPalette(
+    appearance: FinancialAppearanceConfig
+): TransactionRowPalette {
+    val colorScheme = MaterialTheme.colorScheme
+    val semanticColors = LocalCashLedgerColors.current
+    val isDark = appearance.isDark
+    return remember(colorScheme, semanticColors, appearance) {
+        val canvasColor = segmentedListCanvasColor(colorScheme, isDark)
+        val defaultItemColor = segmentedListItemColor(colorScheme, isDark)
+        val selectedItemColor = colorScheme.secondaryContainer
+        val activeItemColor = colorScheme.surfaceContainerHigh
+        val rawIncome = appearance.customIncomeColor ?: semanticColors.incomeColor
+        val rawExpense = appearance.customExpenseColor ?: semanticColors.expenseColor
+        TransactionRowPalette(
+            isDark = isDark,
+            canvasColor = canvasColor,
+            defaultItemColor = defaultItemColor,
+            selectedItemColor = selectedItemColor,
+            activeItemColor = activeItemColor,
+            incomeDefault = ensureReadableColor(rawIncome, defaultItemColor, isIncome = true),
+            expenseDefault = ensureReadableColor(rawExpense, defaultItemColor, isIncome = false),
+            incomeSelected = ensureReadableColor(rawIncome, selectedItemColor, isIncome = true),
+            expenseSelected = ensureReadableColor(rawExpense, selectedItemColor, isIncome = false),
+            incomeActive = ensureReadableColor(rawIncome, activeItemColor, isIncome = true),
+            expenseActive = ensureReadableColor(rawExpense, activeItemColor, isIncome = false),
+            incomeHeader = ensureReadableColor(rawIncome, canvasColor, isIncome = true),
+            expenseHeader = ensureReadableColor(rawExpense, canvasColor, isIncome = false)
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1301,7 +1308,7 @@ private val HeaderCardShape = RoundedCornerShape(16.dp)
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TransactionRowCard(
+internal fun TransactionRowCard(
     item: TransactionRowItem,
     itemShape: RoundedCornerShape,
     isSelected: Boolean,

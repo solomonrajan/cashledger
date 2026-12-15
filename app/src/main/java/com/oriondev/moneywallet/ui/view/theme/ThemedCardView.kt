@@ -40,6 +40,12 @@ class ThemedCardView : CardView, ThemeEngine.ThemeConsumer {
         // rounded corners with it and leaving CardView's own reference to that drawable dangling,
         // so setRadius and friends would silently stop working. The shadow survives, squared off:
         // elevation is a property of the View, not of the background
+        radius = resources.displayMetrics.density * CARD_CORNER_RADIUS_DP
+        cardElevation = 0f
         setCardBackgroundColor(theme.colorCardBackground)
+    }
+
+    companion object {
+        private const val CARD_CORNER_RADIUS_DP = 24f
     }
 }

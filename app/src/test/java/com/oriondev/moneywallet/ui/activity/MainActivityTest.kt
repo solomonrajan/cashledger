@@ -82,6 +82,16 @@ class MainActivityTest {
             assertEquals(title, fragment.currentTitle)
         }
 
+        private fun awaitOverviewTitle(fragment: OverviewSinglePanelFragment, title: String) {
+            var i = 0
+            while (i < 200 && title != fragment.currentTitle) {
+                shadowOf(Looper.getMainLooper()).idle()
+                sleep()
+                i++
+            }
+            assertEquals(title, fragment.currentTitle)
+        }
+
         private fun sleep() {
             try {
                 Thread.sleep(25)
@@ -274,25 +284,23 @@ class MainActivityTest {
                 awaitWallets(activity)
                 activity.selectSection(MainActivity.ID_SECTION_OVERVIEW)
                 runPending(activity)
-                assertTrue(section(activity) is OverviewSinglePanelFragment)
-                val secView = section(activity)?.requireView()
-                assertNotNull(secView)
-                val toolbar = secView?.findViewById<Toolbar>(R.id.primary_toolbar)
-                assertNotNull(toolbar)
-                toolbar?.let { awaitTitle(it, "Cash") }
+                val overviewFragment = section(activity) as? OverviewSinglePanelFragment
+                assertNotNull(overviewFragment)
+                val fragment = overviewFragment ?: return@onActivity
+                awaitOverviewTitle(fragment, "Cash")
                 PreferenceManager.setCurrentWallet(activity, mSecondWallet, "Bank")
                 shadowOf(Looper.getMainLooper()).idle()
-                assertEquals("Bank", toolbar?.title?.toString().orEmpty())
-                toolbar?.let { awaitTitle(it, "Bank") }
+                assertEquals("Bank", fragment.currentTitle)
+                awaitOverviewTitle(fragment, "Bank")
                 for (i in 0 until 20) {
                     shadowOf(Looper.getMainLooper()).idle()
                     sleep()
                 }
-                assertEquals("Bank", toolbar?.title?.toString().orEmpty())
+                assertEquals("Bank", fragment.currentTitle)
                 val values = ContentValues()
                 values.put(Contract.Wallet.NAME, "Savings")
                 mResolver.update(ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, mSecondWallet), values, null, null)
-                toolbar?.let { awaitTitle(it, "Savings") }
+                awaitOverviewTitle(fragment, "Savings")
             }
         }
     }

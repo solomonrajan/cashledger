@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -20,118 +21,220 @@
 package com.oriondev.moneywallet.ui.activity
 
 import android.app.Activity
-import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
-import android.database.Cursor
-import android.net.Uri
 import android.os.Bundle
-import android.view.MenuItem
-import androidx.annotation.MenuRes
-import androidx.loader.content.CursorLoader
-import androidx.loader.content.Loader
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelSimpleListActivity
-import com.oriondev.moneywallet.ui.adapter.recycler.AbstractCursorAdapter
-import com.oriondev.moneywallet.ui.adapter.recycler.WalletSortCursorAdapter
-import com.oriondev.moneywallet.ui.view.AdvancedRecyclerView
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.CategoryAvatar
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveCenteredColumnBody
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEmptyState
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveListRowCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveLoadingState
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveScaffold
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
+import com.oriondev.moneywallet.utils.IconLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Immutable
+private data class SortableWalletUi(
+    val id: Long,
+    val name: String,
+    val icon: Icon?
+)
 
 /**
- * Created by andrea on 05/01/19.
+ * Wallet sort screen implemented exclusively in Jetpack Compose with Material Design 3 Expressive.
  */
-class WalletSortActivity : SinglePanelSimpleListActivity(), WalletSortCursorAdapter.WalletSortListener {
+class WalletSortActivity : ThemedActivity() {
 
-    private var mItemTouchHelper: ItemTouchHelper? = null
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
 
-    override fun getActivityTitleRes(): Int = R.string.title_activity_wallet_sort
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mTheme = ThemeEngine.getTheme()
+        setContent {
+            val sortableItems = remember { mutableStateListOf<SortableWalletUi>() }
+            var loaded by remember { mutableStateOf(false) }
 
-    @MenuRes
-    override fun onInflateMenu(): Int = R.menu.menu_save_changes
+            LaunchedEffect(Unit) {
+                val items = withContext(Dispatchers.IO) { loadWallets() }
+                sortableItems.clear()
+                sortableItems.addAll(items)
+                loaded = true
+            }
 
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_save_changes) {
-            saveChanges()
+            CashLedgerTheme(theme = mTheme, themeVersion = mThemeVersion) {
+                val itemColor = segmentedListItemColor(MaterialTheme.colorScheme, mTheme.isDark)
+                ExpressiveScaffold(
+                    title = stringResource(id = R.string.title_activity_wallet_sort),
+                    isDark = mTheme.isDark,
+                    onNavigateBack = { finish() },
+                    actions = {
+                        TextButton(onClick = { saveChanges(sortableItems) }) {
+                            Text(text = stringResource(id = android.R.string.ok))
+                        }
+                    }
+                ) { innerPadding ->
+                    ExpressiveCenteredColumnBody(innerPadding = innerPadding) { bodyPadding ->
+                        when {
+                            !loaded -> ExpressiveLoadingState()
+                            sortableItems.isEmpty() -> ExpressiveEmptyState(
+                                message = stringResource(id = R.string.message_no_wallet_found),
+                                iconRes = R.drawable.ic_icon_account_balance_wallet
+                            )
+                            else -> LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 12.dp,
+                                    bottom = 24.dp + bodyPadding.calculateBottomPadding()
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                itemsIndexed(sortableItems, key = { _, w -> w.id }) { index, wallet ->
+                                    ExpressiveListRowCard(
+                                        title = wallet.name,
+                                        shape = expressiveSegmentedShape(index, sortableItems.size),
+                                        containerColor = itemColor,
+                                        leadingContent = {
+                                            CategoryAvatar(
+                                                icon = wallet.icon,
+                                                size = 40.dp,
+                                                containerSurface = itemColor,
+                                                isDarkSurface = mTheme.isDark
+                                            )
+                                        },
+                                        trailingContent = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (index > 0) {
+                                                            val item = sortableItems.removeAt(index)
+                                                            sortableItems.add(index - 1, item)
+                                                        }
+                                                    },
+                                                    enabled = index > 0,
+                                                    shapes = IconButtonDefaults.shapes()
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.graphicsLayer { rotationZ = 180f }
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        if (index < sortableItems.lastIndex) {
+                                                            val item = sortableItems.removeAt(index)
+                                                            sortableItems.add(index + 1, item)
+                                                        }
+                                                    },
+                                                    enabled = index < sortableItems.lastIndex,
+                                                    shapes = IconButtonDefaults.shapes()
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.ic_expand_more_black_24dp),
+                                                        contentDescription = null
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onClick = {},
+                                        modifier = Modifier.animateItem()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        return false
     }
 
-    override fun isFloatingActionButtonEnabled(): Boolean = false
-
-    override fun onPrepareRecyclerView(recyclerView: AdvancedRecyclerView) {
-        recyclerView.layoutManager = LinearLayoutManager(this)
-        recyclerView.setEmptyText(R.string.message_no_category_found)
-        recyclerView.isEnabled = false
-        // setup item touch helper and attach it to the recycler view
-        val touchHelper = ItemTouchHelper(object : ItemTouchHelper.Callback() {
-            override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
-                val dragFlags = ItemTouchHelper.UP or ItemTouchHelper.DOWN
-                return makeMovementFlags(dragFlags, 0)
-            }
-
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean {
-                val adapter = recyclerView.adapter
-                if (adapter is WalletSortCursorAdapter) {
-                    return adapter.moveItem(viewHolder.adapterPosition, target.adapterPosition)
-                }
-                return false
-            }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-                // not used here, only drag and drop is handled
-            }
-
-            override fun isLongPressDragEnabled(): Boolean {
-                // disable long press to drag: the only way to drag the categories is to
-                // click and drag the appropriate action image view at the end of it
-                return false
-            }
-        })
-        mItemTouchHelper = touchHelper
-        touchHelper.attachToRecyclerView(recyclerView.getRecyclerView())
+    override fun onThemeSetup(theme: ITheme) {
+        super.onThemeSetup(theme)
+        mTheme = theme
+        mThemeVersion++
     }
 
-    override fun onCreateAdapter(): AbstractCursorAdapter<*> {
-        return WalletSortCursorAdapter(this)
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
-    override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor> {
-        val uri: Uri = DataContentProvider.CONTENT_WALLETS
-        val projection = arrayOf(
-            Contract.Wallet.ID,
-            Contract.Wallet.NAME,
-            Contract.Wallet.ICON
-        )
+    override fun getColorBehindNavigationBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    private fun loadWallets(): List<SortableWalletUi> {
+        val projection = arrayOf(Contract.Wallet.ID, Contract.Wallet.NAME, Contract.Wallet.ICON)
         val sortOrder = "${Contract.Wallet.INDEX} ASC, ${Contract.Wallet.NAME} ASC"
-        return CursorLoader(this, uri, projection, null, null, sortOrder)
-    }
-
-    override fun onWalletDragStarted(viewHolder: RecyclerView.ViewHolder) {
-        mItemTouchHelper?.startDrag(viewHolder)
-    }
-
-    private fun saveChanges() {
-        val baseUri: Uri = DataContentProvider.CONTENT_WALLETS
-        val contentResolver: ContentResolver = contentResolver
-        val adapter = getAdvancedRecyclerView()?.getRecyclerView()?.adapter
-        if (adapter is WalletSortCursorAdapter) {
-            val walletIdsList: List<Long> = adapter.getSortedCategoryIds()
-            for (i in walletIdsList.indices) {
-                val walletId = walletIdsList[i]
-                val uri = ContentUris.withAppendedId(baseUri, walletId)
-                val contentValues = ContentValues().apply {
-                    put(Contract.Wallet.INDEX, i + 1)
-                }
-                contentResolver.update(uri, contentValues, null, null)
+        val items = ArrayList<SortableWalletUi>()
+        contentResolver.query(DataContentProvider.CONTENT_WALLETS, projection, null, null, sortOrder)?.use { cursor ->
+            val idxId = cursor.getColumnIndexOrThrow(Contract.Wallet.ID)
+            val idxName = cursor.getColumnIndexOrThrow(Contract.Wallet.NAME)
+            val idxIcon = cursor.getColumnIndexOrThrow(Contract.Wallet.ICON)
+            while (cursor.moveToNext()) {
+                items.add(
+                    SortableWalletUi(
+                        id = cursor.getLong(idxId),
+                        name = cursor.getString(idxName).orEmpty(),
+                        icon = IconLoader.parse(cursor.getString(idxIcon))
+                    )
+                )
             }
+        }
+        return items
+    }
+
+    private fun saveChanges(sorted: List<SortableWalletUi>) {
+        val baseUri = DataContentProvider.CONTENT_WALLETS
+        sorted.forEachIndexed { index, wallet ->
+            val uri = ContentUris.withAppendedId(baseUri, wallet.id)
+            val values = ContentValues().apply { put(Contract.Wallet.INDEX, index + 1) }
+            contentResolver.update(uri, values, null, null)
         }
         setResult(Activity.RESULT_OK)
         finish()

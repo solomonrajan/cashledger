@@ -352,14 +352,27 @@ class MainActivity : BaseActivity(),
 
     internal fun resolveColorBehindNavigationBar(theme: ITheme): Int = getColorBehindNavigationBar(theme)
 
+    private fun isComposeSegmentedSection(fragment: Fragment?): Boolean {
+        return fragment is TransactionMultiPanelViewPagerFragment ||
+            fragment is BudgetMultiPanelViewPagerFragment ||
+            fragment is OverviewSinglePanelFragment ||
+            fragment is InsightsHubFragment ||
+            fragment is SettingMultiPanelFragment ||
+            fragment is CategoryMultiPanelViewPagerFragment ||
+            fragment is DebtMultiPanelViewPagerFragment ||
+            fragment is SavingMultiPanelViewPagerFragment ||
+            fragment is EventMultiPanelViewPagerFragment ||
+            fragment is RecurrenceMultiPanelViewPagerFragment ||
+            fragment is ModelMultiPanelViewPagerFragment ||
+            fragment is PlaceMultiPanelFragment ||
+            fragment is PersonMultiPanelFragment
+    }
+
     override fun getColorBehindStatusBar(theme: ITheme): Int {
         if (mCurrentFragment is OverviewDashboardFragment) {
             return buildM3ColorScheme(this, theme).background.toArgb()
         }
-        if (mCurrentFragment is TransactionMultiPanelViewPagerFragment ||
-            mCurrentFragment is InsightsHubFragment ||
-            mCurrentFragment is SettingMultiPanelFragment
-        ) {
+        if (isComposeSegmentedSection(mCurrentFragment)) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindStatusBar(theme)
@@ -369,7 +382,7 @@ class MainActivity : BaseActivity(),
         if (isPrimaryTab(mCurrentSelection)) {
             return buildM3ColorScheme(this, theme).surfaceContainer.toArgb()
         }
-        if (mCurrentFragment is SettingMultiPanelFragment) {
+        if (isComposeSegmentedSection(mCurrentFragment)) {
             return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
         }
         return super.getColorBehindNavigationBar(theme)

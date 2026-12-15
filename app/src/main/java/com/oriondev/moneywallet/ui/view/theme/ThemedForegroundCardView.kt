@@ -37,6 +37,12 @@ class ThemedForegroundCardView : ForegroundCardView, ThemeEngine.ThemeConsumer {
 
     override fun onApplyTheme(theme: ITheme) {
         // see ThemedCardView: setBackgroundColor would discard the rounded background
+        radius = resources.displayMetrics.density * CARD_CORNER_RADIUS_DP
+        cardElevation = 0f
         setCardBackgroundColor(theme.colorWindowForeground)
+    }
+
+    companion object {
+        private const val CARD_CORNER_RADIUS_DP = 24f
     }
 }
