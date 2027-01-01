@@ -240,6 +240,7 @@ internal class JSONDataInputFactory {
         debt.mNote = `object`.optNullableString(JSONDatabase.Debt.NOTE)
         debt.mPlace = cachePlaces[`object`.optNullableString(JSONDatabase.Debt.PLACE)]
         debt.mMoney = `object`.optLong(JSONDatabase.Debt.MONEY, 0L)
+        debt.mStartMoney = `object`.optLong(JSONDatabase.Debt.START_MONEY, 0L)
         debt.mArchived = `object`.optBoolean(JSONDatabase.Debt.ARCHIVED, false)
         debt.mTag = `object`.optNullableString(JSONDatabase.Debt.TAG)
         debt.mUUID = `object`.optNullableString(JSONDatabase.Debt.ID)

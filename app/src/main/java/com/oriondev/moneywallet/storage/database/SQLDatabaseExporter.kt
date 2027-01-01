@@ -201,6 +201,12 @@ object SQLDatabaseExporter {
         val placeIndex = cursor.getColumnIndex(Schema.Debt.PLACE)
         obj.mPlace = if (cursor.isNull(placeIndex)) null else cursor.getLong(placeIndex)
         obj.mMoney = cursor.getLong(cursor.getColumnIndex(Schema.Debt.MONEY))
+        val startMoneyIndex = cursor.getColumnIndex(Schema.Debt.START_MONEY)
+        obj.mStartMoney = if (startMoneyIndex >= 0 && !cursor.isNull(startMoneyIndex)) {
+            cursor.getLong(startMoneyIndex)
+        } else {
+            0L
+        }
         obj.mArchived = cursor.getInt(cursor.getColumnIndex(Schema.Debt.ARCHIVED)) == 1
         obj.mTag = cursor.getString(cursor.getColumnIndex(Schema.Debt.TAG))
         obj.mUUID = cursor.getString(cursor.getColumnIndex(Schema.Debt.UUID))

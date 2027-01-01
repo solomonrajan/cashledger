@@ -258,6 +258,7 @@ object Contract {
         const val PLACE_LONGITUDE: String = "debt_" + Schema.Place.LONGITUDE
         const val PLACE_TAG: String = "debt_" + Schema.Place.TAG
         const val MONEY: String = Schema.Debt.MONEY
+        const val START_MONEY: String = Schema.Debt.START_MONEY
         const val ARCHIVED: String = Schema.Debt.ARCHIVED
         const val PROGRESS: String = "debt_" + Schema.Alias.PROGRESS
         const val PEOPLE_IDS: String = "debt_person_ids"

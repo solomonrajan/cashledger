@@ -77,7 +77,7 @@ open class SQLDatabase(
         private const val TAG = "SQLDatabase"
 
         const val DATABASE_NAME: String = "database.db"
-        private const val DATABASE_VERSION = 9
+        private const val DATABASE_VERSION = 10
 
         /**
          * The currencies whose shipped decimals were taken from the number of digits a country
@@ -465,6 +465,11 @@ open class SQLDatabase(
             // arrives here a second time with the table and its rows still there.
             db.execSQL(Schema.CREATE_TABLE_TRANSACTION_SPLIT)
         }
+        if (oldVersion < 10) {
+            if (hasTable(db, Schema.Debt.TABLE) && !hasColumn(db, Schema.Debt.TABLE, Schema.Debt.START_MONEY)) {
+                db.execSQL(Schema.CREATE_DEBT_START_MONEY_COLUMN)
+            }
+        }
     }
 
     private fun readCurrencyDecimals(db: SQLiteDatabase, iso: String): Int {
@@ -482,6 +487,21 @@ open class SQLDatabase(
             }
         }
         return -1
+    }
+
+    private fun hasTable(db: SQLiteDatabase, table: String): Boolean {
+        val cursor = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            arrayOf(table)
+        )
+        if (cursor != null) {
+            try {
+                return cursor.moveToFirst()
+            } finally {
+                cursor.close()
+            }
+        }
+        return false
     }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
@@ -2304,9 +2324,12 @@ open class SQLDatabase(
                 Schema.Place.LONGITUDE + " AS " + Contract.Debt.PLACE_LONGITUDE + ", " +
                 Schema.Place.TAG + " AS " + Contract.Debt.PLACE_TAG + ", " +
                 Schema.Debt.MONEY + " AS " + Contract.Debt.MONEY + ", " +
+                Schema.Debt.START_MONEY + " AS " + Contract.Debt.START_MONEY + ", " +
                 Schema.Debt.ARCHIVED + " AS " + Contract.Debt.ARCHIVED + ", " +
                 Schema.Debt.TAG + " AS " + Contract.Debt.TAG + ", " +
-                "_debt_progress AS " + Contract.Debt.PROGRESS + ",\n" +
+                "(CASE WHEN " + Schema.Debt.TYPE + " = " + Contract.DebtType.DEBT.value +
+                " THEN -" + Schema.Debt.START_MONEY + " ELSE " + Schema.Debt.START_MONEY +
+                " END + COALESCE(_debt_progress, 0)) AS " + Contract.Debt.PROGRESS + ",\n" +
                 "GROUP_CONCAT('<' || _person_id || '>') AS " + Contract.Debt.PEOPLE_IDS + "\n" +
                 "FROM (\n" +
                 "\tSELECT d.*, w.*, p.*,\n" +
@@ -2524,6 +2547,7 @@ open class SQLDatabase(
         cv.put(Schema.Debt.NOTE, contentValues.getAsString(Contract.Debt.NOTE))
         cv.put(Schema.Debt.PLACE, contentValues.getAsLong(Contract.Debt.PLACE_ID))
         cv.put(Schema.Debt.MONEY, contentValues.getAsLong(Contract.Debt.MONEY))
+        cv.put(Schema.Debt.START_MONEY, contentValues.getAsLong(Contract.Debt.START_MONEY) ?: 0L)
         cv.put(Schema.Debt.ARCHIVED, contentValues.getAsBoolean(Contract.Debt.ARCHIVED))
         cv.put(Schema.Debt.TAG, contentValues.getAsString(Contract.Debt.TAG))
         cv.put(Schema.Debt.UUID, UUID.randomUUID().toString())
@@ -2604,6 +2628,9 @@ open class SQLDatabase(
         }
         if (contentValues.containsKey(Contract.Debt.MONEY)) {
             cv.put(Schema.Debt.MONEY, contentValues.getAsLong(Contract.Debt.MONEY))
+        }
+        if (contentValues.containsKey(Contract.Debt.START_MONEY)) {
+            cv.put(Schema.Debt.START_MONEY, contentValues.getAsLong(Contract.Debt.START_MONEY) ?: 0L)
         }
         if (contentValues.containsKey(Contract.Debt.ARCHIVED)) {
             cv.put(Schema.Debt.ARCHIVED, contentValues.getAsBoolean(Contract.Debt.ARCHIVED))

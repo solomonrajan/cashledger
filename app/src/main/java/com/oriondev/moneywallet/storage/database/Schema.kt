@@ -164,6 +164,7 @@ internal object Schema {
         const val NOTE: String = "debt_note"
         const val PLACE: String = "debt_place"
         const val MONEY: String = "debt_money"
+        const val START_MONEY: String = "debt_start_money"
         const val ARCHIVED: String = "debt_archived"
         const val TAG: String = "debt_tag"
         const val UUID: String = "uuid"
@@ -579,6 +580,7 @@ internal object Schema {
         Debt.NOTE + " TEXT, " +
         Debt.PLACE + " INTEGER, " +
         Debt.MONEY + " INTEGER NOT NULL, " +
+        Debt.START_MONEY + " INTEGER NOT NULL DEFAULT 0, " +
         Debt.ARCHIVED + " INTEGER NOT NULL DEFAULT 0, " +
         Debt.TAG + " TEXT, " +
         Debt.UUID + " TEXT NOT NULL UNIQUE, " +
@@ -945,6 +947,9 @@ internal object Schema {
 
     const val CREATE_BUDGET_RULE_START_COLUMN: String = "ALTER TABLE " +
         Budget.TABLE + " ADD COLUMN " + Budget.RULE_START + " DATETIME"
+
+    const val CREATE_DEBT_START_MONEY_COLUMN: String = "ALTER TABLE " +
+        Debt.TABLE + " ADD COLUMN " + Debt.START_MONEY + " INTEGER NOT NULL DEFAULT 0"
 
     /**
      * Fills the join table from the single category a budget used to carry. It covers only the

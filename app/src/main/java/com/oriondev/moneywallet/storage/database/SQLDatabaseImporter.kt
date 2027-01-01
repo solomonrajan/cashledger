@@ -206,6 +206,7 @@ object SQLDatabaseImporter {
             put(Schema.Debt.NOTE, debt.mNote)
             put(Schema.Debt.PLACE, debt.mPlace)
             put(Schema.Debt.MONEY, debt.mMoney)
+            put(Schema.Debt.START_MONEY, debt.mStartMoney)
             put(Schema.Debt.ARCHIVED, debt.mArchived)
             put(Schema.Debt.TAG, debt.mTag)
             put(Schema.Debt.UUID, debt.mUUID)

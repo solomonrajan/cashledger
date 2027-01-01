@@ -54,6 +54,9 @@ class Debt : BaseItem() {
     var mMoney: Long = 0L
 
     @JvmField
+    var mStartMoney: Long = 0L
+
+    @JvmField
     var mArchived: Boolean = false
 
     @JvmField

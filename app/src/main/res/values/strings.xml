@@ -880,4 +880,11 @@
     <string name="insights_hub_wallets">"Manage Wallets"</string>
     <string name="insights_hub_backup">"Backup &amp; Restore"</string>
     <string name="insights_hub_import_export">"Import &amp; Export"</string>
+
+    <string name="hint_debt_already_paid">"Already Paid"</string>
+    <string name="hint_credit_already_received">"Already Received"</string>
+    <string name="hint_debt_already_paid_supporting">"Paid before Cash Ledger (does not reduce wallet balance)"</string>
+    <string name="hint_credit_already_received_supporting">"Received before Cash Ledger (does not increase wallet balance)"</string>
+    <string name="error_debt_already_paid_exceeds_total">"Already paid or received amount cannot exceed the total amount"</string>
+    <string name="hint_debt_remaining">"Remaining"</string>
 </resources>

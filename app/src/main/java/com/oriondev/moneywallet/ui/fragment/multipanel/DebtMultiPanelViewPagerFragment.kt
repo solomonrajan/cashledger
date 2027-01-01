@@ -152,6 +152,7 @@ private data class DebtRowUi(
     val description: String,
     val currency: CurrencyUnit?,
     val money: Long,
+    val startMoney: Long,
     val progress: Long,
     val moneyFormatted: String,
     val currencySymbol: String,
@@ -661,6 +662,7 @@ class DebtMultiPanelViewPagerFragment :
             Contract.Debt.ICON,
             Contract.Debt.DESCRIPTION,
             Contract.Debt.MONEY,
+            Contract.Debt.START_MONEY,
             Contract.Debt.PROGRESS,
             Contract.Debt.WALLET_CURRENCY,
             Contract.Debt.DATE,
@@ -702,6 +704,7 @@ class DebtMultiPanelViewPagerFragment :
             val idxIcon = cursor.getColumnIndexOrThrow(Contract.Debt.ICON)
             val idxDesc = cursor.getColumnIndexOrThrow(Contract.Debt.DESCRIPTION)
             val idxMoney = cursor.getColumnIndexOrThrow(Contract.Debt.MONEY)
+            val idxStartMoney = cursor.getColumnIndexOrThrow(Contract.Debt.START_MONEY)
             val idxProgress = cursor.getColumnIndexOrThrow(Contract.Debt.PROGRESS)
             val idxCurrency = cursor.getColumnIndexOrThrow(Contract.Debt.WALLET_CURRENCY)
             val idxDate = cursor.getColumnIndexOrThrow(Contract.Debt.DATE)
@@ -717,6 +720,7 @@ class DebtMultiPanelViewPagerFragment :
                 val currencyIso = cursor.getString(idxCurrency)
                 val currency = if (currencyIso != null) CurrencyManager.getCurrency(currencyIso) else null
                 val target = cursor.getLong(idxMoney)
+                val startMoney = cursor.getLong(idxStartMoney)
                 val progress = abs(cursor.getLong(idxProgress))
                 val settled = cursor.getInt(idxSettled) == 1
                 val archived = cursor.getInt(idxArchived) == 1
@@ -749,6 +753,7 @@ class DebtMultiPanelViewPagerFragment :
                     description = cursor.getString(idxDesc).orEmpty(),
                     currency = currency,
                     money = target,
+                    startMoney = startMoney,
                     progress = progress,
                     moneyFormatted = formatter.getNotTintedString(currency, target, MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN),
                     currencySymbol = currency?.symbol ?: "?",
@@ -1183,6 +1188,17 @@ private fun DebtDetailPane(
         }
 
         val fields = buildList<Pair<String, String>> {
+            if (debt.startMoney > 0L) {
+                val paidLabel = stringResource(
+                    id = if (debt.type == Contract.DebtType.DEBT) {
+                        R.string.hint_debt_already_paid
+                    } else {
+                        R.string.hint_credit_already_received
+                    }
+                )
+                val paidValue = MoneyFormatter.getInstance().getNotTintedString(debt.currency, debt.startMoney)
+                add(paidLabel to paidValue)
+            }
             debt.dateFormatted?.let { add(stringResource(id = R.string.hint_date) to it) }
             debt.expirationDetailFormatted?.let { add(stringResource(id = R.string.hint_expiration_date) to it) }
             debt.walletName?.takeIf { it.isNotBlank() }?.let { add(stringResource(id = R.string.hint_wallet) to it) }

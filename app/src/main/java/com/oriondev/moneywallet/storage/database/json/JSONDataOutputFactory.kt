@@ -212,6 +212,7 @@ internal class JSONDataOutputFactory {
         `object`.put(JSONDatabase.Debt.NOTE, debt.mNote)
         `object`.put(JSONDatabase.Debt.PLACE, cachePlaces[debt.mPlace])
         `object`.put(JSONDatabase.Debt.MONEY, debt.mMoney)
+        `object`.put(JSONDatabase.Debt.START_MONEY, debt.mStartMoney)
         `object`.put(JSONDatabase.Debt.ARCHIVED, debt.mArchived)
         `object`.put(JSONDatabase.Debt.TAG, debt.mTag)
         `object`.put(JSONDatabase.Debt.ID, debt.mUUID)

@@ -90,7 +90,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals("ok", text(upgraded, "PRAGMA integrity_check"))
         assertEquals(0L, count(upgraded, "pragma_foreign_key_check", null))
         assertSchemaMatchesAFreshInstall(upgraded)
@@ -192,7 +192,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals("ok", text(upgraded, "PRAGMA integrity_check"))
         assertEquals(0L, count(upgraded, "pragma_foreign_key_check", null))
         assertEquals(2L, count(upgraded, Schema.CategoryRule.TABLE, null))
@@ -239,7 +239,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals("ok", text(upgraded, "PRAGMA integrity_check"))
         assertEquals(0L, count(upgraded, "pragma_foreign_key_check", null))
         assertEquals(0L, count(upgraded, "transaction_splits", null))
@@ -268,7 +268,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals("ok", text(upgraded, "PRAGMA integrity_check"))
         assertEquals(0L, count(upgraded, "pragma_foreign_key_check", null))
         assertEquals(2L, count(upgraded, "transaction_splits", null))
@@ -322,7 +322,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals(150000L, moneyOf(upgraded, 910))
         // two tables the rescale reaches after the parts, so a step that stopped at the missing
         // table would leave these where they were
@@ -364,7 +364,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals("ok", text(upgraded, "PRAGMA integrity_check"))
         assertEquals(0L, count(upgraded, "pragma_foreign_key_check", null))
         assertEquals(7L, count(upgraded, Schema.BudgetCategory.TABLE, null))
@@ -461,7 +461,7 @@ class SQLDatabaseUpgradeTest {
         val helper = SQLDatabase(context, NAME)
         val upgraded = helper.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals(2L, decimalsOf(upgraded, "AMD"))
         assertEquals(15000000L, startMoneyOf(upgraded, 901))
         assertEquals(150000L, moneyOf(upgraded, 910))
@@ -563,12 +563,32 @@ class SQLDatabaseUpgradeTest {
         val second = SQLDatabase(context, NAME)
         val upgraded = second.writableDatabase
 
-        assertEquals(9, upgraded.version)
+        assertEquals(10, upgraded.version)
         assertEquals(2L, decimalsOf(upgraded, "AMD"))
         assertEquals(15000000L, startMoneyOf(upgraded, 901))
         assertEquals(150000L, moneyOf(upgraded, 910))
         assertEquals(3000000L, budgetMoneyOf(upgraded, 920))
         second.close()
+    }
+
+    @Test
+    fun debtStartMoneySurvivesUpgradeFromV9AndDefaultsToZero() {
+        val writer = SQLDatabase(context, NAME)
+        val old = writer.writableDatabase
+        insertWalletIn(old, 901, "Cash", "EUR", 0L, false)
+        insertDebt(old, 930, 901, 10000L)
+        old.execSQL(
+            "UPDATE debts SET debt_start_money = 2500 WHERE debt_id = 930"
+        )
+        old.version = 9
+        writer.close()
+
+        val helper = SQLDatabase(context, NAME)
+        val upgraded = helper.writableDatabase
+        assertEquals(10, upgraded.version)
+        assertEquals(2500L, number(upgraded, "SELECT debt_start_money FROM debts WHERE debt_id = 930"))
+        assertEquals("ok", text(upgraded, "PRAGMA integrity_check"))
+        helper.close()
     }
 
     @Test

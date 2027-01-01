@@ -148,6 +148,7 @@ internal object JSONDatabase {
         const val NOTE: String = "note"
         const val PLACE: String = "place"
         const val MONEY: String = "money"
+        const val START_MONEY: String = "start_money"
         const val ARCHIVED: String = "archived"
         const val TAG: String = "tag"
         const val LAST_EDIT: String = "last_edit"
