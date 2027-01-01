@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -23,10 +24,17 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.annotation.StringRes
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.loader.app.LoaderManager
 import androidx.loader.content.CursorLoader
 import androidx.loader.content.Loader
@@ -34,14 +42,21 @@ import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Place
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelActivity
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveScaffold
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.view.MapViewWrapper
 import java.util.ArrayList
 
 /**
- * Created by andrea on 04/04/18.
+ * Pure Jetpack Compose Material Design 3 Expressive host for the places map.
  */
-class MapActivity : SinglePanelActivity(),
+class MapActivity :
+    ThemedActivity(),
     LoaderManager.LoaderCallbacks<Cursor>,
     MapViewWrapper.OnMapLoadedCallback,
     MapViewWrapper.OnInfoWindowClickListener {
@@ -49,14 +64,48 @@ class MapActivity : SinglePanelActivity(),
     private var mMapView: MapViewWrapper? = null
     private var mPlacesDelivered = false
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_map, parent, true)
-        val mapView = MapViewWrapper(view.findViewById(R.id.map_view))
-        mMapView = mapView
-        // This map fills the panel down to the bottom of the window.
-        mapView.keepCopyrightClearOfSystemBars()
-        mapView.onCreate(savedInstanceState)
-        mapView.loadMapAsync(this)
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                ExpressiveScaffold(
+                    title = stringResource(id = R.string.title_activity_map),
+                    isDark = isDark,
+                    onNavigateBack = { finish() }
+                ) { innerPadding ->
+                    AndroidView(
+                        factory = { context ->
+                            val view = MapViewWrapper.createMapView(context)
+                            val wrapper = MapViewWrapper(view)
+                            mMapView = wrapper
+                            wrapper.keepCopyrightClearOfSystemBars()
+                            wrapper.onCreate(savedInstanceState)
+                            wrapper.onStart()
+                            wrapper.onResume()
+                            wrapper.loadMapAsync(this@MapActivity)
+                            view
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding())
+                    )
+                }
+            }
+        }
     }
 
     override fun onStart() {
@@ -94,11 +143,6 @@ class MapActivity : SinglePanelActivity(),
         mMapView?.onLowMemory()
     }
 
-    @StringRes
-    override fun getActivityTitleRes(): Int = R.string.title_activity_map
-
-    override fun isFloatingActionButtonEnabled(): Boolean = false
-
     override fun onCreateLoader(id: Int, args: Bundle?): Loader<Cursor> {
         val uri: Uri = DataContentProvider.CONTENT_PLACES
         val projection = arrayOf(
@@ -114,28 +158,22 @@ class MapActivity : SinglePanelActivity(),
     }
 
     override fun onLoadFinished(loader: Loader<Cursor>, cursor: Cursor?) {
-        // The framework manager delivered to this screen once. The AndroidX one delivers again
-        // every time the screen is started and after writes elsewhere in the app, and addPlaces
-        // stacks a second overlay on the first and recenters the map.
         if (mPlacesDelivered) {
             return
         }
         mPlacesDelivered = true
         val mapView = mMapView
-        if (cursor != null && mapView != null) {
-            if (mapView.isMapReady && cursor.moveToFirst()) {
-                val placeList: MutableList<Place> = ArrayList()
-                do {
-                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Place.ID))
-                    val name = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Place.NAME))
-                    val address = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Place.ADDRESS))
-                    val latitude = cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Place.LATITUDE))
-                    val longitude = cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Place.LONGITUDE))
-                    placeList.add(Place(id, name, null, address, latitude, longitude))
-                } while (cursor.moveToNext())
-                // display the list of places on map
-                mapView.addPlaces(placeList)
-            }
+        if (cursor != null && mapView != null && mapView.isMapReady && cursor.moveToFirst()) {
+            val placeList: MutableList<Place> = ArrayList()
+            do {
+                val id = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Place.ID))
+                val name = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Place.NAME))
+                val address = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Place.ADDRESS))
+                val latitude = cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Place.LATITUDE))
+                val longitude = cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.Place.LONGITUDE))
+                placeList.add(Place(id, name, null, address, latitude, longitude))
+            } while (cursor.moveToNext())
+            mapView.addPlaces(placeList)
         }
     }
 

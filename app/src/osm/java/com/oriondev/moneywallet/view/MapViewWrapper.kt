@@ -332,6 +332,9 @@ class MapViewWrapper(view: View) {
     }
 
     companion object {
+        @JvmStatic
+        fun createMapView(context: Context): View = MapView(context)
+
         private const val TILE_CACHE_FOLDER = "osm_tiles"
         private const val OSM_COPYRIGHT = "© OpenStreetMap contributors"
 

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -24,47 +25,67 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
-import androidx.appcompat.widget.Toolbar
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.FragmentContainerView
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.broadcast.LocalAction
 import com.oriondev.moneywallet.service.BackupHandlerIntentService
-import com.oriondev.moneywallet.ui.activity.base.BaseActivity
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
 import com.oriondev.moneywallet.ui.fragment.base.NavigableFragment
 import com.oriondev.moneywallet.ui.fragment.dialog.GenericProgressDialog
 import com.oriondev.moneywallet.ui.fragment.multipanel.BackupMultiPanelFragment
 import com.oriondev.moneywallet.ui.fragment.secondary.BackupHandlerFragment
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
 
 /**
- * Created by andre on 21/03/2018.
+ * Pure Jetpack Compose host activity for backup services and restore flows.
  */
-class BackupListActivity : BaseActivity(), ToolbarController {
+class BackupListActivity : ThemedActivity() {
 
     private var mFragment: Fragment? = null
     private var mProgressDialog: GenericProgressDialog? = null
+    private var mContainerId: Int = 0
 
+    private var mResultTitleRes by mutableStateOf<Int?>(null)
+    private var mResultMessage by mutableStateOf<String?>(null)
+    private var mFinishOnResultAck by mutableStateOf(false)
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_root_container)
-        val fragmentManager: FragmentManager = supportFragmentManager
-        mFragment = fragmentManager.findFragmentByTag(TAG_FRAGMENT_BACKUP)
-        mProgressDialog = fragmentManager.findFragmentByTag(TAG_PROGRESS_DIALOG) as? GenericProgressDialog
-        val currentFrag = mFragment
-        if (currentFrag != null) {
-            fragmentManager.beginTransaction().show(currentFrag).commit()
-        } else {
-            val intent = intent
-            val mode = intent?.getIntExtra(BACKUP_MODE, FULL) ?: FULL
-            val newFrag = BackupMultiPanelFragment.newInstance(mode == FULL, true)
-            mFragment = newFrag
-            fragmentManager.beginTransaction()
-                .replace(R.id.fragment_container, newFrag, TAG_FRAGMENT_BACKUP)
-                .commit()
+        mContainerId = savedInstanceState?.getInt(SS_CONTAINER_ID, 0) ?: 0
+        if (mContainerId == 0) {
+            mContainerId = R.id.fragment_container
         }
+        mProgressDialog = supportFragmentManager.findFragmentByTag(TAG_PROGRESS_DIALOG) as? GenericProgressDialog
+
         val intentFilter = IntentFilter().apply {
             addAction(LocalAction.ACTION_BACKUP_SERVICE_STARTED)
             addAction(LocalAction.ACTION_BACKUP_SERVICE_RUNNING)
@@ -72,6 +93,76 @@ class BackupListActivity : BaseActivity(), ToolbarController {
             addAction(LocalAction.ACTION_BACKUP_SERVICE_FAILED)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(mBroadcastReceiver, intentFilter)
+
+        setContent {
+            BackHandler {
+                val frag = mFragment
+                if (frag is NavigableFragment && frag.navigateBack()) {
+                    return@BackHandler
+                }
+                finish()
+            }
+            CashLedgerTheme {
+                AndroidView(
+                    factory = { context ->
+                        FragmentContainerView(context).apply {
+                            id = mContainerId
+                        }
+                    },
+                    update = {
+                        val fm = supportFragmentManager
+                        val existing = fm.findFragmentByTag(TAG_FRAGMENT_BACKUP)
+                        if (existing != null) {
+                            mFragment = existing
+                        } else {
+                            val mode = intent?.getIntExtra(BACKUP_MODE, FULL) ?: FULL
+                            val newFrag = BackupMultiPanelFragment.newInstance(mode == FULL, true)
+                            mFragment = newFrag
+                            fm.beginTransaction()
+                                .replace(mContainerId, newFrag, TAG_FRAGMENT_BACKUP)
+                                .commitNowAllowingStateLoss()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                val titleRes = mResultTitleRes
+                val message = mResultMessage
+                if (titleRes != null && message != null) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            mResultTitleRes = null
+                            mResultMessage = null
+                        },
+                        shape = RoundedCornerShape(28.dp),
+                        title = { Text(text = stringResource(id = titleRes)) },
+                        text = { Text(text = message) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    val shouldFinish = mFinishOnResultAck
+                                    mResultTitleRes = null
+                                    mResultMessage = null
+                                    mFinishOnResultAck = false
+                                    if (shouldFinish) {
+                                        setResult(Activity.RESULT_OK)
+                                        finish()
+                                    }
+                                },
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(text = stringResource(id = android.R.string.ok))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(SS_CONTAINER_ID, mContainerId)
     }
 
     override fun onDestroy() {
@@ -79,117 +170,77 @@ class BackupListActivity : BaseActivity(), ToolbarController {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mBroadcastReceiver)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        val fragment = mFragment
-        if (fragment is NavigableFragment) {
-            if (!fragment.navigateBack()) {
-                @Suppress("DEPRECATION")
-                super.onBackPressed()
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
-    }
-
-    override fun setToolbar(toolbar: Toolbar) {
-        toolbar.setNavigationIcon(R.drawable.ic_arrow_back_black_24dp)
-        toolbar.setNavigationOnClickListener {
-            @Suppress("DEPRECATION")
-            onBackPressed()
-        }
-    }
-
     private val mBroadcastReceiver: BroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val action = intent.action
-            if (action != null) {
-                val callerId = intent.getStringExtra(BackupHandlerIntentService.CALLER_ID)
-                if (BackupHandlerFragment.BACKUP_SERVICE_CALLER_ID != callerId) {
-                    // the service has sent a message using the local broadcast manager but it
-                    // is not directed to this fragment. we can simply ignore it. this is useful
-                    // to avoid that the dialog appear when the auto backup is fired by the
-                    // system and the user is browsing the backup section of the application.
-                    return
-                }
-                when (action) {
-                    LocalAction.ACTION_BACKUP_SERVICE_STARTED -> {
-                        if (mProgressDialog == null) {
-                            mProgressDialog = when (intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)) {
-                                BackupHandlerIntentService.ACTION_BACKUP -> {
-                                    GenericProgressDialog.newInstance(R.string.title_backup_creation, R.string.message_async_init, false)
-                                }
-                                BackupHandlerIntentService.ACTION_RESTORE -> {
-                                    GenericProgressDialog.newInstance(R.string.title_backup_restoring, R.string.message_async_init, false)
-                                }
-                                else -> return
-                            }
-                        }
-                        mProgressDialog?.show(supportFragmentManager, TAG_PROGRESS_DIALOG)
-                    }
-                    LocalAction.ACTION_BACKUP_SERVICE_RUNNING -> {
-                        val progressDialog = mProgressDialog
-                        if (progressDialog != null) {
-                            val status = intent.getIntExtra(BackupHandlerIntentService.PROGRESS_STATUS, 0)
-                            val value = intent.getIntExtra(BackupHandlerIntentService.PROGRESS_VALUE, 0)
-                            val contentRes = when (status) {
-                                BackupHandlerIntentService.STATUS_BACKUP_CREATION -> R.string.message_backup_status_creation
-                                BackupHandlerIntentService.STATUS_BACKUP_UPLOADING -> R.string.message_backup_status_uploading
-                                BackupHandlerIntentService.STATUS_BACKUP_DOWNLOADING -> R.string.message_backup_status_downloading
-                                BackupHandlerIntentService.STATUS_BACKUP_RESTORING -> R.string.message_backup_status_restoring
-                                else -> 0
-                            }
-                            progressDialog.updateProgress(contentRes, value)
-                        }
-                    }
-                    LocalAction.ACTION_BACKUP_SERVICE_FINISHED -> {
-                        mProgressDialog?.dismissAllowingStateLoss()
-                        mProgressDialog = null
-                        val titleRes = R.string.title_success
-                        val messageRes = when (intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)) {
-                            BackupHandlerIntentService.ACTION_BACKUP -> R.string.message_backup_creation_success
-                            BackupHandlerIntentService.ACTION_RESTORE -> R.string.message_backup_restoring_success
-                            else -> return // ACTION_LIST
-                        }
-                        ThemedDialog.buildMaterialDialog(this@BackupListActivity)
-                            .setTitle(titleRes)
-                            .setMessage(messageRes)
-                            .setPositiveButton(android.R.string.ok) { _, _ ->
-                                val intnt = this@BackupListActivity.intent
-                                if (intnt != null) {
-                                    val mode = intnt.getIntExtra(BACKUP_MODE, FULL)
-                                    if (mode == RESTORE_ONLY) {
-                                        // we are probably waiting for the backup to be restored
-                                        // in a parent activity, so we have to return an ok result
-                                        this@BackupListActivity.setResult(Activity.RESULT_OK)
-                                        finish()
-                                    }
-                                }
-                            }
-                            .show()
-                    }
-                    LocalAction.ACTION_BACKUP_SERVICE_FAILED -> {
-                        mProgressDialog?.dismissAllowingStateLoss()
-                        mProgressDialog = null
-                        val exception = intent.getSerializableExtra(BackupHandlerIntentService.EXCEPTION) as? Exception
-                        val message = exception?.message
-                        val titleRes = R.string.title_failed
-                        val messageString = when (intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)) {
+            val action = intent.action ?: return
+            val callerId = intent.getStringExtra(BackupHandlerIntentService.CALLER_ID)
+            if (BackupHandlerFragment.BACKUP_SERVICE_CALLER_ID != callerId) {
+                return
+            }
+            when (action) {
+                LocalAction.ACTION_BACKUP_SERVICE_STARTED -> {
+                    if (mProgressDialog == null) {
+                        mProgressDialog = when (intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)) {
                             BackupHandlerIntentService.ACTION_BACKUP -> {
-                                getString(R.string.message_backup_creation_failed, message)
+                                GenericProgressDialog.newInstance(R.string.title_backup_creation, R.string.message_async_init, false)
                             }
                             BackupHandlerIntentService.ACTION_RESTORE -> {
-                                getString(R.string.message_backup_restoring_failed, message)
+                                GenericProgressDialog.newInstance(R.string.title_backup_restoring, R.string.message_async_init, false)
                             }
                             else -> return
                         }
-                        ThemedDialog.buildMaterialDialog(this@BackupListActivity)
-                            .setTitle(titleRes)
-                            .setMessage(messageString)
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show()
                     }
+                    mProgressDialog?.show(supportFragmentManager, TAG_PROGRESS_DIALOG)
+                }
+                LocalAction.ACTION_BACKUP_SERVICE_RUNNING -> {
+                    val progressDialog = mProgressDialog
+                    if (progressDialog != null) {
+                        val status = intent.getIntExtra(BackupHandlerIntentService.PROGRESS_STATUS, 0)
+                        val value = intent.getIntExtra(BackupHandlerIntentService.PROGRESS_VALUE, 0)
+                        val contentRes = when (status) {
+                            BackupHandlerIntentService.STATUS_BACKUP_CREATION -> R.string.message_backup_status_creation
+                            BackupHandlerIntentService.STATUS_BACKUP_UPLOADING -> R.string.message_backup_status_uploading
+                            BackupHandlerIntentService.STATUS_BACKUP_DOWNLOADING -> R.string.message_backup_status_downloading
+                            BackupHandlerIntentService.STATUS_BACKUP_RESTORING -> R.string.message_backup_status_restoring
+                            else -> 0
+                        }
+                        progressDialog.updateProgress(contentRes, value)
+                    }
+                }
+                LocalAction.ACTION_BACKUP_SERVICE_FINISHED -> {
+                    mProgressDialog?.dismissAllowingStateLoss()
+                    mProgressDialog = null
+                    val messageRes = when (intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)) {
+                        BackupHandlerIntentService.ACTION_BACKUP -> R.string.message_backup_creation_success
+                        BackupHandlerIntentService.ACTION_RESTORE -> R.string.message_backup_restoring_success
+                        else -> return
+                    }
+                    mResultTitleRes = R.string.title_success
+                    mResultMessage = getString(messageRes)
+                    mFinishOnResultAck = intent.getIntExtra(BACKUP_MODE, FULL) == RESTORE_ONLY
+                }
+                LocalAction.ACTION_BACKUP_SERVICE_FAILED -> {
+                    mProgressDialog?.dismissAllowingStateLoss()
+                    mProgressDialog = null
+                    val exception = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getSerializableExtra(BackupHandlerIntentService.EXCEPTION, Exception::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getSerializableExtra(BackupHandlerIntentService.EXCEPTION) as? Exception
+                    }
+                    val message = exception?.message
+                    val messageString = when (intent.getIntExtra(BackupHandlerIntentService.ACTION, 0)) {
+                        BackupHandlerIntentService.ACTION_BACKUP -> {
+                            getString(R.string.message_backup_creation_failed, message)
+                        }
+                        BackupHandlerIntentService.ACTION_RESTORE -> {
+                            getString(R.string.message_backup_restoring_failed, message)
+                        }
+                        else -> return
+                    }
+                    mResultTitleRes = R.string.title_failed
+                    mResultMessage = messageString
+                    mFinishOnResultAck = false
                 }
             }
         }
@@ -201,6 +252,7 @@ class BackupListActivity : BaseActivity(), ToolbarController {
         const val FULL = 0
         const val RESTORE_ONLY = 1
 
+        private const val SS_CONTAINER_ID = "BackupListActivity::State::ContainerId"
         private const val TAG_FRAGMENT_BACKUP = "BackupListActivity::tag::BackupMultiPanelFragment"
         private const val TAG_PROGRESS_DIALOG = "BackupListActivity::tag::GenericProgressDialog"
     }

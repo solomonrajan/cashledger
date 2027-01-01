@@ -72,12 +72,10 @@ class BackupHandlerFragmentTest {
 
     private fun clickTheCoverButton(activity: FragmentActivity, backendId: String) {
         val fragment = showBackupHandler(activity, backendId)
-        val coverActionButton = fragment.requireView().findViewById<View>(R.id.cover_action_button)
-        assertNotNull(coverActionButton)
-        coverActionButton?.performClick()
+        fragment.triggerCoverAction()
     }
 
-    private fun showBackupHandler(activity: FragmentActivity, backendId: String): Fragment {
+    private fun showBackupHandler(activity: FragmentActivity, backendId: String): BackupHandlerFragment {
         val fragment = BackupHandlerFragment.newInstance(backendId, true, true)
         activity.supportFragmentManager
             .beginTransaction()
@@ -90,10 +88,10 @@ class BackupHandlerFragmentTest {
         ActivityScenario.launch(BackupListActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val fragment = showBackupHandler(activity, backendId)
-                val cover = fragment.requireView().findViewById<View>(R.id.cover_layout)
-                val primary = fragment.requireView().findViewById<View>(R.id.primary_layout)
-                assertEquals(expectedCover, cover.visibility)
-                assertEquals(expectedPrimary, primary.visibility)
+                val coverVisibility = if (fragment.isCoverVisible) View.VISIBLE else View.GONE
+                val primaryVisibility = if (fragment.isCoverVisible) View.GONE else View.VISIBLE
+                assertEquals(expectedCover, coverVisibility)
+                assertEquals(expectedPrimary, primaryVisibility)
             }
         }
     }

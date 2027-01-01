@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -20,24 +21,44 @@
 package com.oriondev.moneywallet.ui.activity
 
 import android.app.Activity
-import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.ViewGroup
-import android.widget.ImageView
-import androidx.fragment.app.FragmentManager
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
-import com.oriondev.moneywallet.model.Icon
+import com.oriondev.moneywallet.model.Icon as MoneyWalletIcon
 import com.oriondev.moneywallet.picker.DateTimePicker
 import com.oriondev.moneywallet.picker.IconPicker
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.NonEmptyTextValidator
-import com.oriondev.moneywallet.ui.view.text.Validator
+import com.oriondev.moneywallet.ui.activity.NewEditItemActivity.Mode
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorPickerRow
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorTextFieldCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveHeroIconNameCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
 import com.oriondev.moneywallet.utils.IconLoader
@@ -45,90 +66,52 @@ import java.util.Calendar
 import java.util.Date
 
 /**
- * Created by andrea on 02/03/18.
+ * Pure Jetpack Compose Material Design 3 Expressive screen for creating and editing events.
  */
-class NewEditEventActivity : NewEditItemActivity(), IconPicker.Controller, DateTimePicker.Controller {
+class NewEditEventActivity :
+    ThemedActivity(),
+    IconPicker.Controller,
+    DateTimePicker.Controller {
 
-    private var mIconView: ImageView? = null
-    private var mNameEditText: MaterialEditText? = null
-    private var mStartDateEditText: MaterialEditText? = null
-    private var mEndDateEditText: MaterialEditText? = null
-    private var mNoteEditText: MaterialEditText? = null
+    private var mMode: Mode = Mode.NEW_ITEM
+    private var mItemId: Long = -1L
 
     private var mIconPicker: IconPicker? = null
     private var mStartDatePicker: DateTimePicker? = null
     private var mEndDatePicker: DateTimePicker? = null
 
-    override fun onCreateHeaderView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_header_new_edit_icon_name_item, parent, true)
-        val iconView: ImageView = view.findViewById(R.id.icon_image_view)
-        val nameEt: MaterialEditText = view.findViewById(R.id.name_edit_text)
-        mIconView = iconView
-        mNameEditText = nameEt
-        nameEt.addValidator(NonEmptyTextValidator(this, R.string.error_input_name_not_valid))
-        iconView.setOnClickListener {
-            mIconPicker?.showPicker()
-        }
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    private var mName by mutableStateOf("")
+    private var mNameError by mutableStateOf<String?>(null)
+    private var mIcon by mutableStateOf<MoneyWalletIcon?>(null)
+    private var mStartDate by mutableStateOf<Date?>(null)
+    private var mStartDateError by mutableStateOf<String?>(null)
+    private var mEndDate by mutableStateOf<Date?>(null)
+    private var mEndDateError by mutableStateOf<String?>(null)
+    private var mNote by mutableStateOf("")
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_new_edit_event, parent, true)
-        val startDateEt: MaterialEditText = view.findViewById(R.id.start_date_edit_text)
-        val endDateEt: MaterialEditText = view.findViewById(R.id.end_date_edit_text)
-        val noteEt: MaterialEditText = view.findViewById(R.id.note_edit_text)
-
-        mStartDateEditText = startDateEt
-        mEndDateEditText = endDateEt
-        mNoteEditText = noteEt
-
-        startDateEt.setTextViewMode(true)
-        endDateEt.setTextViewMode(true)
-
-        startDateEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_start_date)
-            override fun isValid(charSequence: CharSequence): Boolean = mStartDatePicker?.isSelected == true
-            override fun autoValidate(): Boolean = false
-        })
-        endDateEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_end_date)
-            override fun isValid(charSequence: CharSequence): Boolean = mEndDatePicker?.isSelected == true
-            override fun autoValidate(): Boolean = false
-        })
-        startDateEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_invalid_date_range)
-            override fun isValid(charSequence: CharSequence): Boolean {
-                val start = mStartDatePicker?.currentDateTime
-                val end = mEndDatePicker?.currentDateTime
-                return start != null && end != null && start.time <= end.time
-            }
-            override fun autoValidate(): Boolean = false
-        })
-        startDateEt.setOnClickListener {
-            mStartDatePicker?.showDatePicker()
-        }
-        endDateEt.setOnClickListener {
-            mEndDatePicker?.showDatePicker()
-        }
-        startDateEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_date_range_not_valid)
-            override fun isValid(charSequence: CharSequence): Boolean {
-                val start = mStartDatePicker?.currentDateTime
-                val end = mEndDatePicker?.currentDateTime
-                return start != null && end != null && start.compareTo(end) <= 0
-            }
-            override fun autoValidate(): Boolean = false
-        })
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
     }
 
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        super.onViewCreated(savedInstanceState)
-        var name: String? = null
-        var icon: Icon? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntentExtras()
+        var initialIcon: MoneyWalletIcon? = null
         val calendar = Calendar.getInstance()
-        var startDate: Date? = calendar.time
-        var endDate: Date? = DateUtils.addMonths(calendar, 1)
-        if (savedInstanceState == null && getMode() == Mode.EDIT_ITEM) {
-            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_EVENTS, getItemId())
+        var initialStart: Date? = calendar.time
+        var initialEnd: Date? = DateUtils.addMonths(calendar, 1)
+
+        if (savedInstanceState == null && mMode == Mode.EDIT_ITEM) {
+            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_EVENTS, mItemId)
             val projection = arrayOf(
                 Contract.Event.NAME,
                 Contract.Event.ICON,
@@ -136,83 +119,203 @@ class NewEditEventActivity : NewEditItemActivity(), IconPicker.Controller, DateT
                 Contract.Event.END_DATE,
                 Contract.Event.NOTE
             )
-            val contentResolver: ContentResolver = contentResolver
             contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    name = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.NAME))
-                    icon = IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.ICON)))
-                    startDate = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.START_DATE)))
-                    endDate = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.END_DATE)))
-                    mNoteEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.NOTE)))
+                    mName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.NAME)).orEmpty()
+                    initialIcon = IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.ICON)))
+                    initialStart = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.START_DATE)))
+                    initialEnd = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.END_DATE)))
+                    mNote = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Event.NOTE)).orEmpty()
                 }
             }
+        } else if (savedInstanceState != null) {
+            mName = savedInstanceState.getString(SS_NAME).orEmpty()
+            mNote = savedInstanceState.getString(SS_NOTE).orEmpty()
         }
-        val fragmentManager: FragmentManager = supportFragmentManager
-        mNameEditText?.setText(name)
-        val iconPicker = IconPicker.createPicker(fragmentManager, TAG_ICON_PICKER, icon)
+
+        mIcon = initialIcon
+        mStartDate = initialStart
+        mEndDate = initialEnd
+
+        val fm = supportFragmentManager
+        val iconPicker = IconPicker.createPicker(fm, TAG_ICON_PICKER, initialIcon)
         mIconPicker = iconPicker
-        mStartDatePicker = DateTimePicker.createPicker(fragmentManager, TAG_START_DATE_PICKER, startDate)
-        mEndDatePicker = DateTimePicker.createPicker(fragmentManager, TAG_END_DATE_PICKER, endDate)
-        mNameEditText?.let { iconPicker.listenOn(it) }
-    }
+        mStartDatePicker = DateTimePicker.createPicker(fm, TAG_START_DATE_PICKER, initialStart)
+        mEndDatePicker = DateTimePicker.createPicker(fm, TAG_END_DATE_PICKER, initialEnd)
+        iconPicker.updateNameText(mName)
 
-    override fun getActivityTileRes(mode: Mode): Int {
-        return when (mode) {
-            Mode.NEW_ITEM -> R.string.title_activity_new_event
-            Mode.EDIT_ITEM -> R.string.title_activity_edit_event
+        val titleRes = if (mMode == Mode.NEW_ITEM) {
+            R.string.title_activity_new_event
+        } else {
+            R.string.title_activity_edit_event
+        }
+
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                val itemSurface = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
+                val startText = mStartDate?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
+                val endText = mEndDate?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
+
+                ExpressiveEditorScaffold(
+                    title = stringResource(id = titleRes),
+                    isDark = isDark,
+                    onNavigateBack = { finish() },
+                    onSaveClick = ::onSaveChanges
+                ) {
+                    ExpressiveHeroIconNameCard(
+                        icon = mIcon,
+                        name = mName,
+                        nameError = mNameError,
+                        nameLabel = stringResource(id = R.string.hint_name),
+                        onIconClick = { mIconPicker?.showPicker() },
+                        onNameChange = { value ->
+                            mName = value
+                            if (mNameError != null && value.isNotBlank()) {
+                                mNameError = null
+                            }
+                            mIconPicker?.updateNameText(value)
+                        },
+                        isDark = isDark
+                    )
+
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.title_fragment_item_event))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ExpressiveEditorPickerRow(
+                            title = startText.ifBlank { stringResource(id = R.string.hint_start_date) },
+                            subtitle = if (startText.isNotBlank()) stringResource(id = R.string.hint_start_date) else null,
+                            errorText = mStartDateError,
+                            shape = expressiveSegmentedShape(0, 3),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_date_range_black_24dp)
+                            },
+                            onClick = { mStartDatePicker?.showDatePicker() }
+                        )
+                        ExpressiveEditorPickerRow(
+                            title = endText.ifBlank { stringResource(id = R.string.hint_end_date) },
+                            subtitle = if (endText.isNotBlank()) stringResource(id = R.string.hint_end_date) else null,
+                            errorText = mEndDateError,
+                            shape = expressiveSegmentedShape(1, 3),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_event_24dp)
+                            },
+                            onClick = { mEndDatePicker?.showDatePicker() }
+                        )
+                        ExpressiveEditorTextFieldCard(
+                            value = mNote,
+                            onValueChange = { mNote = it },
+                            label = stringResource(id = R.string.hint_note),
+                            singleLine = false,
+                            minLines = 2,
+                            maxLines = 5,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            shape = expressiveSegmentedShape(2, 3),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_mode_edit_black_24dp)
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 
-    private fun validate(): Boolean {
-        return mNameEditText?.validate() == true &&
-            mStartDateEditText?.validate() == true &&
-            mEndDateEditText?.validate() == true
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SS_NAME, mName)
+        outState.putString(SS_NOTE, mNote)
     }
 
-    override fun onSaveChanges(mode: Mode) {
-        if (validate()) {
-            val startDate = mStartDatePicker?.currentDateTime ?: return
-            val endDate = mEndDatePicker?.currentDateTime ?: return
-            val contentValues = ContentValues().apply {
-                put(Contract.Event.NAME, mNameEditText?.getTextAsString() ?: "")
-                put(Contract.Event.ICON, mIconPicker?.currentIcon?.toString() ?: "")
-                put(Contract.Event.START_DATE, DateUtils.getSQLDateString(startDate))
-                put(Contract.Event.END_DATE, DateUtils.getSQLDateString(endDate))
-                put(Contract.Event.NOTE, mNoteEditText?.getTextAsString() ?: "")
+    private fun readIntentExtras() {
+        val callerIntent = intent ?: return
+        val modeExtra = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE, Mode::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE) as? Mode
+        }
+        if (modeExtra == Mode.EDIT_ITEM) {
+            mMode = Mode.EDIT_ITEM
+            mItemId = callerIntent.getLongExtra(NewEditItemActivity.ID, 0L)
+            if (mItemId <= 0L) {
+                throw RuntimeException("Trying to edit an item with an invalid id")
             }
-            val contentResolver: ContentResolver = contentResolver
-            when (mode) {
-                Mode.NEW_ITEM -> {
-                    contentResolver.insert(DataContentProvider.CONTENT_EVENTS, contentValues)
-                }
-                Mode.EDIT_ITEM -> {
-                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_EVENTS, getItemId())
-                    contentResolver.update(uri, contentValues, null, null)
-                }
-            }
-            setResult(Activity.RESULT_OK)
-            finish()
+        } else {
+            mMode = Mode.NEW_ITEM
+            mItemId = -1L
         }
     }
 
-    override fun onIconChanged(tag: String?, icon: Icon?) {
-        mIconView?.let { IconLoader.loadInto(icon, it) }
+    private fun onSaveChanges() {
+        var valid = true
+        if (mName.isBlank()) {
+            mNameError = getString(R.string.error_input_name_not_valid)
+            valid = false
+        } else {
+            mNameError = null
+        }
+        val startDate = mStartDatePicker?.currentDateTime
+        val endDate = mEndDatePicker?.currentDateTime
+        mStartDateError = when {
+            startDate == null -> {
+                valid = false
+                getString(R.string.error_input_missing_start_date)
+            }
+            endDate != null && startDate.time > endDate.time -> {
+                valid = false
+                getString(R.string.error_input_invalid_date_range)
+            }
+            else -> null
+        }
+        mEndDateError = if (endDate == null) {
+            valid = false
+            getString(R.string.error_input_missing_end_date)
+        } else {
+            null
+        }
+        if (!valid || startDate == null || endDate == null) {
+            return
+        }
+
+        val contentValues = ContentValues().apply {
+            put(Contract.Event.NAME, mName.trim())
+            put(Contract.Event.ICON, mIconPicker?.currentIcon?.toString().orEmpty())
+            put(Contract.Event.START_DATE, DateUtils.getSQLDateString(startDate))
+            put(Contract.Event.END_DATE, DateUtils.getSQLDateString(endDate))
+            put(Contract.Event.NOTE, mNote)
+        }
+        when (mMode) {
+            Mode.NEW_ITEM -> {
+                contentResolver.insert(DataContentProvider.CONTENT_EVENTS, contentValues)
+            }
+            Mode.EDIT_ITEM -> {
+                val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_EVENTS, mItemId)
+                contentResolver.update(uri, contentValues, null, null)
+            }
+        }
+        setResult(Activity.RESULT_OK)
+        finish()
+    }
+
+    override fun onIconChanged(tag: String?, icon: MoneyWalletIcon?) {
+        mIcon = icon
     }
 
     override fun onDateTimeChanged(tag: String?, date: Date?) {
         when (tag) {
             TAG_START_DATE_PICKER -> {
+                mStartDate = date
                 if (date != null) {
-                    mStartDateEditText?.let { DateFormatter.applyDate(it, date) }
-                } else {
-                    mStartDateEditText?.setText(null)
+                    mStartDateError = null
                 }
             }
             TAG_END_DATE_PICKER -> {
+                mEndDate = date
                 if (date != null) {
-                    mEndDateEditText?.let { DateFormatter.applyDate(it, date) }
-                } else {
-                    mEndDateEditText?.setText(null)
+                    mEndDateError = null
                 }
             }
         }
@@ -222,5 +325,7 @@ class NewEditEventActivity : NewEditItemActivity(), IconPicker.Controller, DateT
         private const val TAG_ICON_PICKER = "NewEditEventActivity::Tag::IconPicker"
         private const val TAG_START_DATE_PICKER = "NewEditEventActivity::Tag::StartDatePicker"
         private const val TAG_END_DATE_PICKER = "NewEditEventActivity::Tag::EndDatePicker"
+        private const val SS_NAME = "NewEditEventActivity::State::Name"
+        private const val SS_NOTE = "NewEditEventActivity::State::Note"
     }
 }

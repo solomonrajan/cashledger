@@ -98,6 +98,7 @@ import com.oriondev.moneywallet.ui.screen.components.ExpressiveListRowCard
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveLoadingState
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.OfficialAppLogoBadge
 import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
 import com.oriondev.moneywallet.ui.theme.AppThemeMode
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
@@ -351,20 +352,10 @@ private fun AboutScreenContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(MaterialShapes.SoftBurst.toShape())
-                                .background(colorScheme.primary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
-                                contentDescription = null,
-                                tint = colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
+                        OfficialAppLogoBadge(
+                            size = 52.dp,
+                            cornerRadius = 15.dp
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = stringResource(id = R.string.app_name),

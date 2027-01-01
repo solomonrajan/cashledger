@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -20,115 +21,105 @@
 package com.oriondev.moneywallet.ui.activity
 
 import android.app.Activity
-import android.content.ContentResolver
 import android.content.ContentValues
-import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.text.InputFilter
 import android.text.TextUtils
-import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
-import android.view.ViewGroup
-import androidx.annotation.CallSuper
-import androidx.annotation.MenuRes
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.CurrencyUnit
 import com.oriondev.moneywallet.model.MoneyScale
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.SQLiteDataException
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelScrollActivity
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.NonEmptyTextValidator
-import com.oriondev.moneywallet.ui.view.text.Validator
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveConfirmDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorTextFieldCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.CurrencyManager
 
 /**
- * Created by andrea on 05/01/19.
+ * Pure Jetpack Compose Material Design 3 Expressive screen for creating and editing currencies.
  */
-class NewEditCurrencyActivity : SinglePanelScrollActivity() {
+class NewEditCurrencyActivity : ThemedActivity() {
 
     enum class Mode {
-        /**
-         * This mode indicates that a new item must be created.
-         */
         NEW_ITEM,
-
-        /**
-         * When the mode is EDIT_ITEM, the caller MUST set a valid item id or a RuntimeException
-         * is thrown.
-         */
         EDIT_ITEM
     }
 
     private var mMode: Mode = Mode.NEW_ITEM
     private var mIso: String? = null
 
-    private var mNameEditText: MaterialEditText? = null
-    private var mISOEditText: MaterialEditText? = null
-    private var mSymbolEditText: MaterialEditText? = null
-    private var mDecimalsEditText: MaterialEditText? = null
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
 
-    override fun onCreateHeaderView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_header_new_edit_name_item, parent, true)
-        val nameEt: MaterialEditText = view.findViewById(R.id.name_edit_text)
-        mNameEditText = nameEt
-        nameEt.addValidator(NonEmptyTextValidator(this, R.string.error_input_name_not_valid))
+    private var mName by mutableStateOf("")
+    private var mNameError by mutableStateOf<String?>(null)
+    private var mIsoCode by mutableStateOf("")
+    private var mIsoError by mutableStateOf<String?>(null)
+    private var mSymbol by mutableStateOf("")
+    private var mDecimals by mutableStateOf("")
+    private var mDecimalsError by mutableStateOf<String?>(null)
+
+    private var mShowDeleteDialog by mutableStateOf(false)
+    private var mDeleteErrorMessage by mutableStateOf<String?>(null)
+    private var mPendingDecimalRescale by mutableStateOf<PendingRescale?>(null)
+
+    private data class PendingRescale(
+        val uri: Uri,
+        val contentValues: ContentValues,
+        val message: String
+    )
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_new_edit_currency, parent, true)
-        val isoEt: MaterialEditText = view.findViewById(R.id.iso_edit_text)
-        val symbolEt: MaterialEditText = view.findViewById(R.id.symbol_edit_text)
-        val decimalsEt: MaterialEditText = view.findViewById(R.id.decimal_number_edit_text)
-        mISOEditText = isoEt
-        mSymbolEditText = symbolEt
-        mDecimalsEditText = decimalsEt
-
-        isoEt.filters = arrayOf(InputFilter.AllCaps())
-        isoEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_iso_not_valid)
-            override fun isValid(charSequence: CharSequence): Boolean = charSequence.length == 3
-            override fun autoValidate(): Boolean = false
-        })
-        decimalsEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_decimals_not_valid)
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return try {
-                    val decimals = charSequence.toString().toInt()
-                    decimals in 0..8
-                } catch (_: NumberFormatException) {
-                    false
-                }
-            }
-            override fun autoValidate(): Boolean = false
-        })
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
     }
 
-    @CallSuper
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        val callerIntent = intent
-        if (callerIntent != null) {
-            val modeExtra = callerIntent.getSerializableExtra(MODE) as? Mode
-            if (modeExtra != null) {
-                mMode = modeExtra
-                if (modeExtra == Mode.EDIT_ITEM) {
-                    val isoExtra = callerIntent.getStringExtra(ISO)
-                    if (TextUtils.isEmpty(isoExtra)) {
-                        throw RuntimeException("Trying to edit a currency with an invalid iso")
-                    }
-                    mIso = isoExtra
-                } else if (modeExtra == Mode.NEW_ITEM) {
-                    mIso = null
-                }
-            } else {
-                mMode = Mode.NEW_ITEM
-                mIso = null
-            }
-        }
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntentExtras()
         val iso = mIso
         if (savedInstanceState == null && mMode == Mode.EDIT_ITEM && iso != null) {
             val uri = Uri.withAppendedPath(DataContentProvider.CONTENT_CURRENCIES, iso)
@@ -140,138 +131,294 @@ class NewEditCurrencyActivity : SinglePanelScrollActivity() {
             )
             contentResolver.query(uri, projections, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    mNameEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.NAME)))
-                    mISOEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.ISO)))
-                    mSymbolEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.SYMBOL)))
-                    mDecimalsEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.DECIMALS)))
+                    mName = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.NAME)).orEmpty()
+                    mIsoCode = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.ISO)).orEmpty()
+                    mSymbol = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.SYMBOL)).orEmpty()
+                    mDecimals = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Currency.DECIMALS)).orEmpty()
+                }
+            }
+        } else if (savedInstanceState != null) {
+            mName = savedInstanceState.getString(SS_NAME).orEmpty()
+            mIsoCode = savedInstanceState.getString(SS_ISO).orEmpty()
+            mSymbol = savedInstanceState.getString(SS_SYMBOL).orEmpty()
+            mDecimals = savedInstanceState.getString(SS_DECIMALS).orEmpty()
+        }
+
+        val titleRes = if (mMode == Mode.NEW_ITEM) {
+            R.string.title_activity_new_currency
+        } else {
+            R.string.title_activity_edit_currency
+        }
+
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                val itemSurface = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
+                ExpressiveEditorScaffold(
+                    title = stringResource(id = titleRes),
+                    isDark = isDark,
+                    onNavigateBack = { finish() },
+                    onSaveClick = ::onSaveChanges,
+                    extraActions = {
+                        if (mMode == Mode.EDIT_ITEM) {
+                            IconButton(
+                                onClick = { mShowDeleteDialog = true },
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_delete_black_24dp),
+                                    contentDescription = stringResource(id = R.string.menu_action_delete_item)
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.title_activity_currency_list))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ExpressiveEditorTextFieldCard(
+                            value = mName,
+                            onValueChange = { value ->
+                                mName = value
+                                if (mNameError != null && value.isNotBlank()) {
+                                    mNameError = null
+                                }
+                            },
+                            label = stringResource(id = R.string.hint_name),
+                            errorText = mNameError,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                            shape = expressiveSegmentedShape(0, 4),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_icon_attach_money)
+                            }
+                        )
+                        ExpressiveEditorTextFieldCard(
+                            value = mIsoCode,
+                            onValueChange = { value ->
+                                if (mMode == Mode.NEW_ITEM) {
+                                    val upper = value.uppercase().take(3)
+                                    mIsoCode = upper
+                                    if (mIsoError != null && upper.length == 3) {
+                                        mIsoError = null
+                                    }
+                                }
+                            },
+                            enabled = mMode == Mode.NEW_ITEM,
+                            label = stringResource(id = R.string.hint_iso_code),
+                            errorText = mIsoError,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                            shape = expressiveSegmentedShape(1, 4),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_code_array_24dp)
+                            }
+                        )
+                        ExpressiveEditorTextFieldCard(
+                            value = mSymbol,
+                            onValueChange = { mSymbol = it },
+                            label = stringResource(id = R.string.hint_symbol),
+                            shape = expressiveSegmentedShape(2, 4),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_coin_24dp)
+                            }
+                        )
+                        ExpressiveEditorTextFieldCard(
+                            value = mDecimals,
+                            onValueChange = { value ->
+                                mDecimals = value.filter { it.isDigit() }.take(1)
+                                if (mDecimalsError != null) {
+                                    mDecimalsError = null
+                                }
+                            },
+                            label = stringResource(id = R.string.hint_decimals),
+                            errorText = mDecimalsError,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = expressiveSegmentedShape(3, 4),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 3, iconRes = R.drawable.ic_equalizer_24dp)
+                            }
+                        )
+                    }
+                }
+
+                if (mShowDeleteDialog) {
+                    ExpressiveConfirmDialog(
+                        title = stringResource(id = R.string.title_warning),
+                        message = stringResource(id = R.string.message_delete_currency),
+                        confirmText = stringResource(id = android.R.string.ok),
+                        isDestructive = true,
+                        onConfirm = {
+                            mShowDeleteDialog = false
+                            onDelete()
+                        },
+                        onDismiss = { mShowDeleteDialog = false }
+                    )
+                }
+
+                val deleteError = mDeleteErrorMessage
+                if (deleteError != null) {
+                    AlertDialog(
+                        onDismissRequest = { mDeleteErrorMessage = null },
+                        shape = RoundedCornerShape(28.dp),
+                        title = { Text(text = stringResource(id = R.string.title_error)) },
+                        text = { Text(text = deleteError) },
+                        confirmButton = {
+                            Button(onClick = { mDeleteErrorMessage = null }, shapes = ButtonDefaults.shapes()) {
+                                Text(text = stringResource(id = android.R.string.ok))
+                            }
+                        }
+                    )
+                }
+
+                val pending = mPendingDecimalRescale
+                if (pending != null) {
+                    AlertDialog(
+                        onDismissRequest = { mPendingDecimalRescale = null },
+                        shape = RoundedCornerShape(28.dp),
+                        title = { Text(text = stringResource(id = R.string.title_warning)) },
+                        text = { Text(text = pending.message) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    pending.contentValues.put(Contract.Currency.FIX_MONEY_DECIMALS, true)
+                                    contentResolver.update(pending.uri, pending.contentValues, null, null)
+                                    CurrencyManager.invalidateCache(this@NewEditCurrencyActivity)
+                                    mPendingDecimalRescale = null
+                                    setResult(Activity.RESULT_OK)
+                                    finish()
+                                },
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(text = stringResource(id = android.R.string.ok))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    pending.contentValues.put(Contract.Currency.FIX_MONEY_DECIMALS, false)
+                                    contentResolver.update(pending.uri, pending.contentValues, null, null)
+                                    CurrencyManager.invalidateCache(this@NewEditCurrencyActivity)
+                                    mPendingDecimalRescale = null
+                                    setResult(Activity.RESULT_OK)
+                                    finish()
+                                },
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(text = stringResource(id = R.string.action_skip))
+                            }
+                        }
+                    )
                 }
             }
         }
-        if (mMode == Mode.EDIT_ITEM) {
-            mISOEditText?.setTextViewMode(true)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SS_NAME, mName)
+        outState.putString(SS_ISO, mIsoCode)
+        outState.putString(SS_SYMBOL, mSymbol)
+        outState.putString(SS_DECIMALS, mDecimals)
+    }
+
+    private fun readIntentExtras() {
+        val callerIntent = intent ?: return
+        val modeExtra = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            callerIntent.getSerializableExtra(MODE, Mode::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            callerIntent.getSerializableExtra(MODE) as? Mode
         }
-    }
-
-    override fun getActivityTitleRes(): Int {
-        return when (mMode) {
-            Mode.NEW_ITEM -> R.string.title_activity_new_currency
-            Mode.EDIT_ITEM -> R.string.title_activity_edit_currency
-        }
-    }
-
-    @MenuRes
-    override fun onInflateMenu(): Int {
-        return R.menu.menu_new_edit_delete_item
-    }
-
-    override fun onMenuCreated(menu: Menu) {
-        if (mMode == Mode.NEW_ITEM) {
-            menu.findItem(R.id.action_delete_item)?.isVisible = false
-        }
-    }
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.action_save_changes -> onSaveChanges()
-            R.id.action_delete_item -> {
-                ThemedDialog.buildMaterialDialog(this)
-                    .setTitle(R.string.title_warning)
-                    .setMessage(R.string.message_delete_currency)
-                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                        onDelete()
-                    }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+        if (modeExtra == Mode.EDIT_ITEM) {
+            mMode = Mode.EDIT_ITEM
+            val isoExtra = callerIntent.getStringExtra(ISO)
+            if (TextUtils.isEmpty(isoExtra)) {
+                throw RuntimeException("Trying to edit a currency with an invalid iso")
             }
+            mIso = isoExtra
+        } else {
+            mMode = Mode.NEW_ITEM
+            mIso = null
         }
-        return false
-    }
-
-    private fun validate(): Boolean {
-        return mNameEditText?.validate() == true &&
-            mISOEditText?.validate() == true &&
-            mDecimalsEditText?.validate() == true
     }
 
     private fun onSaveChanges() {
-        if (validate()) {
-            val decimalCount = mDecimalsEditText?.getTextAsString()?.toIntOrNull() ?: 0
-            val resolver: ContentResolver = contentResolver
-            val contentValues = ContentValues().apply {
-                put(Contract.Currency.NAME, mNameEditText?.getTextAsString()?.trim() ?: "")
-                val symbolText = mSymbolEditText?.getTextAsString()?.trim()
-                put(Contract.Currency.SYMBOL, if (TextUtils.isEmpty(symbolText)) null else symbolText)
-                put(Contract.Currency.DECIMALS, decimalCount)
+        var valid = true
+        if (mName.isBlank()) {
+            mNameError = getString(R.string.error_input_name_not_valid)
+            valid = false
+        } else {
+            mNameError = null
+        }
+        if (mIsoCode.trim().length != 3) {
+            mIsoError = getString(R.string.error_input_iso_not_valid)
+            valid = false
+        } else {
+            mIsoError = null
+        }
+        val decimalCount = mDecimals.toIntOrNull()
+        if (decimalCount == null || decimalCount !in 0..8) {
+            mDecimalsError = getString(R.string.error_input_decimals_not_valid)
+            valid = false
+        } else {
+            mDecimalsError = null
+        }
+        if (!valid || decimalCount == null) {
+            return
+        }
+
+        val contentValues = ContentValues().apply {
+            put(Contract.Currency.NAME, mName.trim())
+            val symbolText = mSymbol.trim()
+            put(Contract.Currency.SYMBOL, if (symbolText.isEmpty()) null else symbolText)
+            put(Contract.Currency.DECIMALS, decimalCount)
+        }
+        when (mMode) {
+            Mode.NEW_ITEM -> {
+                contentValues.put(Contract.Currency.ISO, mIsoCode.trim())
+                contentResolver.insert(DataContentProvider.CONTENT_CURRENCIES, contentValues)
+                CurrencyManager.invalidateCache(this)
             }
-            when (mMode) {
-                Mode.NEW_ITEM -> {
-                    contentValues.put(Contract.Currency.ISO, mISOEditText?.getTextAsString()?.trim() ?: "")
-                    resolver.insert(DataContentProvider.CONTENT_CURRENCIES, contentValues)
-                    CurrencyManager.invalidateCache(this)
-                }
-                Mode.EDIT_ITEM -> {
-                    val iso = mIso
-                    val currencyUnit: CurrencyUnit? = if (iso != null) CurrencyManager.getCurrency(iso) else null
-                    if (iso != null && currencyUnit != null) {
-                        val uri = Uri.withAppendedPath(DataContentProvider.CONTENT_CURRENCIES, iso)
-                        if (currencyUnit.decimals != decimalCount) {
-                            val builder = ThemedDialog.buildMaterialDialog(this)
-                                .setTitle(R.string.title_warning)
-                                .setPositiveButton(android.R.string.ok) { _, _ ->
-                                    contentValues.put(Contract.Currency.FIX_MONEY_DECIMALS, true)
-                                    resolver.update(uri, contentValues, null, null)
-                                    CurrencyManager.invalidateCache(this@NewEditCurrencyActivity)
-                                    setResult(Activity.RESULT_OK)
-                                    finish()
-                                }
-                                .setNegativeButton(android.R.string.cancel, null)
-                                .setNeutralButton(R.string.action_skip) { _, _ ->
-                                    contentValues.put(Contract.Currency.FIX_MONEY_DECIMALS, false)
-                                    resolver.update(uri, contentValues, null, null)
-                                    CurrencyManager.invalidateCache(this@NewEditCurrencyActivity)
-                                    setResult(Activity.RESULT_OK)
-                                    finish()
-                                }
-                            if (currencyUnit.decimals < decimalCount) {
-                                val exponent = decimalCount - currencyUnit.decimals
-                                val multiplier = MoneyScale.rescale(1L, exponent).toInt()
-                                builder.setMessage(getString(R.string.message_multiply_currency_decimals, multiplier))
-                            } else {
-                                val exponent = currencyUnit.decimals - decimalCount
-                                val divider = MoneyScale.rescale(1L, exponent).toInt()
-                                builder.setMessage(getString(R.string.message_divide_currency_decimals, divider))
-                            }
-                            builder.show()
-                            return
+            Mode.EDIT_ITEM -> {
+                val iso = mIso
+                val currencyUnit: CurrencyUnit? = if (iso != null) CurrencyManager.getCurrency(iso) else null
+                if (iso != null && currencyUnit != null) {
+                    val uri = Uri.withAppendedPath(DataContentProvider.CONTENT_CURRENCIES, iso)
+                    if (currencyUnit.decimals != decimalCount) {
+                        val message = if (currencyUnit.decimals < decimalCount) {
+                            val multiplier = MoneyScale.rescale(1L, decimalCount - currencyUnit.decimals).toInt()
+                            getString(R.string.message_multiply_currency_decimals, multiplier)
                         } else {
-                            resolver.update(uri, contentValues, null, null)
-                            CurrencyManager.invalidateCache(this)
+                            val divider = MoneyScale.rescale(1L, currencyUnit.decimals - decimalCount).toInt()
+                            getString(R.string.message_divide_currency_decimals, divider)
                         }
+                        mPendingDecimalRescale = PendingRescale(uri, contentValues, message)
+                        return
+                    } else {
+                        contentResolver.update(uri, contentValues, null, null)
+                        CurrencyManager.invalidateCache(this)
                     }
                 }
             }
-            setResult(Activity.RESULT_OK)
-            finish()
         }
+        setResult(Activity.RESULT_OK)
+        finish()
     }
 
     private fun onDelete() {
         val iso = mIso
         if (mMode == Mode.EDIT_ITEM && iso != null) {
             val uri = Uri.withAppendedPath(DataContentProvider.CONTENT_CURRENCIES, iso)
-            val resolver = contentResolver
             try {
-                resolver.delete(uri, null, null)
+                contentResolver.delete(uri, null, null)
                 CurrencyManager.invalidateCache(this)
                 setResult(Activity.RESULT_OK)
                 finish()
             } catch (e: SQLiteDataException) {
                 if (e.errorCode == Contract.ErrorCode.CURRENCY_IN_USE) {
-                    ThemedDialog.buildMaterialDialog(this)
-                        .setTitle(R.string.title_error)
-                        .setMessage(R.string.message_error_delete_currency)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    mDeleteErrorMessage = getString(R.string.message_error_delete_currency)
                 }
             }
         }
@@ -280,5 +427,9 @@ class NewEditCurrencyActivity : SinglePanelScrollActivity() {
     companion object {
         const val MODE = "NewEditCurrencyActivity::Mode"
         const val ISO = "NewEditCurrencyActivity::Iso"
+        private const val SS_NAME = "NewEditCurrencyActivity::State::Name"
+        private const val SS_ISO = "NewEditCurrencyActivity::State::Iso"
+        private const val SS_SYMBOL = "NewEditCurrencyActivity::State::Symbol"
+        private const val SS_DECIMALS = "NewEditCurrencyActivity::State::Decimals"
     }
 }

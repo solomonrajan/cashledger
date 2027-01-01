@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -22,122 +23,230 @@ package com.oriondev.moneywallet.ui.activity
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.ViewGroup
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Category
 import com.oriondev.moneywallet.picker.CategoryPicker
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.NonEmptyTextValidator
-import com.oriondev.moneywallet.ui.view.text.Validator
+import com.oriondev.moneywallet.ui.activity.NewEditItemActivity.Mode
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.CategoryAvatar
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorPickerRow
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorTextFieldCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.IconLoader
 
 /**
- * One rule, a snippet to look for in a transaction description and the category a transaction
- * holding it is filed under.
+ * Pure Jetpack Compose Material Design 3 Expressive screen for creating and editing category rules.
  */
-class NewEditCategoryRuleActivity : NewEditItemActivity(), CategoryPicker.Controller {
+class NewEditCategoryRuleActivity : ThemedActivity(), CategoryPicker.Controller {
 
-    private var mPatternEditText: MaterialEditText? = null
-    private var mCategoryEditText: MaterialEditText? = null
+    private var mMode: Mode = Mode.NEW_ITEM
+    private var mItemId: Long = -1L
     private var mCategoryPicker: CategoryPicker? = null
 
-    override fun onCreateHeaderView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_header_new_edit_category_rule, parent, true)
-        val patternEt: MaterialEditText = view.findViewById(R.id.pattern_edit_text)
-        mPatternEditText = patternEt
-        patternEt.addValidator(NonEmptyTextValidator(this, R.string.error_input_pattern_not_valid))
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    private var mPattern by mutableStateOf("")
+    private var mPatternError by mutableStateOf<String?>(null)
+    private var mCategory by mutableStateOf<Category?>(null)
+    private var mCategoryError by mutableStateOf<String?>(null)
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_new_edit_category_rule, parent, true)
-        val categoryEt: MaterialEditText = view.findViewById(R.id.category_edit_text)
-        mCategoryEditText = categoryEt
-        categoryEt.setTextViewMode(true)
-        categoryEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_category)
-            override fun isValid(charSequence: CharSequence): Boolean = mCategoryPicker?.isSelected == true
-            override fun autoValidate(): Boolean = false
-        })
-        categoryEt.setOnClickListener {
-            mCategoryPicker?.showPicker()
-        }
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
     }
 
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        super.onViewCreated(savedInstanceState)
-        var category: Category? = null
-        if (savedInstanceState == null && getMode() == Mode.EDIT_ITEM) {
-            val contentResolver = contentResolver
-            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORY_RULES, getItemId())
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntentExtras()
+        var initialCategory: Category? = null
+        if (savedInstanceState == null && mMode == Mode.EDIT_ITEM) {
+            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORY_RULES, mItemId)
             val projection = arrayOf(
                 Contract.CategoryRule.PATTERN,
                 Contract.CategoryRule.CATEGORY_ID
             )
             contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    mPatternEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.CategoryRule.PATTERN)))
-                    category = readCategory(
+                    mPattern = cursor.getString(cursor.getColumnIndexOrThrow(Contract.CategoryRule.PATTERN)).orEmpty()
+                    initialCategory = readCategory(
                         contentResolver,
                         cursor.getLong(cursor.getColumnIndexOrThrow(Contract.CategoryRule.CATEGORY_ID))
                     )
                 }
             }
+        } else if (savedInstanceState != null) {
+            mPattern = savedInstanceState.getString(SS_PATTERN).orEmpty()
         }
-        val fragmentManager = supportFragmentManager
-        mCategoryPicker = CategoryPicker.createPicker(fragmentManager, TAG_CATEGORY_PICKER, category)
+        mCategory = initialCategory
+        mCategoryPicker = CategoryPicker.createPicker(supportFragmentManager, TAG_CATEGORY_PICKER, initialCategory)
+
+        val titleRes = if (mMode == Mode.NEW_ITEM) {
+            R.string.title_activity_new_category_rule
+        } else {
+            R.string.title_activity_edit_category_rule
+        }
+
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                val itemSurface = segmentedListItemColor(MaterialTheme.colorScheme, isDark)
+                ExpressiveEditorScaffold(
+                    title = stringResource(id = titleRes),
+                    isDark = isDark,
+                    onNavigateBack = { finish() },
+                    onSaveClick = ::onSaveChanges
+                ) {
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.title_activity_category_rule_list))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ExpressiveEditorTextFieldCard(
+                            value = mPattern,
+                            onValueChange = { value ->
+                                mPattern = value
+                                if (mPatternError != null && value.isNotBlank()) {
+                                    mPatternError = null
+                                }
+                            },
+                            label = stringResource(id = R.string.hint_category_rule_pattern),
+                            errorText = mPatternError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                            shape = expressiveSegmentedShape(0, 2),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_search_black_24dp)
+                            }
+                        )
+                        ExpressiveEditorPickerRow(
+                            title = mCategory?.name ?: stringResource(id = R.string.hint_category),
+                            subtitle = if (mCategory != null) stringResource(id = R.string.hint_category) else null,
+                            errorText = mCategoryError,
+                            shape = expressiveSegmentedShape(1, 2),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                val selected = mCategory
+                                if (selected?.icon != null) {
+                                    CategoryAvatar(
+                                        icon = selected.icon,
+                                        size = 40.dp,
+                                        containerSurface = itemSurface,
+                                        isDarkSurface = isDark
+                                    )
+                                } else {
+                                    ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_table_large_24dp)
+                                }
+                            },
+                            onClick = { mCategoryPicker?.showPicker() }
+                        )
+                    }
+                }
+            }
+        }
     }
 
-    override fun getActivityTileRes(mode: Mode): Int {
-        return when (mode) {
-            Mode.NEW_ITEM -> R.string.title_activity_new_category_rule
-            Mode.EDIT_ITEM -> R.string.title_activity_edit_category_rule
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SS_PATTERN, mPattern)
+    }
+
+    private fun readIntentExtras() {
+        val callerIntent = intent ?: return
+        val modeExtra = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE, Mode::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE) as? Mode
+        }
+        if (modeExtra == Mode.EDIT_ITEM) {
+            mMode = Mode.EDIT_ITEM
+            mItemId = callerIntent.getLongExtra(NewEditItemActivity.ID, 0L)
+            if (mItemId <= 0L) {
+                throw RuntimeException("Trying to edit an item with an invalid id")
+            }
+        } else {
+            mMode = Mode.NEW_ITEM
+            mItemId = -1L
         }
     }
 
-    override fun onSaveChanges(mode: Mode) {
-        val patternValid = mPatternEditText?.validate() == true
-        val categoryValid = mCategoryEditText?.validate() == true
+    private fun onSaveChanges() {
+        var valid = true
+        if (mPattern.isBlank()) {
+            mPatternError = getString(R.string.error_input_pattern_not_valid)
+            valid = false
+        } else {
+            mPatternError = null
+        }
         val currentCategory = mCategoryPicker?.currentCategory
-        if (patternValid && categoryValid && currentCategory != null) {
-            val contentResolver = contentResolver
-            val contentValues = ContentValues().apply {
-                put(Contract.CategoryRule.PATTERN, mPatternEditText?.getTextAsString()?.trim() ?: "")
-                put(Contract.CategoryRule.CATEGORY_ID, currentCategory.id)
-            }
-            when (mode) {
-                Mode.NEW_ITEM -> {
-                    // no index is named, so the insert appends the rule after the ones stored
-                    contentResolver.insert(DataContentProvider.CONTENT_CATEGORY_RULES, contentValues)
-                }
-                Mode.EDIT_ITEM -> {
-                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORY_RULES, getItemId())
-                    contentResolver.update(uri, contentValues, null, null)
-                }
-            }
-            setResult(RESULT_OK)
-            finish()
+        if (currentCategory == null) {
+            mCategoryError = getString(R.string.error_input_missing_category)
+            valid = false
+        } else {
+            mCategoryError = null
         }
+        if (!valid || currentCategory == null) {
+            return
+        }
+
+        val contentValues = ContentValues().apply {
+            put(Contract.CategoryRule.PATTERN, mPattern.trim())
+            put(Contract.CategoryRule.CATEGORY_ID, currentCategory.id)
+        }
+        when (mMode) {
+            Mode.NEW_ITEM -> {
+                contentResolver.insert(DataContentProvider.CONTENT_CATEGORY_RULES, contentValues)
+            }
+            Mode.EDIT_ITEM -> {
+                val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORY_RULES, mItemId)
+                contentResolver.update(uri, contentValues, null, null)
+            }
+        }
+        setResult(RESULT_OK)
+        finish()
     }
 
     override fun onCategoryChanged(tag: String?, category: Category?) {
-        mCategoryEditText?.setText(category?.name)
+        mCategory = category
+        if (category != null) {
+            mCategoryError = null
+        }
     }
 
     companion object {
         private const val TAG_CATEGORY_PICKER = "NewEditCategoryRuleActivity::Tag::CategoryPicker"
+        private const val SS_PATTERN = "NewEditCategoryRuleActivity::State::Pattern"
 
-        /**
-         * The category a stored rule names, read in full so the picker opens on it.
-         *
-         * @param contentResolver resolver to read through.
-         * @param categoryId id the rule holds.
-         * @return the category, or null when it is no longer there.
-         */
         @JvmStatic
         private fun readCategory(contentResolver: ContentResolver, categoryId: Long): Category? {
             val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_CATEGORIES, categoryId)

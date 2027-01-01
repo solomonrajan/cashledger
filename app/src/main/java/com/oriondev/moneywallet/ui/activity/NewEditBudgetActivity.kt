@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -22,17 +23,33 @@ package com.oriondev.moneywallet.ui.activity
 import android.app.Activity
 import android.content.ContentUris
 import android.content.ContentValues
-import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.TextView
-import androidx.annotation.StringRes
-import androidx.fragment.app.FragmentManager
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.broadcast.RecurrenceBroadcastReceiver
 import com.oriondev.moneywallet.model.Category
@@ -50,9 +67,21 @@ import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.SQLiteDataException
 import com.oriondev.moneywallet.storage.database.SyncContentProvider
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.Validator
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.activity.NewEditItemActivity.Mode
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorPickerRow
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveHeroAmountCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSwitchRowCard
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
@@ -62,9 +91,10 @@ import java.util.Calendar
 import java.util.Date
 
 /**
- * Created by andrea on 06/03/18.
+ * Pure Jetpack Compose Material Design 3 Expressive screen for creating and editing budgets.
  */
-class NewEditBudgetActivity : NewEditItemActivity(),
+class NewEditBudgetActivity :
+    ThemedActivity(),
     MoneyPicker.Controller,
     BudgetTypePicker.Controller,
     CategoryPicker.MultiCategoryController,
@@ -72,15 +102,8 @@ class NewEditBudgetActivity : NewEditItemActivity(),
     RecurrencePicker.Controller,
     WalletPicker.MultiWalletController {
 
-    private var mCurrencyTextView: TextView? = null
-    private var mMoneyTextView: TextView? = null
-    private var mTypeEditText: MaterialEditText? = null
-    private var mCategoryEditText: MaterialEditText? = null
-    private var mRepeatCheckBox: CheckBox? = null
-    private var mRecurrenceEditText: MaterialEditText? = null
-    private var mStartDateEditText: MaterialEditText? = null
-    private var mEndDateEditText: MaterialEditText? = null
-    private var mWalletsEditText: MaterialEditText? = null
+    private var mMode: Mode = Mode.NEW_ITEM
+    private var mItemId: Long = -1L
 
     private var mMoneyPicker: MoneyPicker? = null
     private var mBudgetTypePicker: BudgetTypePicker? = null
@@ -91,218 +114,83 @@ class NewEditBudgetActivity : NewEditItemActivity(),
     private var mWalletsPicker: WalletPicker? = null
 
     private var mAnchored = false
-    private var mClosedPeriod = false
+    private var mClosedPeriod by mutableStateOf(false)
 
     private val mMoneyFormatter = MoneyFormatter.getInstance()
 
-    override fun onCreateHeaderView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_header_new_edit_money_item, parent, true)
-        mCurrencyTextView = view.findViewById(R.id.currency_text_view)
-        mMoneyTextView = view.findViewById(R.id.money_text_view)
-        mMoneyTextView?.setOnClickListener {
-            mMoneyPicker?.showPicker()
-        }
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    internal var moneyValue by mutableLongStateOf(0L)
+        private set
+    internal var currencyUnit by mutableStateOf<CurrencyUnit?>(null)
+        private set
+    internal var budgetType by mutableStateOf<Contract.BudgetType?>(null)
+        private set
+    internal var categoryText by mutableStateOf("")
+        private set
+    internal var repeats by mutableStateOf(false)
+        private set
+    internal var recurrenceText by mutableStateOf("")
+        private set
+    internal var startDate by mutableStateOf<Date?>(null)
+        private set
+    internal var endDate by mutableStateOf<Date?>(null)
+        private set
+    internal var walletsText by mutableStateOf("")
+        private set
+
+    private var mTypeError by mutableStateOf<String?>(null)
+    private var mCategoryError by mutableStateOf<String?>(null)
+    private var mRecurrenceError by mutableStateOf<String?>(null)
+    private var mStartDateError by mutableStateOf<String?>(null)
+    private var mEndDateError by mutableStateOf<String?>(null)
+    private var mWalletsError by mutableStateOf<String?>(null)
+    private var mDialogTitleRes by mutableStateOf<Int?>(null)
+    private var mDialogMessageRes by mutableStateOf<Int?>(null)
+
+    internal val isClosedPeriod: Boolean
+        get() = mClosedPeriod
+
+    internal val isCategoryFieldVisible: Boolean
+        get() = budgetType == Contract.BudgetType.CATEGORY
+
+    internal val isRecurrenceFieldVisible: Boolean
+        get() = repeats
+
+    internal val isStartEndDateFieldVisible: Boolean
+        get() = !repeats
+
+    internal val isRepeatToggleVisible: Boolean
+        get() = !mClosedPeriod
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_new_edit_budget, parent, true)
-        val typeEditText = view.findViewById<MaterialEditText>(R.id.type_edit_text)
-        val categoryEditText = view.findViewById<MaterialEditText>(R.id.category_edit_text)
-        val repeatCheckBox = view.findViewById<CheckBox>(R.id.repeat_checkbox)
-        val recurrenceEditText = view.findViewById<MaterialEditText>(R.id.recurrence_edit_text)
-        val startDateEditText = view.findViewById<MaterialEditText>(R.id.start_date_edit_text)
-        val endDateEditText = view.findViewById<MaterialEditText>(R.id.end_date_edit_text)
-        val walletsEditText = view.findViewById<MaterialEditText>(R.id.wallets_edit_text)
-
-        mTypeEditText = typeEditText
-        mCategoryEditText = categoryEditText
-        mRepeatCheckBox = repeatCheckBox
-        mRecurrenceEditText = recurrenceEditText
-        mStartDateEditText = startDateEditText
-        mEndDateEditText = endDateEditText
-        mWalletsEditText = walletsEditText
-
-        typeEditText.setTextViewMode(true)
-        categoryEditText.setTextViewMode(true)
-        recurrenceEditText.setTextViewMode(true)
-        startDateEditText.setTextViewMode(true)
-        endDateEditText.setTextViewMode(true)
-        walletsEditText.setTextViewMode(true)
-
-        repeatCheckBox.setOnCheckedChangeListener { _, isChecked ->
-            recurrenceEditText.visibility = if (isChecked) View.VISIBLE else View.GONE
-            startDateEditText.visibility = if (isChecked) View.GONE else View.VISIBLE
-            endDateEditText.visibility = if (isChecked) View.GONE else View.VISIBLE
-        }
-        repeatCheckBox.setOnClickListener {
-            val startDate = mStartDatePicker?.currentDateTime
-            if (repeatCheckBox.isChecked && startDate != null &&
-                !mAnchored && mRecurrencePicker?.isChosen != true
-            ) {
-                mRecurrencePicker?.currentSettings = rebuiltOn(startDate)
-            }
-        }
-
-        typeEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_budget_type)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mBudgetTypePicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        walletsEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_multiple_wallets)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mWalletsPicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        walletsEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_currency_not_valid)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                val currentWallets = mWalletsPicker?.currentWallets ?: return true
-                for (wallet in currentWallets) {
-                    if (wallet.currency == null) {
-                        return false
-                    }
-                }
-                return true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        walletsEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_invalid_multiple_wallets)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                var currencyUnit: CurrencyUnit? = null
-                val wallets = mWalletsPicker?.currentWallets ?: return true
-                for (wallet in wallets) {
-                    if (currencyUnit == null) {
-                        currencyUnit = wallet.currency
-                    } else if (currencyUnit != wallet.currency) {
-                        return false
-                    }
-                }
-                return true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        recurrenceEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_invalid_budget_recurrence)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return getRepeatingPeriod() != null
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        startDateEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_start_date)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mStartDatePicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        endDateEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_end_date)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mEndDatePicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        startDateEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_invalid_date_range)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                val start = mStartDatePicker?.currentDateTime
-                val end = mEndDatePicker?.currentDateTime
-                return start != null && end != null && start.time <= end.time
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        categoryEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_categories)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mCategoryPicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        typeEditText.setOnClickListener {
-            mBudgetTypePicker?.showPicker()
-        }
-        categoryEditText.setOnClickListener {
-            mCategoryPicker?.showMultiPicker()
-        }
-        recurrenceEditText.setOnClickListener {
-            mRecurrencePicker?.showPicker()
-        }
-        startDateEditText.setOnClickListener {
-            mStartDatePicker?.showDatePicker()
-        }
-        endDateEditText.setOnClickListener {
-            mEndDatePicker?.showDatePicker()
-        }
-        walletsEditText.setOnClickListener {
-            mWalletsPicker?.showMultiWalletPicker()
-        }
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
     }
 
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        super.onViewCreated(savedInstanceState)
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntentExtras()
+
         var money = 0L
         var type: Contract.BudgetType? = null
         var categories: Array<Category>? = null
-        var startDate: Date? = null
-        var endDate: Date? = null
+        var initialStartDate: Date? = null
+        var initialEndDate: Date? = null
         var rule: String? = null
         var ruleStart: Date? = null
         var wallets: Array<Wallet>? = null
 
         if (savedInstanceState == null) {
-            val contentResolver = contentResolver
-            if (getMode() == Mode.EDIT_ITEM) {
-                var uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_BUDGETS, getItemId())
+            if (mMode == Mode.EDIT_ITEM) {
+                var uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_BUDGETS, mItemId)
                 val projection = arrayOf(
                     Contract.Budget.TYPE,
                     Contract.Budget.CATEGORY_ID,
@@ -315,20 +203,18 @@ class NewEditBudgetActivity : NewEditItemActivity(),
                     Contract.Budget.RULE,
                     Contract.Budget.RULE_START
                 )
-                val cursor = contentResolver.query(uri, projection, null, null, null)
-                if (cursor != null) {
+                contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         type = Contract.BudgetType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Budget.TYPE)))
                         money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Budget.MONEY))
-                        startDate = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.START_DATE)))
-                        endDate = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.END_DATE)))
+                        initialStartDate = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.START_DATE)))
+                        initialEndDate = DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.END_DATE)))
                         rule = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.RULE))
                         val ruleStartString = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.RULE_START))
                         if (ruleStartString != null) {
                             ruleStart = DateUtils.getDateFromSQLDateString(ruleStartString)
                         }
                     }
-                    cursor.close()
                 }
 
                 if (type == Contract.BudgetType.CATEGORY) {
@@ -339,31 +225,26 @@ class NewEditBudgetActivity : NewEditItemActivity(),
                         Contract.Category.ICON,
                         Contract.Category.TYPE
                     )
-                    val categoryCursor = contentResolver.query(
+                    contentResolver.query(
                         categoriesUri,
                         categoryProjection,
                         null,
                         null,
                         Contract.Category.ID + " ASC"
-                    )
-                    if (categoryCursor != null) {
-                        val count = categoryCursor.count
-                        val list = ArrayList<Category>(count)
-                        for (i in 0 until count) {
-                            if (categoryCursor.moveToPosition(i)) {
-                                list.add(
-                                    Category(
-                                        categoryCursor.getLong(categoryCursor.getColumnIndexOrThrow(Contract.Category.ID)),
-                                        categoryCursor.getString(categoryCursor.getColumnIndexOrThrow(Contract.Category.NAME)),
-                                        IconLoader.parse(categoryCursor.getString(categoryCursor.getColumnIndexOrThrow(Contract.Category.ICON))),
-                                        Contract.CategoryType.fromValue(categoryCursor.getInt(categoryCursor.getColumnIndexOrThrow(Contract.Category.TYPE)))
-                                            ?: Contract.CategoryType.EXPENSE
-                                    )
+                    )?.use { cursor ->
+                        val list = ArrayList<Category>(cursor.count)
+                        while (cursor.moveToNext()) {
+                            list.add(
+                                Category(
+                                    cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Category.ID)),
+                                    cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.NAME)),
+                                    IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Category.ICON))),
+                                    Contract.CategoryType.fromValue(cursor.getInt(cursor.getColumnIndexOrThrow(Contract.Category.TYPE)))
+                                        ?: Contract.CategoryType.EXPENSE
                                 )
-                            }
+                            )
                         }
                         categories = list.toTypedArray()
-                        categoryCursor.close()
                     }
                 }
 
@@ -375,34 +256,29 @@ class NewEditBudgetActivity : NewEditItemActivity(),
                     Contract.Wallet.CURRENCY,
                     Contract.Wallet.START_MONEY
                 )
-                val walletCursor = contentResolver.query(uri, walletProjection, null, null, null)
-                if (walletCursor != null) {
-                    if (walletCursor.moveToFirst()) {
-                        val count = walletCursor.count
-                        val list = ArrayList<Wallet>(count)
-                        var i = 0
-                        while (walletCursor.moveToPosition(i) && i < count) {
-                            list.add(
-                                Wallet(
-                                    walletCursor.getLong(walletCursor.getColumnIndexOrThrow(Contract.Wallet.ID)),
-                                    walletCursor.getString(walletCursor.getColumnIndexOrThrow(Contract.Wallet.NAME)),
-                                    IconLoader.parse(walletCursor.getString(walletCursor.getColumnIndexOrThrow(Contract.Wallet.ICON))),
-                                    CurrencyManager.getCurrency(walletCursor.getString(walletCursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY))),
-                                    walletCursor.getLong(walletCursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)),
-                                    0L
-                                )
+                contentResolver.query(uri, walletProjection, null, null, null)?.use { cursor ->
+                    val list = ArrayList<Wallet>(cursor.count)
+                    while (cursor.moveToNext()) {
+                        list.add(
+                            Wallet(
+                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.ID)),
+                                cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.NAME)),
+                                IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.ICON))),
+                                CurrencyManager.getCurrency(cursor.getString(cursor.getColumnIndexOrThrow(Contract.Wallet.CURRENCY))),
+                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.START_MONEY)),
+                                0L
                             )
-                            i++
-                        }
+                        )
+                    }
+                    if (list.isNotEmpty()) {
                         wallets = list.toTypedArray()
                     }
-                    walletCursor.close()
                 }
             } else {
                 type = Contract.BudgetType.EXPENSES
                 val calendar = Calendar.getInstance()
-                startDate = calendar.time
-                endDate = DateUtils.addMonths(calendar, 1)
+                initialStartDate = calendar.time
+                initialEndDate = DateUtils.addMonths(calendar, 1)
                 val projection = arrayOf(
                     Contract.Wallet.ID,
                     Contract.Wallet.NAME,
@@ -412,14 +288,12 @@ class NewEditBudgetActivity : NewEditItemActivity(),
                     Contract.Wallet.TOTAL_MONEY
                 )
                 val currentWallet = PreferenceManager.getCurrentWallet()
-                val cursor: Cursor? = if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
-                    val uri = DataContentProvider.CONTENT_WALLETS
-                    contentResolver.query(uri, projection, null, null, null)
+                val walletUri = if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
+                    DataContentProvider.CONTENT_WALLETS
                 } else {
-                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, currentWallet)
-                    contentResolver.query(uri, projection, null, null, null)
+                    ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, currentWallet)
                 }
-                if (cursor != null) {
+                contentResolver.query(walletUri, projection, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         wallets = arrayOf(
                             Wallet(
@@ -432,77 +306,339 @@ class NewEditBudgetActivity : NewEditItemActivity(),
                             )
                         )
                     }
-                    cursor.close()
                 }
             }
         }
 
-        val fragmentManager: FragmentManager = supportFragmentManager
-        mMoneyPicker = MoneyPicker.createPicker(fragmentManager, TAG_MONEY_PICKER, null, money)
-        mBudgetTypePicker = BudgetTypePicker.createPicker(fragmentManager, TAG_BUDGET_TYPE_PICKER, type)
-        mCategoryPicker = CategoryPicker.createPicker(fragmentManager, TAG_CATEGORY_PICKER, categories)
-        mStartDatePicker = DateTimePicker.createPicker(fragmentManager, TAG_START_DATE_PICKER, startDate)
-        mEndDatePicker = DateTimePicker.createPicker(fragmentManager, TAG_END_DATE_PICKER, endDate)
-        mWalletsPicker = WalletPicker.createPicker(fragmentManager, TAG_WALLETS_PICKER, wallets)
+        val fm = supportFragmentManager
+        mMoneyPicker = MoneyPicker.createPicker(fm, TAG_MONEY_PICKER, wallets?.firstOrNull()?.currency, money)
+        mBudgetTypePicker = BudgetTypePicker.createPicker(fm, TAG_BUDGET_TYPE_PICKER, type)
+        mCategoryPicker = CategoryPicker.createPicker(fm, TAG_CATEGORY_PICKER, categories)
+        mStartDatePicker = DateTimePicker.createPicker(fm, TAG_START_DATE_PICKER, initialStartDate)
+        mEndDatePicker = DateTimePicker.createPicker(fm, TAG_END_DATE_PICKER, initialEndDate)
+        mWalletsPicker = WalletPicker.createPicker(fm, TAG_WALLETS_PICKER, wallets)
 
-        val recurrenceStartDate = ruleStart ?: (startDate ?: Date())
-        val repeats = rule != null && RecurrenceSetting.periodEnd(rule, recurrenceStartDate, recurrenceStartDate) != null
-        val recurrenceSetting = if (repeats && rule != null) {
-            RecurrenceSetting(recurrenceStartDate, rule)
+        val recurrenceStartDate = ruleStart ?: (initialStartDate ?: Date())
+        val savedRule = rule
+        val initialRepeats = savedRule != null && RecurrenceSetting.periodEnd(savedRule, recurrenceStartDate, recurrenceStartDate) != null
+        val recurrenceSetting = if (initialRepeats && savedRule != null) {
+            RecurrenceSetting(recurrenceStartDate, savedRule)
         } else {
             monthlyOn(recurrenceStartDate)
         }
-
-        mRecurrencePicker = RecurrencePicker.createPicker(fragmentManager, TAG_RECURRENCE_PICKER, recurrenceSetting, false, true)
+        mRecurrencePicker = RecurrencePicker.createPicker(fm, TAG_RECURRENCE_PICKER, recurrenceSetting, false, true)
 
         if (savedInstanceState == null) {
             mAnchored = ruleStart != null
-            mRepeatCheckBox?.isChecked = repeats
-            mClosedPeriod = !repeats && isSupersededPeriod()
+            repeats = initialRepeats
+            mClosedPeriod = !initialRepeats && isSupersededPeriod()
         } else {
             mAnchored = savedInstanceState.getBoolean(SS_ANCHORED, false)
             mClosedPeriod = savedInstanceState.getBoolean(SS_CLOSED_PERIOD, false)
+            repeats = savedInstanceState.getBoolean(SS_REPEATS, false)
         }
 
-        if (mClosedPeriod) {
-            mRepeatCheckBox?.visibility = View.GONE
+        moneyValue = money
+        budgetType = type
+        categoryText = categories?.joinToString(", ") { it.name.orEmpty() }.orEmpty()
+        startDate = initialStartDate
+        endDate = initialEndDate
+        walletsText = wallets?.joinToString(", ") { it.name.orEmpty() }.orEmpty()
+        currencyUnit = wallets?.firstOrNull()?.currency
+        recurrenceText = scheduleToSave().getUserReadableString(this)
+
+        val titleRes = if (mMode == Mode.NEW_ITEM) {
+            R.string.title_activity_new_budget
+        } else {
+            R.string.title_activity_edit_budget
+        }
+
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                val colorScheme = MaterialTheme.colorScheme
+                val itemSurface = segmentedListItemColor(colorScheme, isDark)
+                val formattedAmount = mMoneyFormatter.getNotTintedString(currencyUnit, moneyValue)
+                val startText = startDate?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
+                val endText = endDate?.let { DateFormatter.getFormattedDate(it) }.orEmpty()
+
+                val typeLabelRes = when (budgetType) {
+                    Contract.BudgetType.INCOMES -> R.string.hint_incomes
+                    Contract.BudgetType.EXPENSES -> R.string.hint_expenses
+                    Contract.BudgetType.CATEGORY -> R.string.hint_category
+                    null -> R.string.hint_type
+                }
+
+                ExpressiveEditorScaffold(
+                    title = stringResource(id = titleRes),
+                    isDark = isDark,
+                    onNavigateBack = { finish() },
+                    onSaveClick = ::triggerSave
+                ) {
+                    ExpressiveHeroAmountCard(
+                        amountText = formattedAmount,
+                        amountLabel = stringResource(id = typeLabelRes),
+                        subtitle = walletsText.ifBlank { null },
+                        onAmountClick = { mMoneyPicker?.showPicker() },
+                        leadingContent = {
+                            ExpressiveShapeBadge(
+                                index = 0,
+                                iconRes = R.drawable.ic_coin_24dp,
+                                containerColor = colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                                contentColor = colorScheme.onPrimaryContainer
+                            )
+                        }
+                    )
+
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.hint_type))
+                    val typeOptions = listOf(
+                        Contract.BudgetType.EXPENSES to stringResource(id = R.string.hint_expenses),
+                        Contract.BudgetType.INCOMES to stringResource(id = R.string.hint_incomes),
+                        Contract.BudgetType.CATEGORY to stringResource(id = R.string.hint_category)
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        typeOptions.forEachIndexed { index, (optionType, label) ->
+                            SegmentedButton(
+                                selected = budgetType == optionType,
+                                onClick = {
+                                    mBudgetTypePicker?.onBudgetTypeSelected(optionType)
+                                    budgetType = optionType
+                                    mTypeError = null
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = typeOptions.size),
+                                label = { Text(text = label, maxLines = 1) }
+                            )
+                        }
+                    }
+                    if (!mTypeError.isNullOrBlank()) {
+                        Text(
+                            text = mTypeError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.error
+                        )
+                    }
+
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.menu_budget))
+                    val showCategory = budgetType == Contract.BudgetType.CATEGORY
+                    val showRepeat = !mClosedPeriod
+                    val periodRowCount = if (repeats) 1 else 2
+                    val totalRows = 1 + (if (showCategory) 1 else 0) + (if (showRepeat) 1 else 0) + periodRowCount
+                    var cursor = 0
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ExpressiveEditorPickerRow(
+                            title = walletsText.ifBlank { stringResource(id = R.string.hint_wallets) },
+                            subtitle = stringResource(id = R.string.hint_wallets),
+                            errorText = mWalletsError,
+                            shape = expressiveSegmentedShape(cursor++, totalRows),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_icon_account_balance_wallet)
+                            },
+                            onClick = { mWalletsPicker?.showMultiWalletPicker() }
+                        )
+                        if (showCategory) {
+                            ExpressiveEditorPickerRow(
+                                title = categoryText.ifBlank { stringResource(id = R.string.hint_categories) },
+                                subtitle = stringResource(id = R.string.hint_categories),
+                                errorText = mCategoryError,
+                                shape = expressiveSegmentedShape(cursor++, totalRows),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_table_large_24dp)
+                                },
+                                onClick = { mCategoryPicker?.showMultiPicker() }
+                            )
+                        }
+                        if (showRepeat) {
+                            ExpressiveSwitchRowCard(
+                                title = stringResource(id = R.string.hint_budget_repeat),
+                                checked = repeats,
+                                onCheckedChange = ::setRepeatChecked,
+                                shape = expressiveSegmentedShape(cursor++, totalRows),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_restore_24dp)
+                                }
+                            )
+                        }
+                        if (repeats) {
+                            ExpressiveEditorPickerRow(
+                                title = recurrenceText.ifBlank { stringResource(id = R.string.hint_recurrence) },
+                                subtitle = stringResource(id = R.string.hint_recurrence),
+                                errorText = mRecurrenceError,
+                                shape = expressiveSegmentedShape(cursor++, totalRows),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 3, iconRes = R.drawable.ic_date_range_black_24dp)
+                                },
+                                onClick = { mRecurrencePicker?.showPicker() }
+                            )
+                        } else {
+                            ExpressiveEditorPickerRow(
+                                title = startText.ifBlank { stringResource(id = R.string.hint_start_date) },
+                                subtitle = stringResource(id = R.string.hint_start_date),
+                                errorText = mStartDateError,
+                                shape = expressiveSegmentedShape(cursor++, totalRows),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 3, iconRes = R.drawable.ic_date_range_black_24dp)
+                                },
+                                onClick = { mStartDatePicker?.showDatePicker() }
+                            )
+                            ExpressiveEditorPickerRow(
+                                title = endText.ifBlank { stringResource(id = R.string.hint_end_date) },
+                                subtitle = stringResource(id = R.string.hint_end_date),
+                                errorText = mEndDateError,
+                                shape = expressiveSegmentedShape(cursor++, totalRows),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 4, iconRes = R.drawable.ic_event_24dp)
+                                },
+                                onClick = { mEndDatePicker?.showDatePicker() }
+                            )
+                        }
+                    }
+                }
+
+                val dlgTitle = mDialogTitleRes
+                val dlgMessage = mDialogMessageRes
+                if (dlgTitle != null && dlgMessage != null) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            mDialogTitleRes = null
+                            mDialogMessageRes = null
+                        },
+                        shape = RoundedCornerShape(28.dp),
+                        title = { Text(text = stringResource(id = dlgTitle)) },
+                        text = { Text(text = stringResource(id = dlgMessage)) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    mDialogTitleRes = null
+                                    mDialogMessageRes = null
+                                },
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(text = stringResource(id = android.R.string.ok))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    internal fun setRepeatChecked(checked: Boolean) {
+        repeats = checked
+        val start = mStartDatePicker?.currentDateTime
+        if (checked && start != null && !mAnchored && mRecurrencePicker?.isChosen != true) {
+            mRecurrencePicker?.currentSettings = rebuiltOn(start)
+        }
+    }
+
+    internal fun triggerSave() {
+        onSaveChanges(mMode)
+    }
+
+    internal fun validateType(): Boolean {
+        val ok = mBudgetTypePicker?.isSelected == true
+        mTypeError = if (ok) null else getString(R.string.error_input_missing_budget_type)
+        return ok
+    }
+
+    internal fun validateWallets(): Boolean {
+        val currentWallets = mWalletsPicker?.currentWallets
+        mWalletsError = when {
+            mWalletsPicker?.isSelected != true || currentWallets.isNullOrEmpty() -> {
+                getString(R.string.error_input_missing_multiple_wallets)
+            }
+            currentWallets.any { it.currency == null } -> {
+                getString(R.string.error_input_currency_not_valid)
+            }
+            currentWallets.map { it.currency }.distinct().size > 1 -> {
+                getString(R.string.error_input_invalid_multiple_wallets)
+            }
+            else -> null
+        }
+        return mWalletsError == null
+    }
+
+    internal fun validateRecurrence(): Boolean {
+        val ok = getRepeatingPeriod() != null
+        mRecurrenceError = if (ok) null else getString(R.string.error_input_invalid_budget_recurrence)
+        return ok
+    }
+
+    internal fun validateStartDate(): Boolean {
+        val start = mStartDatePicker?.currentDateTime
+        val end = mEndDatePicker?.currentDateTime
+        mStartDateError = when {
+            mStartDatePicker?.isSelected != true || start == null -> getString(R.string.error_input_missing_start_date)
+            end != null && start.time > end.time -> getString(R.string.error_input_invalid_date_range)
+            else -> null
+        }
+        return mStartDateError == null
+    }
+
+    internal fun validateEndDate(): Boolean {
+        val ok = mEndDatePicker?.isSelected == true
+        mEndDateError = if (ok) null else getString(R.string.error_input_missing_end_date)
+        return ok
+    }
+
+    internal fun validateCategories(): Boolean {
+        val ok = mCategoryPicker?.isSelected == true
+        mCategoryError = if (ok) null else getString(R.string.error_input_missing_categories)
+        return ok
+    }
+
+    internal fun getLastDialogMessageRes(): Int? = mDialogMessageRes
+
+    private fun readIntentExtras() {
+        val callerIntent = intent ?: return
+        val modeExtra = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE, Mode::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE) as? Mode
+        }
+        if (modeExtra == Mode.EDIT_ITEM) {
+            mMode = Mode.EDIT_ITEM
+            mItemId = callerIntent.getLongExtra(NewEditItemActivity.ID, 0L)
+            if (mItemId <= 0L) {
+                throw RuntimeException("Trying to edit an item with an invalid id")
+            }
+        } else {
+            mMode = Mode.NEW_ITEM
+            mItemId = -1L
         }
     }
 
     private fun isSupersededPeriod(): Boolean {
-        if (getMode() != Mode.EDIT_ITEM) {
+        if (mMode != Mode.EDIT_ITEM) {
             return false
         }
         val uuid = storedColumn(Contract.BUDGET_UUID) ?: return false
         val chain = Contract.budgetChainOf(uuid)
         val selectionArgs = arrayOf(
-            getItemId().toString(),
+            mItemId.toString(),
             likeLiteral(chain) + ":%",
             uuid
         )
-        val cursor = contentResolver.query(
+        return contentResolver.query(
             SyncContentProvider.CONTENT_BUDGET,
             arrayOf(Contract.Budget.ID),
             Contract.LATER_PERIOD_OF_CHAIN_SELECTION,
             selectionArgs,
             null
-        )
-        if (cursor != null) {
-            try {
-                return cursor.moveToFirst()
-            } finally {
-                cursor.close()
-            }
-        }
-        return false
+        )?.use { cursor -> cursor.moveToFirst() } ?: false
     }
 
-    private fun scheduleToSave(): RecurrenceSetting {
-        return rebuiltOn(anchorToSave())
-    }
+    private fun scheduleToSave(): RecurrenceSetting = rebuiltOn(anchorToSave())
 
     private fun anchorToSave(): Date {
-        if (getMode() == Mode.EDIT_ITEM) {
+        if (mMode == Mode.EDIT_ITEM) {
             val stored = storedColumn(Contract.Budget.RULE_START)
             if (stored != null) {
                 val date = DateUtils.getDateFromSQLDateString(stored)
@@ -517,23 +653,15 @@ class NewEditBudgetActivity : NewEditItemActivity(),
     }
 
     private fun storedColumn(column: String): String? {
-        val cursor = contentResolver.query(
+        return contentResolver.query(
             SyncContentProvider.CONTENT_BUDGET,
             arrayOf(column),
             Contract.Budget.ID + " = ?",
-            arrayOf(getItemId().toString()),
+            arrayOf(mItemId.toString()),
             null
-        )
-        if (cursor != null) {
-            try {
-                if (cursor.moveToFirst()) {
-                    return cursor.getString(cursor.getColumnIndexOrThrow(column))
-                }
-            } finally {
-                cursor.close()
-            }
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(column)) else null
         }
-        return null
     }
 
     private fun getRepeatingPeriod(): Array<Date>? {
@@ -558,44 +686,39 @@ class NewEditBudgetActivity : NewEditItemActivity(),
         val rule = schedule.rule
         val anchor = schedule.getStartDate()
         if (mode == Mode.EDIT_ITEM) {
-            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_BUDGETS, getItemId())
+            val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_BUDGETS, mItemId)
             val projection = arrayOf(
                 Contract.Budget.START_DATE,
                 Contract.Budget.END_DATE,
                 Contract.Budget.RULE,
                 Contract.Budget.RULE_START
             )
-            val cursor = contentResolver.query(uri, projection, null, null, null)
-            if (cursor != null) {
-                try {
-                    if (cursor.moveToFirst()) {
-                        val storedStart = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.START_DATE))
-                        val storedEnd = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.END_DATE))
-                        val storedRule = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.RULE))
-                        val storedRuleStart = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.RULE_START))
-                        val scheduleHeld = TextUtils.equals(rule, storedRule) &&
-                            TextUtils.equals(DateUtils.getSQLDateString(anchor), storedRuleStart)
-                        if (scheduleHeld) {
-                            val start = DateUtils.getDateFromSQLDateString(storedStart)
-                            val end = DateUtils.getDateFromSQLDateString(storedEnd)
-                            if (start != null && end != null) {
-                                return arrayOf(start, end)
-                            }
-                        }
-                        val fieldStart = mStartDatePicker?.currentDateTime
-                        val periodStart = fieldStart ?: DateUtils.getDateFromSQLDateString(storedStart)
-                        val periodEnd = if (periodStart != null) RecurrenceSetting.periodEnd(rule, anchor, periodStart) else null
-                        if (periodStart != null && periodEnd != null) {
-                            return arrayOf(periodStart, periodEnd)
-                        }
-                        val startFallback = DateUtils.getDateFromSQLDateString(storedStart)
-                        val endFallback = DateUtils.getDateFromSQLDateString(storedEnd)
-                        if (startFallback != null && endFallback != null) {
-                            return arrayOf(startFallback, endFallback)
+            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val storedStart = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.START_DATE))
+                    val storedEnd = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.END_DATE))
+                    val storedRule = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.RULE))
+                    val storedRuleStart = cursor.getString(cursor.getColumnIndexOrThrow(Contract.Budget.RULE_START))
+                    val scheduleHeld = TextUtils.equals(rule, storedRule) &&
+                        TextUtils.equals(DateUtils.getSQLDateString(anchor), storedRuleStart)
+                    if (scheduleHeld) {
+                        val start = DateUtils.getDateFromSQLDateString(storedStart)
+                        val end = DateUtils.getDateFromSQLDateString(storedEnd)
+                        if (start != null && end != null) {
+                            return arrayOf(start, end)
                         }
                     }
-                } finally {
-                    cursor.close()
+                    val fieldStart = mStartDatePicker?.currentDateTime
+                    val periodStart = fieldStart ?: DateUtils.getDateFromSQLDateString(storedStart)
+                    val periodEnd = if (periodStart != null) RecurrenceSetting.periodEnd(rule, anchor, periodStart) else null
+                    if (periodStart != null && periodEnd != null) {
+                        return arrayOf(periodStart, periodEnd)
+                    }
+                    val startFallback = DateUtils.getDateFromSQLDateString(storedStart)
+                    val endFallback = DateUtils.getDateFromSQLDateString(storedEnd)
+                    if (startFallback != null && endFallback != null) {
+                        return arrayOf(startFallback, endFallback)
+                    }
                 }
             }
         }
@@ -606,190 +729,136 @@ class NewEditBudgetActivity : NewEditItemActivity(),
         super.onSaveInstanceState(outState)
         outState.putBoolean(SS_ANCHORED, mAnchored)
         outState.putBoolean(SS_CLOSED_PERIOD, mClosedPeriod)
-    }
-
-    @StringRes
-    override fun getActivityTileRes(mode: Mode): Int {
-        return when (mode) {
-            Mode.NEW_ITEM -> R.string.title_activity_new_budget
-            Mode.EDIT_ITEM -> R.string.title_activity_edit_budget
-        }
+        outState.putBoolean(SS_REPEATS, repeats)
     }
 
     private fun validate(): Boolean {
-        val datesValid = if (mRepeatCheckBox?.isChecked == true) {
-            mRecurrenceEditText?.validate() == true
+        val typeOk = validateType()
+        val walletsOk = validateWallets()
+        val datesOk = if (repeats) {
+            validateRecurrence()
         } else {
-            mStartDateEditText?.validate() == true && mEndDateEditText?.validate() == true
+            val s = validateStartDate()
+            val e = validateEndDate()
+            s && e
         }
-        val categoryValid = mBudgetTypePicker?.currentType != Contract.BudgetType.CATEGORY ||
-            mCategoryEditText?.validate() == true
-        return mTypeEditText?.validate() == true &&
-            mWalletsEditText?.validate() == true &&
-            datesValid &&
-            categoryValid
+        val categoryOk = mBudgetTypePicker?.currentType != Contract.BudgetType.CATEGORY || validateCategories()
+        return typeOk && walletsOk && datesOk && categoryOk
     }
 
-    override fun onSaveChanges(mode: Mode) {
-        if (validate()) {
-            val budgetType = mBudgetTypePicker?.currentType ?: return
-            val contentValues = ContentValues().apply {
-                put(Contract.Budget.TYPE, budgetType.value)
-                if (budgetType == Contract.BudgetType.CATEGORY) {
-                    put(Contract.Budget.CATEGORY_IDS, Contract.getObjectIds(mCategoryPicker?.currentCategories))
-                } else {
-                    putNull(Contract.Budget.CATEGORY_IDS)
-                    putNull(Contract.Budget.CATEGORY_ID)
-                }
-                if (mRepeatCheckBox?.isChecked == true && isSupersededPeriod()) {
-                    ThemedDialog.buildMaterialDialog(this@NewEditBudgetActivity)
-                        .setTitle(R.string.title_warning)
-                        .setMessage(R.string.message_budget_period_superseded)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
-                    return
-                }
-                if (mRepeatCheckBox?.isChecked == true) {
-                    val period = periodToSave(mode)
-                    if (period != null && period.size >= 2) {
-                        put(Contract.Budget.START_DATE, DateUtils.getSQLDateString(period[0]))
-                        put(Contract.Budget.END_DATE, DateUtils.getSQLDateString(period[1]))
-                    }
-                    val schedule = scheduleToSave()
-                    put(Contract.Budget.RULE, schedule.rule)
-                    put(Contract.Budget.RULE_START, DateUtils.getSQLDateString(schedule.getStartDate()))
-                } else {
-                    val startDate = mStartDatePicker?.currentDateTime
-                    val endDate = mEndDatePicker?.currentDateTime
-                    put(Contract.Budget.START_DATE, startDate?.let { DateUtils.getSQLDateString(it) })
-                    put(Contract.Budget.END_DATE, endDate?.let { DateUtils.getSQLDateString(it) })
-                    putNull(Contract.Budget.RULE)
-                    if (!isSupersededPeriod()) {
-                        putNull(Contract.Budget.RULE_START)
-                    }
-                }
-                put(Contract.Budget.MONEY, mMoneyPicker?.currentMoney ?: 0L)
-                put(Contract.Budget.WALLET_IDS, Contract.getObjectIds(mWalletsPicker?.currentWallets))
+    private fun onSaveChanges(mode: Mode) {
+        if (!validate()) {
+            return
+        }
+        val type = mBudgetTypePicker?.currentType ?: return
+        val contentValues = ContentValues().apply {
+            put(Contract.Budget.TYPE, type.value)
+            if (type == Contract.BudgetType.CATEGORY) {
+                put(Contract.Budget.CATEGORY_IDS, Contract.getObjectIds(mCategoryPicker?.currentCategories))
+            } else {
+                putNull(Contract.Budget.CATEGORY_IDS)
+                putNull(Contract.Budget.CATEGORY_ID)
             }
-            val contentResolver = contentResolver
-            try {
-                when (mode) {
-                    Mode.NEW_ITEM -> {
-                        contentResolver.insert(DataContentProvider.CONTENT_BUDGETS, contentValues)
-                    }
-                    Mode.EDIT_ITEM -> {
-                        val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_BUDGETS, getItemId())
-                        contentResolver.update(uri, contentValues, null, null)
-                    }
-                }
-            } catch (e: SQLiteDataException) {
-                var contentRes = 0
-                when (e.errorCode) {
-                    Contract.ErrorCode.WALLETS_NOT_FOUND -> {
-                        contentRes = R.string.error_input_missing_multiple_wallets
-                    }
-                    Contract.ErrorCode.WALLETS_NOT_CONSISTENT -> {
-                        contentRes = R.string.error_input_invalid_multiple_wallets
-                    }
-                }
-                if (contentRes != 0) {
-                    ThemedDialog.buildMaterialDialog(this)
-                        .setTitle(R.string.title_error)
-                        .setMessage(contentRes)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
-                }
+            if (repeats && isSupersededPeriod()) {
+                mDialogTitleRes = R.string.title_warning
+                mDialogMessageRes = R.string.message_budget_period_superseded
                 return
             }
-            RecurrenceBroadcastReceiver.scheduleRecurrenceTask(this)
-            setResult(Activity.RESULT_OK)
-            finish()
+            if (repeats) {
+                val period = periodToSave(mode)
+                if (period != null && period.size >= 2) {
+                    put(Contract.Budget.START_DATE, DateUtils.getSQLDateString(period[0]))
+                    put(Contract.Budget.END_DATE, DateUtils.getSQLDateString(period[1]))
+                }
+                val schedule = scheduleToSave()
+                put(Contract.Budget.RULE, schedule.rule)
+                put(Contract.Budget.RULE_START, DateUtils.getSQLDateString(schedule.getStartDate()))
+            } else {
+                val start = mStartDatePicker?.currentDateTime
+                val end = mEndDatePicker?.currentDateTime
+                put(Contract.Budget.START_DATE, start?.let { DateUtils.getSQLDateString(it) })
+                put(Contract.Budget.END_DATE, end?.let { DateUtils.getSQLDateString(it) })
+                putNull(Contract.Budget.RULE)
+                if (!isSupersededPeriod()) {
+                    putNull(Contract.Budget.RULE_START)
+                }
+            }
+            put(Contract.Budget.MONEY, mMoneyPicker?.currentMoney ?: 0L)
+            put(Contract.Budget.WALLET_IDS, Contract.getObjectIds(mWalletsPicker?.currentWallets))
         }
+        try {
+            when (mode) {
+                Mode.NEW_ITEM -> {
+                    contentResolver.insert(DataContentProvider.CONTENT_BUDGETS, contentValues)
+                }
+                Mode.EDIT_ITEM -> {
+                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_BUDGETS, mItemId)
+                    contentResolver.update(uri, contentValues, null, null)
+                }
+            }
+        } catch (e: SQLiteDataException) {
+            val contentRes = when (e.errorCode) {
+                Contract.ErrorCode.WALLETS_NOT_FOUND -> R.string.error_input_missing_multiple_wallets
+                Contract.ErrorCode.WALLETS_NOT_CONSISTENT -> R.string.error_input_invalid_multiple_wallets
+                else -> 0
+            }
+            if (contentRes != 0) {
+                mDialogTitleRes = R.string.title_error
+                mDialogMessageRes = contentRes
+            }
+            return
+        }
+        RecurrenceBroadcastReceiver.scheduleRecurrenceTask(this)
+        setResult(Activity.RESULT_OK)
+        finish()
     }
 
     override fun onMoneyChanged(tag: String?, currency: CurrencyUnit?, money: Long) {
-        mMoneyTextView?.text = mMoneyFormatter.getNotTintedString(
-            currency,
-            money,
-            MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN
-        )
-        if (currency != null) {
-            mCurrencyTextView?.text = currency.symbol
-        } else {
-            mCurrencyTextView?.text = "?"
-        }
+        currencyUnit = currency
+        moneyValue = money
     }
 
     override fun onTypeChanged(tag: String?, type: Contract.BudgetType?) {
-        when (type) {
-            Contract.BudgetType.INCOMES -> {
-                mTypeEditText?.setText(R.string.hint_incomes)
-                mCategoryEditText?.visibility = View.GONE
-            }
-            Contract.BudgetType.EXPENSES -> {
-                mTypeEditText?.setText(R.string.hint_expenses)
-                mCategoryEditText?.visibility = View.GONE
-            }
-            Contract.BudgetType.CATEGORY -> {
-                mTypeEditText?.setText(R.string.hint_category)
-                mCategoryEditText?.visibility = View.VISIBLE
-            }
-            null -> Unit
+        budgetType = type
+        if (type != null) {
+            mTypeError = null
         }
     }
 
     override fun onCategoryListChanged(tag: String?, categories: Array<Category>?) {
+        categoryText = categories?.joinToString(", ") { it.name.orEmpty() }.orEmpty()
         if (!categories.isNullOrEmpty()) {
-            val builder = StringBuilder()
-            for (category in categories) {
-                if (builder.isNotEmpty()) {
-                    builder.append(", ")
-                }
-                builder.append(category.name)
-            }
-            mCategoryEditText?.setText(builder.toString())
-        } else {
-            mCategoryEditText?.setText(null)
+            mCategoryError = null
         }
     }
 
     override fun onDateTimeChanged(tag: String?, date: Date?) {
         when (tag) {
             TAG_START_DATE_PICKER -> {
+                startDate = date
                 if (date != null) {
-                    mStartDateEditText?.let { DateFormatter.applyDate(it, date) }
-                } else {
-                    mStartDateEditText?.setText(null)
+                    mStartDateError = null
                 }
             }
             TAG_END_DATE_PICKER -> {
+                endDate = date
                 if (date != null) {
-                    mEndDateEditText?.let { DateFormatter.applyDate(it, date) }
-                } else {
-                    mEndDateEditText?.setText(null)
+                    mEndDateError = null
                 }
             }
         }
     }
 
     override fun onRecurrenceSettingChanged(tag: String?, recurrenceSetting: RecurrenceSetting?) {
-        mRecurrenceEditText?.setText(scheduleToSave().getUserReadableString(this))
+        recurrenceText = scheduleToSave().getUserReadableString(this)
     }
 
     override fun onWalletListChanged(tag: String?, wallets: Array<Wallet>?) {
+        walletsText = wallets?.joinToString(", ") { it.name.orEmpty() }.orEmpty()
+        currencyUnit = wallets?.firstOrNull()?.currency
+        mMoneyPicker?.setCurrency(currencyUnit)
         if (!wallets.isNullOrEmpty()) {
-            val builder = StringBuilder()
-            for (i in wallets.indices) {
-                if (i != 0) {
-                    builder.append(", ")
-                }
-                builder.append(wallets[i].name)
-            }
-            mWalletsEditText?.setText(builder)
-            mMoneyPicker?.setCurrency(wallets[0].currency)
-        } else {
-            mWalletsEditText?.setText(null)
-            mMoneyPicker?.setCurrency(null)
+            mWalletsError = null
         }
     }
 
@@ -804,6 +873,7 @@ class NewEditBudgetActivity : NewEditItemActivity(),
 
         private const val SS_ANCHORED = "NewEditBudgetActivity::SavedState::Anchored"
         private const val SS_CLOSED_PERIOD = "NewEditBudgetActivity::SavedState::ClosedPeriod"
+        private const val SS_REPEATS = "NewEditBudgetActivity::SavedState::Repeats"
 
         private fun likeLiteral(text: String): String {
             return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

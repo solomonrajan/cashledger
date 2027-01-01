@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -22,15 +23,22 @@ package com.oriondev.moneywallet.ui.activity
 import android.app.Activity
 import android.content.ContentUris
 import android.content.ContentValues
-import android.database.Cursor
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.TextView
-import androidx.annotation.StringRes
-import androidx.fragment.app.FragmentManager
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Category
 import com.oriondev.moneywallet.model.CurrencyUnit
@@ -45,33 +53,41 @@ import com.oriondev.moneywallet.picker.WalletPicker
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.Validator
+import com.oriondev.moneywallet.ui.activity.NewEditItemActivity.Mode
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
+import com.oriondev.moneywallet.ui.screen.CategoryAvatar
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorPickerRow
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorTextFieldCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveHeroAmountCard
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSwitchRowCard
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateUtils
 import com.oriondev.moneywallet.utils.IconLoader
 import com.oriondev.moneywallet.utils.MoneyFormatter
 
 /**
- * Created by andrea on 14/03/18.
+ * Pure Jetpack Compose Material Design 3 Expressive screen for creating and editing transaction models.
  */
-class NewEditTransactionModelActivity : NewEditItemActivity(),
+class NewEditTransactionModelActivity :
+    ThemedActivity(),
     MoneyPicker.Controller,
     CategoryPicker.Controller,
     WalletPicker.SingleWalletController,
     EventPicker.Controller,
     PlacePicker.Controller {
 
-    private var mCurrencyTextView: TextView? = null
-    private var mMoneyTextView: TextView? = null
-    private var mDescriptionEditText: MaterialEditText? = null
-    private var mCategoryEditText: MaterialEditText? = null
-    private var mWalletEditText: MaterialEditText? = null
-    private var mEventEditText: MaterialEditText? = null
-    private var mPlaceEditText: MaterialEditText? = null
-    private var mNoteEditText: MaterialEditText? = null
-    private var mConfirmedCheckBox: CheckBox? = null
-    private var mCountInTotalCheckBox: CheckBox? = null
+    private var mMode: Mode = Mode.NEW_ITEM
+    private var mItemId: Long = -1L
 
     private var mMoneyPicker: MoneyPicker? = null
     private var mCategoryPicker: CategoryPicker? = null
@@ -81,92 +97,35 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
 
     private val mMoneyFormatter = MoneyFormatter.getInstance()
 
-    override fun onCreateHeaderView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_header_new_edit_money_item, parent, true)
-        mCurrencyTextView = view.findViewById(R.id.currency_text_view)
-        mMoneyTextView = view.findViewById(R.id.money_text_view)
-        mMoneyTextView?.setOnClickListener {
-            mMoneyPicker?.showPicker()
-        }
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    private var mMoney by mutableLongStateOf(0L)
+    private var mCurrency by mutableStateOf<CurrencyUnit?>(null)
+    private var mDescription by mutableStateOf("")
+    private var mCategory by mutableStateOf<Category?>(null)
+    private var mCategoryError by mutableStateOf<String?>(null)
+    private var mWallet by mutableStateOf<Wallet?>(null)
+    private var mWalletError by mutableStateOf<String?>(null)
+    private var mEventName by mutableStateOf("")
+    private var mPlaceName by mutableStateOf("")
+    private var mNote by mutableStateOf("")
+    private var mConfirmed by mutableStateOf(true)
+    private var mCountInTotal by mutableStateOf(true)
+
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_new_edit_model_transaction, parent, true)
-        val descriptionEditText = view.findViewById<MaterialEditText>(R.id.description_edit_text)
-        val categoryEditText = view.findViewById<MaterialEditText>(R.id.category_edit_text)
-        val walletEditText = view.findViewById<MaterialEditText>(R.id.wallet_edit_text)
-        val eventEditText = view.findViewById<MaterialEditText>(R.id.event_edit_text)
-        val placeEditText = view.findViewById<MaterialEditText>(R.id.place_edit_text)
-        val noteEditText = view.findViewById<MaterialEditText>(R.id.note_edit_text)
-        val confirmedCheckBox = view.findViewById<CheckBox>(R.id.confirmed_checkbox)
-        val countInTotalCheckBox = view.findViewById<CheckBox>(R.id.count_in_total_checkbox)
-
-        mDescriptionEditText = descriptionEditText
-        mCategoryEditText = categoryEditText
-        mWalletEditText = walletEditText
-        mEventEditText = eventEditText
-        mPlaceEditText = placeEditText
-        mNoteEditText = noteEditText
-        mConfirmedCheckBox = confirmedCheckBox
-        mCountInTotalCheckBox = countInTotalCheckBox
-
-        categoryEditText.setTextViewMode(true)
-        walletEditText.setTextViewMode(true)
-        eventEditText.setTextViewMode(true)
-        placeEditText.setTextViewMode(true)
-
-        categoryEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_category)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mCategoryPicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        walletEditText.addValidator(object : Validator {
-            override fun getErrorMessage(): String {
-                return getString(R.string.error_input_missing_wallet)
-            }
-
-            override fun isValid(charSequence: CharSequence): Boolean {
-                return mWalletPicker?.isSelected == true
-            }
-
-            override fun autoValidate(): Boolean = false
-        })
-
-        categoryEditText.setOnClickListener {
-            mCategoryPicker?.showPicker()
-        }
-        walletEditText.setOnClickListener {
-            mWalletPicker?.showSingleWalletPicker()
-        }
-        eventEditText.setOnClickListener {
-            mEventPicker?.showPicker(null)
-        }
-        eventEditText.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                mEventPicker?.currentEvent = null
-                return false
-            }
-        })
-        placeEditText.setOnClickListener {
-            mPlacePicker?.showPicker()
-        }
-        placeEditText.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                mPlacePicker?.currentPlace = null
-                return false
-            }
-        })
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
     }
 
-    override fun onViewCreated(savedInstanceState: Bundle?) {
-        super.onViewCreated(savedInstanceState)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntentExtras()
         var money = 0L
         var category: Category? = null
         var wallet: Wallet? = null
@@ -174,9 +133,8 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
         var place: Place? = null
 
         if (savedInstanceState == null) {
-            val contentResolver = contentResolver
-            if (getMode() == Mode.EDIT_ITEM) {
-                val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTION_MODELS, getItemId())
+            if (mMode == Mode.EDIT_ITEM) {
+                val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTION_MODELS, mItemId)
                 val projection = arrayOf(
                     Contract.TransactionModel.MONEY,
                     Contract.TransactionModel.DESCRIPTION,
@@ -205,11 +163,10 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
                     Contract.TransactionModel.CONFIRMED,
                     Contract.TransactionModel.COUNT_IN_TOTAL
                 )
-                val cursor = contentResolver.query(uri, projection, null, null, null)
-                if (cursor != null) {
+                contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         money = cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.MONEY))
-                        mDescriptionEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.DESCRIPTION)))
+                        mDescription = cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.DESCRIPTION)).orEmpty()
                         category = Category(
                             cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CATEGORY_ID)),
                             cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CATEGORY_NAME)),
@@ -225,40 +182,33 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
                             0L,
                             0L
                         )
-                        if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID))) {
-                            val lat = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LATITUDE))) {
-                                null
-                            } else {
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LATITUDE))
-                            }
-                            val lon = if (cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LONGITUDE))) {
-                                null
-                            } else {
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LONGITUDE))
-                            }
+                        val placeIdIdx = cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID)
+                        if (!cursor.isNull(placeIdIdx)) {
+                            val latIdx = cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LATITUDE)
+                            val lonIdx = cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_LONGITUDE)
                             place = Place(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ID)),
+                                cursor.getLong(placeIdIdx),
                                 cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_NAME)),
                                 IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ICON))),
                                 cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.PLACE_ADDRESS)),
-                                lat,
-                                lon
+                                if (cursor.isNull(latIdx)) null else cursor.getDouble(latIdx),
+                                if (cursor.isNull(lonIdx)) null else cursor.getDouble(lonIdx)
                             )
                         }
-                        mNoteEditText?.setText(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.NOTE)))
-                        if (!cursor.isNull(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID))) {
+                        mNote = cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.NOTE)).orEmpty()
+                        val eventIdIdx = cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID)
+                        if (!cursor.isNull(eventIdIdx)) {
                             event = Event(
-                                cursor.getLong(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ID)),
+                                cursor.getLong(eventIdIdx),
                                 cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_NAME)),
                                 IconLoader.parse(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_ICON))),
                                 DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_START_DATE))),
                                 DateUtils.getDateFromSQLDateString(cursor.getString(cursor.getColumnIndexOrThrow(Contract.TransactionModel.EVENT_END_DATE)))
                             )
                         }
-                        mConfirmedCheckBox?.isChecked = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CONFIRMED)) == 1
-                        mCountInTotalCheckBox?.isChecked = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.COUNT_IN_TOTAL)) == 1
+                        mConfirmed = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.CONFIRMED)) == 1
+                        mCountInTotal = cursor.getInt(cursor.getColumnIndexOrThrow(Contract.TransactionModel.COUNT_IN_TOTAL)) == 1
                     }
-                    cursor.close()
                 }
             } else {
                 val projection = arrayOf(
@@ -270,14 +220,12 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
                     Contract.Wallet.TOTAL_MONEY
                 )
                 val currentWallet = PreferenceManager.getCurrentWallet()
-                val cursor: Cursor? = if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
-                    val uri = DataContentProvider.CONTENT_WALLETS
-                    contentResolver.query(uri, projection, null, null, null)
+                val walletUri = if (currentWallet == PreferenceManager.TOTAL_WALLET_ID) {
+                    DataContentProvider.CONTENT_WALLETS
                 } else {
-                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, currentWallet)
-                    contentResolver.query(uri, projection, null, null, null)
+                    ContentUris.withAppendedId(DataContentProvider.CONTENT_WALLETS, currentWallet)
                 }
-                if (cursor != null) {
+                contentResolver.query(walletUri, projection, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         wallet = Wallet(
                             cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.ID)),
@@ -288,109 +236,294 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
                             cursor.getLong(cursor.getColumnIndexOrThrow(Contract.Wallet.TOTAL_MONEY))
                         )
                     }
-                    cursor.close()
+                }
+            }
+        } else {
+            mDescription = savedInstanceState.getString(SS_DESCRIPTION).orEmpty()
+            mNote = savedInstanceState.getString(SS_NOTE).orEmpty()
+            mConfirmed = savedInstanceState.getBoolean(SS_CONFIRMED, true)
+            mCountInTotal = savedInstanceState.getBoolean(SS_COUNT_IN_TOTAL, true)
+        }
+
+        mMoney = money
+        mCategory = category
+        mWallet = wallet
+        mCurrency = wallet?.currency
+        mEventName = event?.name.orEmpty()
+        mPlaceName = place?.name.orEmpty()
+
+        val fm = supportFragmentManager
+        mMoneyPicker = MoneyPicker.createPicker(fm, TAG_MONEY_PICKER, wallet?.currency, money)
+        mCategoryPicker = CategoryPicker.createPicker(fm, TAG_CATEGORY_PICKER, category)
+        mWalletPicker = WalletPicker.createPicker(fm, TAG_WALLET_PICKER, wallet)
+        mEventPicker = EventPicker.createPicker(fm, TAG_EVENT_PICKER, event)
+        mPlacePicker = PlacePicker.createPicker(fm, TAG_PLACE_PICKER, place)
+
+        val titleRes = if (mMode == Mode.NEW_ITEM) {
+            R.string.title_activity_new_model
+        } else {
+            R.string.title_activity_edit_model
+        }
+
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                val colorScheme = MaterialTheme.colorScheme
+                val itemSurface = segmentedListItemColor(colorScheme, isDark)
+                val isIncome = mCategory?.type == Contract.CategoryType.INCOME
+                val heroContainer = if (isIncome) colorScheme.primaryContainer else colorScheme.secondaryContainer
+                val onHeroContainer = if (isIncome) colorScheme.onPrimaryContainer else colorScheme.onSecondaryContainer
+
+                ExpressiveEditorScaffold(
+                    title = stringResource(id = titleRes),
+                    isDark = isDark,
+                    onNavigateBack = { finish() },
+                    onSaveClick = ::onSaveChanges
+                ) {
+                    ExpressiveHeroAmountCard(
+                        amountText = mMoneyFormatter.getNotTintedString(mCurrency, mMoney),
+                        amountLabel = stringResource(id = R.string.menu_models),
+                        subtitle = mCategory?.name ?: mWallet?.name,
+                        heroContainer = heroContainer,
+                        onHeroContainer = onHeroContainer,
+                        onAmountClick = { mMoneyPicker?.showPicker() },
+                        leadingContent = {
+                            ExpressiveShapeBadge(
+                                index = 2,
+                                iconRes = R.drawable.ic_coin_24dp,
+                                containerColor = onHeroContainer.copy(alpha = 0.14f),
+                                contentColor = onHeroContainer
+                            )
+                        }
+                    )
+
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.menu_transaction_tab_transactions))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ExpressiveEditorPickerRow(
+                            title = mCategory?.name ?: stringResource(id = R.string.hint_category),
+                            subtitle = stringResource(id = R.string.hint_category),
+                            errorText = mCategoryError,
+                            shape = expressiveSegmentedShape(0, 3),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                val c = mCategory
+                                if (c?.icon != null) {
+                                    CategoryAvatar(c.icon, 40.dp, itemSurface, isDark)
+                                } else {
+                                    ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_table_large_24dp)
+                                }
+                            },
+                            onClick = { mCategoryPicker?.showPicker() }
+                        )
+                        ExpressiveEditorPickerRow(
+                            title = mWallet?.name ?: stringResource(id = R.string.hint_wallet),
+                            subtitle = stringResource(id = R.string.hint_wallet),
+                            errorText = mWalletError,
+                            shape = expressiveSegmentedShape(1, 3),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                val w = mWallet
+                                if (w?.icon != null) {
+                                    CategoryAvatar(w.icon, 40.dp, itemSurface, isDark)
+                                } else {
+                                    ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_icon_account_balance_wallet)
+                                }
+                            },
+                            onClick = { mWalletPicker?.showSingleWalletPicker() }
+                        )
+                        ExpressiveEditorTextFieldCard(
+                            value = mDescription,
+                            onValueChange = { mDescription = it },
+                            label = stringResource(id = R.string.hint_description),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                            shape = expressiveSegmentedShape(2, 3),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_format_align_left_black_24dp)
+                            }
+                        )
+                    }
+
+                    ExpressiveSectionHeader(title = stringResource(id = R.string.hint_note))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ExpressiveEditorPickerRow(
+                            title = mEventName.ifBlank { stringResource(id = R.string.hint_event) },
+                            subtitle = if (mEventName.isNotBlank()) stringResource(id = R.string.hint_event) else null,
+                            shape = expressiveSegmentedShape(0, 5),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_event_24dp)
+                            },
+                            onClick = { mEventPicker?.showPicker(null) },
+                            onClearClick = if (mEventName.isNotBlank()) {
+                                {
+                                    mEventPicker?.currentEvent = null
+                                    mEventName = ""
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                        ExpressiveEditorPickerRow(
+                            title = mPlaceName.ifBlank { stringResource(id = R.string.hint_place) },
+                            subtitle = if (mPlaceName.isNotBlank()) stringResource(id = R.string.hint_place) else null,
+                            shape = expressiveSegmentedShape(1, 5),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_place_24dp)
+                            },
+                            onClick = { mPlacePicker?.showPicker() },
+                            onClearClick = if (mPlaceName.isNotBlank()) {
+                                {
+                                    mPlacePicker?.currentPlace = null
+                                    mPlaceName = ""
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                        ExpressiveEditorTextFieldCard(
+                            value = mNote,
+                            onValueChange = { mNote = it },
+                            label = stringResource(id = R.string.hint_note),
+                            singleLine = false,
+                            minLines = 2,
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            shape = expressiveSegmentedShape(2, 5),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_mode_edit_black_24dp)
+                            }
+                        )
+                        ExpressiveSwitchRowCard(
+                            title = stringResource(id = R.string.hint_confirmed),
+                            checked = mConfirmed,
+                            onCheckedChange = { mConfirmed = it },
+                            shape = expressiveSegmentedShape(3, 5),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 3, iconRes = R.drawable.ic_check_black_24dp)
+                            }
+                        )
+                        ExpressiveSwitchRowCard(
+                            title = stringResource(id = R.string.hint_show_in_total),
+                            checked = mCountInTotal,
+                            onCheckedChange = { mCountInTotal = it },
+                            shape = expressiveSegmentedShape(4, 5),
+                            containerColor = itemSurface,
+                            leadingContent = {
+                                ExpressiveShapeBadge(index = 4, iconRes = R.drawable.ic_equalizer_24dp)
+                            }
+                        )
+                    }
                 }
             }
         }
-
-        val fragmentManager: FragmentManager = supportFragmentManager
-        mMoneyPicker = MoneyPicker.createPicker(fragmentManager, TAG_MONEY_PICKER, null, money)
-        mCategoryPicker = CategoryPicker.createPicker(fragmentManager, TAG_CATEGORY_PICKER, category)
-        mWalletPicker = WalletPicker.createPicker(fragmentManager, TAG_WALLET_PICKER, wallet)
-        mEventPicker = EventPicker.createPicker(fragmentManager, TAG_EVENT_PICKER, event)
-        mPlacePicker = PlacePicker.createPicker(fragmentManager, TAG_PLACE_PICKER, place)
     }
 
-    @StringRes
-    override fun getActivityTileRes(mode: Mode): Int {
-        return when (mode) {
-            Mode.NEW_ITEM -> R.string.title_activity_new_model
-            Mode.EDIT_ITEM -> R.string.title_activity_edit_model
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SS_DESCRIPTION, mDescription)
+        outState.putString(SS_NOTE, mNote)
+        outState.putBoolean(SS_CONFIRMED, mConfirmed)
+        outState.putBoolean(SS_COUNT_IN_TOTAL, mCountInTotal)
+    }
+
+    private fun readIntentExtras() {
+        val callerIntent = intent ?: return
+        val modeExtra = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE, Mode::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            callerIntent.getSerializableExtra(NewEditItemActivity.MODE) as? Mode
+        }
+        if (modeExtra == Mode.EDIT_ITEM) {
+            mMode = Mode.EDIT_ITEM
+            mItemId = callerIntent.getLongExtra(NewEditItemActivity.ID, 0L)
+            if (mItemId <= 0L) {
+                throw RuntimeException("Trying to edit an item with an invalid id")
+            }
+        } else {
+            mMode = Mode.NEW_ITEM
+            mItemId = -1L
         }
     }
 
-    private fun validate(): Boolean {
-        return mCategoryEditText?.validate() == true && mWalletEditText?.validate() == true
-    }
-
-    override fun onSaveChanges(mode: Mode) {
-        if (validate()) {
-            val category = mCategoryPicker?.currentCategory ?: return
-            val wallet = mWalletPicker?.currentWallet ?: return
-            val contentValues = ContentValues().apply {
-                put(Contract.TransactionModel.MONEY, mMoneyPicker?.currentMoney ?: 0L)
-                put(Contract.TransactionModel.DESCRIPTION, mDescriptionEditText?.getTextAsString() ?: "")
-                put(Contract.TransactionModel.CATEGORY_ID, category.id)
-                put(Contract.TransactionModel.DIRECTION, category.direction)
-                put(Contract.TransactionModel.WALLET_ID, wallet.id)
-                val placeId = if (mPlacePicker?.isSelected == true) mPlacePicker?.currentPlace?.id else null
-                put(Contract.TransactionModel.PLACE_ID, placeId)
-                val eventId = if (mEventPicker?.isSelected == true) mEventPicker?.currentEvent?.id else null
-                put(Contract.TransactionModel.EVENT_ID, eventId)
-                put(Contract.TransactionModel.NOTE, mNoteEditText?.getTextAsString() ?: "")
-                put(Contract.TransactionModel.CONFIRMED, mConfirmedCheckBox?.isChecked == true)
-                put(Contract.TransactionModel.COUNT_IN_TOTAL, mCountInTotalCheckBox?.isChecked == true)
-            }
-            val contentResolver = contentResolver
-            when (mode) {
-                Mode.NEW_ITEM -> {
-                    contentResolver.insert(DataContentProvider.CONTENT_TRANSACTION_MODELS, contentValues)
-                }
-                Mode.EDIT_ITEM -> {
-                    val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTION_MODELS, getItemId())
-                    contentResolver.update(uri, contentValues, null, null)
-                }
-            }
-            setResult(Activity.RESULT_OK)
-            finish()
+    private fun onSaveChanges() {
+        var valid = true
+        val category = mCategoryPicker?.currentCategory
+        val wallet = mWalletPicker?.currentWallet
+        if (category == null) {
+            mCategoryError = getString(R.string.error_input_missing_category)
+            valid = false
+        } else {
+            mCategoryError = null
         }
+        if (wallet == null) {
+            mWalletError = getString(R.string.error_input_missing_wallet)
+            valid = false
+        } else {
+            mWalletError = null
+        }
+        if (!valid || category == null || wallet == null) {
+            return
+        }
+
+        val contentValues = ContentValues().apply {
+            put(Contract.TransactionModel.MONEY, mMoneyPicker?.currentMoney ?: 0L)
+            put(Contract.TransactionModel.DESCRIPTION, mDescription.trim())
+            put(Contract.TransactionModel.CATEGORY_ID, category.id)
+            put(Contract.TransactionModel.DIRECTION, category.direction)
+            put(Contract.TransactionModel.WALLET_ID, wallet.id)
+            val placeId = if (mPlacePicker?.isSelected == true) mPlacePicker?.currentPlace?.id else null
+            put(Contract.TransactionModel.PLACE_ID, placeId)
+            val eventId = if (mEventPicker?.isSelected == true) mEventPicker?.currentEvent?.id else null
+            put(Contract.TransactionModel.EVENT_ID, eventId)
+            put(Contract.TransactionModel.NOTE, mNote)
+            put(Contract.TransactionModel.CONFIRMED, mConfirmed)
+            put(Contract.TransactionModel.COUNT_IN_TOTAL, mCountInTotal)
+        }
+        when (mMode) {
+            Mode.NEW_ITEM -> {
+                contentResolver.insert(DataContentProvider.CONTENT_TRANSACTION_MODELS, contentValues)
+            }
+            Mode.EDIT_ITEM -> {
+                val uri = ContentUris.withAppendedId(DataContentProvider.CONTENT_TRANSACTION_MODELS, mItemId)
+                contentResolver.update(uri, contentValues, null, null)
+            }
+        }
+        setResult(Activity.RESULT_OK)
+        finish()
     }
 
     override fun onMoneyChanged(tag: String?, currency: CurrencyUnit?, money: Long) {
-        if (currency != null) {
-            mCurrencyTextView?.text = currency.symbol
-        } else {
-            mCurrencyTextView?.text = "?"
-        }
-        mMoneyTextView?.text = mMoneyFormatter.getNotTintedString(
-            currency,
-            money,
-            MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN
-        )
+        mCurrency = currency
+        mMoney = money
     }
 
     override fun onCategoryChanged(tag: String?, category: Category?) {
+        mCategory = category
         if (category != null) {
-            mCategoryEditText?.setText(category.name)
-        } else {
-            mCategoryEditText?.setText(null)
+            mCategoryError = null
         }
     }
 
     override fun onWalletChanged(tag: String?, wallet: Wallet?) {
+        mWallet = wallet
         if (wallet != null) {
-            mWalletEditText?.setText(wallet.name)
-            mMoneyPicker?.setCurrency(wallet.currency)
-        } else {
-            mWalletEditText?.setText(null)
-            mMoneyPicker?.setCurrency(null)
+            mWalletError = null
         }
+        mCurrency = wallet?.currency
+        mMoneyPicker?.setCurrency(wallet?.currency)
     }
 
     override fun onEventChanged(tag: String?, event: Event?) {
-        if (event != null) {
-            mEventEditText?.setText(event.name)
-        } else {
-            mEventEditText?.setText(null)
-        }
+        mEventName = event?.name.orEmpty()
     }
 
     override fun onPlaceChanged(tag: String?, place: Place?) {
-        if (place != null) {
-            mPlaceEditText?.setText(place.name)
-        } else {
-            mPlaceEditText?.setText(null)
-        }
+        mPlaceName = place?.name.orEmpty()
     }
 
     companion object {
@@ -399,5 +532,9 @@ class NewEditTransactionModelActivity : NewEditItemActivity(),
         private const val TAG_WALLET_PICKER = "NewEditTransactionModelActivity::Tag::WalletPicker"
         private const val TAG_EVENT_PICKER = "NewEditTransactionModelActivity::Tag::EventPicker"
         private const val TAG_PLACE_PICKER = "NewEditTransactionModelActivity::Tag::PlacePicker"
+        private const val SS_DESCRIPTION = "NewEditTransactionModelActivity::State::Description"
+        private const val SS_NOTE = "NewEditTransactionModelActivity::State::Note"
+        private const val SS_CONFIRMED = "NewEditTransactionModelActivity::State::Confirmed"
+        private const val SS_COUNT_IN_TOTAL = "NewEditTransactionModelActivity::State::CountInTotal"
     }
 }

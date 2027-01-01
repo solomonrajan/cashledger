@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -25,18 +26,34 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.TextUtils
-import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckBox
+import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.MenuRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.oriondev.moneywallet.R
@@ -50,11 +67,22 @@ import com.oriondev.moneywallet.picker.WalletPicker
 import com.oriondev.moneywallet.service.ImportExportIntentService
 import com.oriondev.moneywallet.storage.database.data.csv.CsvImportMapping
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.activity.base.SinglePanelActivity
+import com.oriondev.moneywallet.ui.activity.base.ThemedActivity
 import com.oriondev.moneywallet.ui.fragment.dialog.GenericProgressDialog
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
-import com.oriondev.moneywallet.ui.view.text.Validator
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveConfirmDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorPickerRow
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveEditorScaffold
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveShapeBadge
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSingleChoiceDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveSwitchRowCard
+import com.oriondev.moneywallet.ui.screen.components.expressiveSegmentedShape
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.buildM3ColorScheme
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
+import com.oriondev.moneywallet.ui.view.theme.ITheme
+import com.oriondev.moneywallet.ui.view.theme.ThemeEngine
 import com.oriondev.moneywallet.utils.DateFormatter
 import java.io.File
 import java.io.FileOutputStream
@@ -67,35 +95,15 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Created by andrea on 19/12/18.
+ * Pure Jetpack Compose Material Design 3 Expressive Import/Export screen.
  */
-class ImportExportActivity : SinglePanelActivity(),
+class ImportExportActivity :
+    ThemedActivity(),
     ImportExportFormatPicker.Controller,
     DateTimePicker.Controller,
     WalletPicker.MultiWalletController,
     WalletPicker.SingleWalletController,
     ExportColumnsPicker.Controller {
-
-    private var importFormatEditText: MaterialEditText? = null
-    private var exportFormatEditText: MaterialEditText? = null
-    private var exportCsvNoTransfersTextView: View? = null
-    private var startDateEditText: MaterialEditText? = null
-    private var endDateEditText: MaterialEditText? = null
-    private var walletsEditText: MaterialEditText? = null
-    private var importFileEditText: MaterialEditText? = null
-    private var exportFolderEditText: MaterialEditText? = null
-    private var exportColumnsEditText: MaterialEditText? = null
-    private var uniqueWalletCheckbox: CheckBox? = null
-    private var importMappingLayout: View? = null
-    private var importWalletEditText: MaterialEditText? = null
-    private var dateColumnEditText: MaterialEditText? = null
-    private var amountColumnEditText: MaterialEditText? = null
-    private var descriptionColumnEditText: MaterialEditText? = null
-    private var noteColumnEditText: MaterialEditText? = null
-    private var categoryColumnEditText: MaterialEditText? = null
-    private var dateFormatEditText: MaterialEditText? = null
-    private var decimalSeparatorEditText: MaterialEditText? = null
-    private var spendingPositiveCheckbox: CheckBox? = null
 
     private var dataFormatPicker: ImportExportFormatPicker? = null
     private var startDateTimePicker: DateTimePicker? = null
@@ -103,6 +111,59 @@ class ImportExportActivity : SinglePanelActivity(),
     private var walletPicker: WalletPicker? = null
     private var exportColumnsPicker: ExportColumnsPicker? = null
     private var importWalletPicker: WalletPicker? = null
+
+    private var importFile: File? = null
+    private var exportFolderUri: Uri? = null
+    private var importHeader: CsvImportMapping.Header? = null
+    private var importMapping: CsvImportMapping = CsvImportMapping()
+    private var mode = MODE_EXPORT
+    private var tokens = ArrayList<String>()
+    private var progressDialog: GenericProgressDialog? = null
+    private var localBroadcastManager: LocalBroadcastManager? = null
+
+    private var mTheme by mutableStateOf(ThemeEngine.getTheme())
+    private var mThemeVersion by mutableIntStateOf(0)
+
+    private var mFormat by mutableStateOf<DataFormat?>(null)
+    private var mFormatError by mutableStateOf<String?>(null)
+    private var mImportFileName by mutableStateOf("")
+    private var mImportFileError by mutableStateOf<String?>(null)
+    private var mExportFolderName by mutableStateOf("")
+    private var mExportFolderError by mutableStateOf<String?>(null)
+    private var mStartDate by mutableStateOf<Date?>(null)
+    private var mEndDate by mutableStateOf<Date?>(null)
+    private var mExportWalletsText by mutableStateOf("")
+    private var mExportWalletsError by mutableStateOf<String?>(null)
+    private var mExportWalletsCount by mutableIntStateOf(0)
+    private var mExportColumnsText by mutableStateOf("")
+    private var mUniqueWallet by mutableStateOf(false)
+    private var mShowImportMapping by mutableStateOf(false)
+    private var mImportWalletName by mutableStateOf("")
+    private var mImportWalletError by mutableStateOf<String?>(null)
+    private var mDateColumnText by mutableStateOf("")
+    private var mDateColumnError by mutableStateOf<String?>(null)
+    private var mAmountColumnText by mutableStateOf("")
+    private var mAmountColumnError by mutableStateOf<String?>(null)
+    private var mDescriptionColumnText by mutableStateOf("")
+    private var mNoteColumnText by mutableStateOf("")
+    private var mCategoryColumnText by mutableStateOf("")
+    private var mDateFormatText by mutableStateOf("")
+    private var mDateFormatError by mutableStateOf<String?>(null)
+    private var mDecimalComma by mutableStateOf(false)
+    private var mSpendingPositive by mutableStateOf(false)
+
+    private var mShowImportBackupWarning by mutableStateOf(false)
+    private var mDialogTitleRes by mutableStateOf<Int?>(null)
+    private var mDialogMessage by mutableStateOf<String?>(null)
+    private var mOpenExportAfterAck by mutableStateOf<Pair<Uri, String?>?>(null)
+    private var mChoiceDialog by mutableStateOf<ChoiceDialogState?>(null)
+
+    private data class ChoiceDialogState(
+        val title: String,
+        val options: List<Pair<String, String>>,
+        val selectedKey: String,
+        val onSelect: (Int) -> Unit
+    )
 
     private val importFileLauncher: ActivityResultLauncher<Array<String>> =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -118,17 +179,15 @@ class ImportExportActivity : SinglePanelActivity(),
             }
         }
 
-    private var importFile: File? = null
-    private var exportFolderUri: Uri? = null
+    override fun getColorBehindStatusBar(theme: ITheme): Int {
+        return segmentedListCanvasColor(buildM3ColorScheme(this, theme), theme.isDark).toArgb()
+    }
 
-    private var importHeader: CsvImportMapping.Header? = null
-    private var importMapping: CsvImportMapping = CsvImportMapping()
-
-    private var mode = 0
-    private var tokens = ArrayList<String>()
-
-    private var progressDialog: GenericProgressDialog? = null
-    private var localBroadcastManager: LocalBroadcastManager? = null
+    override fun onThemeChanged(theme: ITheme) {
+        super.onThemeChanged(theme)
+        mTheme = theme
+        mThemeVersion++
+    }
 
     private val localBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -150,7 +209,6 @@ class ImportExportActivity : SinglePanelActivity(),
                 LocalAction.ACTION_IMPORT_SERVICE_FINISHED -> {
                     progressDialog?.dismissAllowingStateLoss()
                     progressDialog = null
-
                     val roundedAmounts = intent.getIntExtra(ImportExportIntentService.ROUNDED_AMOUNTS, 0)
                     var message = if (roundedAmounts > 0) {
                         getString(R.string.message_data_import_success_rounded, roundedAmounts)
@@ -161,21 +219,22 @@ class ImportExportActivity : SinglePanelActivity(),
                     if (alreadySavedRows > 0) {
                         message += " " + getString(R.string.message_data_import_already_saved, alreadySavedRows)
                     }
-                    ThemedDialog.buildMaterialDialog(this@ImportExportActivity)
-                        .setTitle(R.string.title_success)
-                        .setMessage(message)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    mDialogTitleRes = R.string.title_success
+                    mDialogMessage = message
+                    mOpenExportAfterAck = null
                 }
                 LocalAction.ACTION_IMPORT_SERVICE_FAILED -> {
                     progressDialog?.dismissAllowingStateLoss()
                     progressDialog = null
-                    val exception = intent.getSerializableExtra(ImportExportIntentService.EXCEPTION) as? Exception
-                    ThemedDialog.buildMaterialDialog(this@ImportExportActivity)
-                        .setTitle(R.string.title_failed)
-                        .setMessage(getString(R.string.message_data_import_failed, exception?.message ?: ""))
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    val exception = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getSerializableExtra(ImportExportIntentService.EXCEPTION, Exception::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getSerializableExtra(ImportExportIntentService.EXCEPTION) as? Exception
+                    }
+                    mDialogTitleRes = R.string.title_failed
+                    mDialogMessage = getString(R.string.message_data_import_failed, exception?.message ?: "")
+                    mOpenExportAfterAck = null
                 }
                 LocalAction.ACTION_EXPORT_SERVICE_STARTED -> {
                     if (progressDialog == null) {
@@ -190,85 +249,83 @@ class ImportExportActivity : SinglePanelActivity(),
                 LocalAction.ACTION_EXPORT_SERVICE_FINISHED -> {
                     progressDialog?.dismissAllowingStateLoss()
                     progressDialog = null
-                    val resultUri: Uri? = intent.getParcelableExtra(ImportExportIntentService.RESULT_FILE_URI)
+                    val resultUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(ImportExportIntentService.RESULT_FILE_URI, Uri::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(ImportExportIntentService.RESULT_FILE_URI)
+                    }
                     val resultType = intent.getStringExtra(ImportExportIntentService.RESULT_FILE_TYPE)
                     try {
                         saveExportToSelectedFolder(resultUri, resultType)
                     } catch (e: IOException) {
-                        ThemedDialog.buildMaterialDialog(this@ImportExportActivity)
-                            .setTitle(R.string.title_failed)
-                            .setMessage(getString(R.string.message_data_export_failed, e.message ?: ""))
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show()
+                        mDialogTitleRes = R.string.title_failed
+                        mDialogMessage = getString(R.string.message_data_export_failed, e.message ?: "")
+                        mOpenExportAfterAck = null
                         return
                     }
-                    ThemedDialog.buildMaterialDialog(this@ImportExportActivity)
-                        .setTitle(R.string.title_success)
-                        .setMessage(R.string.message_data_export_success)
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            if (resultUri != null) {
-                                val target = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(resultUri, resultType)
-                                    flags = Intent.FLAG_ACTIVITY_NO_HISTORY
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                val chooser = Intent.createChooser(target, getString(R.string.action_open))
-                                try {
-                                    startActivity(chooser)
-                                } catch (_: ActivityNotFoundException) {
-                                    // no activity to handle this type of file
-                                }
-                            }
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                    mDialogTitleRes = R.string.title_success
+                    mDialogMessage = getString(R.string.message_data_export_success)
+                    mOpenExportAfterAck = resultUri?.let { it to resultType }
                 }
                 LocalAction.ACTION_EXPORT_SERVICE_FAILED -> {
                     progressDialog?.dismissAllowingStateLoss()
                     progressDialog = null
-                    val exception = intent.getSerializableExtra(ImportExportIntentService.EXCEPTION) as? Exception
-                    ThemedDialog.buildMaterialDialog(this@ImportExportActivity)
-                        .setTitle(R.string.title_failed)
-                        .setMessage(getString(R.string.message_data_export_failed, exception?.message ?: ""))
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    val exception = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getSerializableExtra(ImportExportIntentService.EXCEPTION, Exception::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getSerializableExtra(ImportExportIntentService.EXCEPTION) as? Exception
+                    }
+                    mDialogTitleRes = R.string.title_failed
+                    mDialogMessage = getString(R.string.message_data_export_failed, exception?.message ?: "")
+                    mOpenExportAfterAck = null
                 }
             }
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mode = intent?.getIntExtra(MODE, MODE_EXPORT) ?: MODE_EXPORT
+
         if (savedInstanceState != null) {
-            val savedTokens = savedInstanceState.getStringArrayList(SS_TOKEN)
-            if (savedTokens != null) {
-                tokens = savedTokens
-            }
-            val importPath = savedInstanceState.getString(SS_IMPORT_FILE)
-            if (importPath != null) {
+            savedInstanceState.getStringArrayList(SS_TOKEN)?.let { tokens = it }
+            savedInstanceState.getString(SS_IMPORT_FILE)?.let { importPath ->
                 val file = File(importPath)
                 importFile = file
-                importFileEditText?.setText(file.name)
+                mImportFileName = file.name
                 try {
                     importHeader = CsvImportMapping.readHeader(file)
-                    val mapping = savedInstanceState.getSerializable(SS_IMPORT_MAPPING) as? CsvImportMapping
+                    val mapping = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        savedInstanceState.getSerializable(SS_IMPORT_MAPPING, CsvImportMapping::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        savedInstanceState.getSerializable(SS_IMPORT_MAPPING) as? CsvImportMapping
+                    }
                     onImportHeaderRead(mapping)
-                } catch (_: IOException) {
+                } catch (_: Exception) {
                     importFile = null
-                    importFileEditText?.setText(null)
-                } catch (_: RuntimeException) {
-                    importFile = null
-                    importFileEditText?.setText(null)
+                    mImportFileName = ""
                 }
             }
-            val exportUriStr = savedInstanceState.getString(SS_EXPORT_FOLDER_URI)
-            if (exportUriStr != null) {
+            savedInstanceState.getString(SS_EXPORT_FOLDER_URI)?.let { exportUriStr ->
                 val uri = Uri.parse(exportUriStr)
                 exportFolderUri = uri
-                val folder = DocumentFile.fromTreeUri(this, uri)
-                exportFolderEditText?.setText(folder?.name)
+                mExportFolderName = DocumentFile.fromTreeUri(this, uri)?.name.orEmpty()
             }
         }
+
+        val fm = supportFragmentManager
+        dataFormatPicker = ImportExportFormatPicker.createPicker(fm, TAG_DATA_FORMAT_PICKER)
+        startDateTimePicker = DateTimePicker.createPicker(fm, TAG_START_DATE_TIME_PICKER, null)
+        endDateTimePicker = DateTimePicker.createPicker(fm, TAG_END_DATE_TIME_PICKER, null)
+        walletPicker = WalletPicker.createPicker(fm, TAG_WALLET_PICKER, null as Array<Wallet>?)
+        exportColumnsPicker = ExportColumnsPicker.createPicker(fm, TAG_COLUMNS_PICKER)
+        importWalletPicker = WalletPicker.createPicker(fm, TAG_IMPORT_WALLET_PICKER, null as Wallet?)
+        progressDialog = fm.findFragmentByTag(TAG_PROGRESS_DIALOG) as? GenericProgressDialog
+
         val intentFilter = IntentFilter().apply {
             addAction(LocalAction.ACTION_IMPORT_SERVICE_STARTED)
             addAction(LocalAction.ACTION_IMPORT_SERVICE_FINISHED)
@@ -277,9 +334,409 @@ class ImportExportActivity : SinglePanelActivity(),
             addAction(LocalAction.ACTION_EXPORT_SERVICE_FINISHED)
             addAction(LocalAction.ACTION_EXPORT_SERVICE_FAILED)
         }
-        val broadcastManager = LocalBroadcastManager.getInstance(this)
-        localBroadcastManager = broadcastManager
-        broadcastManager.registerReceiver(localBroadcastReceiver, intentFilter)
+        localBroadcastManager = LocalBroadcastManager.getInstance(this).also {
+            it.registerReceiver(localBroadcastReceiver, intentFilter)
+        }
+
+        val titleRes = if (mode == MODE_IMPORT) R.string.title_activity_import_data else R.string.title_activity_export_data
+        val saveLabelRes = if (mode == MODE_IMPORT) R.string.menu_action_import_data else R.string.menu_action_export_data
+
+        setContent {
+            val isDark = mTheme.isDark
+            CashLedgerTheme(darkTheme = isDark) {
+                val colorScheme = MaterialTheme.colorScheme
+                val itemSurface = segmentedListItemColor(colorScheme, isDark)
+                val formatLabel = when (mFormat) {
+                    DataFormat.CSV -> stringResource(id = R.string.hint_data_format_csv)
+                    DataFormat.XLS -> stringResource(id = R.string.hint_data_format_xls)
+                    DataFormat.PDF -> stringResource(id = R.string.hint_data_format_pdf)
+                    null -> ""
+                }
+                val showUniqueWallet = mode == MODE_EXPORT &&
+                    mExportWalletsCount > 1 &&
+                    (mFormat == DataFormat.XLS || mFormat == DataFormat.PDF)
+
+                ExpressiveEditorScaffold(
+                    title = stringResource(id = titleRes),
+                    isDark = isDark,
+                    onNavigateBack = { finish() },
+                    onSaveClick = ::onPrimaryActionClick,
+                    saveLabelRes = saveLabelRes
+                ) {
+                    ExpressiveSectionHeader(title = stringResource(id = titleRes))
+                    if (mode == MODE_IMPORT) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            ExpressiveEditorPickerRow(
+                                title = formatLabel.ifBlank { stringResource(id = R.string.hint_import_format) },
+                                subtitle = stringResource(id = R.string.hint_import_format),
+                                errorText = mFormatError,
+                                shape = expressiveSegmentedShape(0, 2),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_file_document_24dp)
+                                },
+                                onClick = { dataFormatPicker?.showPicker(arrayOf(DataFormat.CSV)) }
+                            )
+                            ExpressiveEditorPickerRow(
+                                title = mImportFileName.ifBlank { stringResource(id = R.string.hint_import_file) },
+                                subtitle = stringResource(id = R.string.hint_import_file),
+                                errorText = mImportFileError,
+                                shape = expressiveSegmentedShape(1, 2),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_folder_open_black_24dp)
+                                },
+                                onClick = { importFileLauncher.launch(arrayOf("*/*")) }
+                            )
+                        }
+
+                        if (mShowImportMapping) {
+                            ExpressiveSectionHeader(title = stringResource(id = R.string.csv_import_mapping_intro))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ExpressiveEditorPickerRow(
+                                    title = mImportWalletName.ifBlank { stringResource(id = R.string.hint_wallet) },
+                                    subtitle = stringResource(id = R.string.hint_wallet),
+                                    errorText = mImportWalletError,
+                                    shape = expressiveSegmentedShape(0, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_icon_account_balance_wallet)
+                                    },
+                                    onClick = { importWalletPicker?.showSingleWalletPicker() }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = mDateColumnText.ifBlank { stringResource(id = R.string.csv_import_date_column) },
+                                    subtitle = stringResource(id = R.string.csv_import_date_column),
+                                    errorText = mDateColumnError,
+                                    shape = expressiveSegmentedShape(1, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_date_range_black_24dp)
+                                    },
+                                    onClick = {
+                                        showColumnPicker(getString(R.string.csv_import_date_column), false, importMapping.date) {
+                                            importMapping.date = it
+                                            mDateColumnError = null
+                                        }
+                                    }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = mAmountColumnText.ifBlank { stringResource(id = R.string.csv_import_amount_column) },
+                                    subtitle = stringResource(id = R.string.csv_import_amount_column),
+                                    errorText = mAmountColumnError,
+                                    shape = expressiveSegmentedShape(2, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_coin_24dp)
+                                    },
+                                    onClick = {
+                                        showColumnPicker(getString(R.string.csv_import_amount_column), false, importMapping.amount) {
+                                            importMapping.amount = it
+                                            mAmountColumnError = null
+                                        }
+                                    }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = mDescriptionColumnText.ifBlank { stringResource(id = R.string.csv_import_description_column) },
+                                    subtitle = stringResource(id = R.string.csv_import_description_column),
+                                    shape = expressiveSegmentedShape(3, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 3, iconRes = R.drawable.ic_format_align_left_black_24dp)
+                                    },
+                                    onClick = {
+                                        showColumnPicker(getString(R.string.csv_import_description_column), true, importMapping.description) {
+                                            importMapping.description = it
+                                        }
+                                    }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = mNoteColumnText.ifBlank { stringResource(id = R.string.csv_import_note_column) },
+                                    subtitle = stringResource(id = R.string.csv_import_note_column),
+                                    shape = expressiveSegmentedShape(4, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 4, iconRes = R.drawable.ic_mode_edit_black_24dp)
+                                    },
+                                    onClick = {
+                                        showColumnPicker(getString(R.string.csv_import_note_column), true, importMapping.note) {
+                                            importMapping.note = it
+                                        }
+                                    }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = mCategoryColumnText.ifBlank { stringResource(id = R.string.csv_import_category_column) },
+                                    subtitle = stringResource(id = R.string.csv_import_category_column),
+                                    shape = expressiveSegmentedShape(5, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 5, iconRes = R.drawable.ic_table_large_24dp)
+                                    },
+                                    onClick = {
+                                        showColumnPicker(getString(R.string.csv_import_category_column), true, importMapping.category) {
+                                            importMapping.category = it
+                                        }
+                                    }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = mDateFormatText.ifBlank { stringResource(id = R.string.csv_import_date_format) },
+                                    subtitle = stringResource(id = R.string.csv_import_date_format),
+                                    errorText = mDateFormatError,
+                                    shape = expressiveSegmentedShape(6, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_event_24dp)
+                                    },
+                                    onClick = {
+                                        showChoicePicker(
+                                            title = getString(R.string.csv_import_date_format),
+                                            items = CsvImportMapping.DATE_PATTERNS,
+                                            checked = CsvImportMapping.DATE_PATTERNS.indexOf(importMapping.datePattern)
+                                        ) { which ->
+                                            importMapping.datePattern = CsvImportMapping.DATE_PATTERNS[which]
+                                            mDateFormatError = null
+                                        }
+                                    }
+                                )
+                                ExpressiveEditorPickerRow(
+                                    title = stringResource(
+                                        id = if (mDecimalComma) R.string.csv_import_decimal_comma else R.string.csv_import_decimal_dot
+                                    ),
+                                    subtitle = stringResource(id = R.string.csv_import_decimal_separator),
+                                    shape = expressiveSegmentedShape(7, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_equalizer_24dp)
+                                    },
+                                    onClick = {
+                                        showChoicePicker(
+                                            title = getString(R.string.csv_import_decimal_separator),
+                                            items = arrayOf(
+                                                getString(R.string.csv_import_decimal_dot),
+                                                getString(R.string.csv_import_decimal_comma)
+                                            ),
+                                            checked = if (importMapping.decimalComma) 1 else 0
+                                        ) { which ->
+                                            importMapping.decimalComma = (which == 1)
+                                            mDecimalComma = importMapping.decimalComma
+                                        }
+                                    }
+                                )
+                                ExpressiveSwitchRowCard(
+                                    title = stringResource(id = R.string.csv_import_spending_positive),
+                                    checked = mSpendingPositive,
+                                    onCheckedChange = { mSpendingPositive = it },
+                                    shape = expressiveSegmentedShape(8, 9),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_check_black_24dp)
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        val exportRowCount = 5 + (if (mFormat != null) 1 else 0) + (if (showUniqueWallet) 1 else 0)
+                        var rowIdx = 0
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            ExpressiveEditorPickerRow(
+                                title = formatLabel.ifBlank { stringResource(id = R.string.hint_export_format) },
+                                subtitle = stringResource(id = R.string.hint_export_format),
+                                errorText = mFormatError,
+                                shape = expressiveSegmentedShape(rowIdx++, exportRowCount),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_file_document_24dp)
+                                },
+                                onClick = { dataFormatPicker?.showPicker(arrayOf(DataFormat.CSV, DataFormat.XLS, DataFormat.PDF)) }
+                            )
+                            ExpressiveEditorPickerRow(
+                                title = mStartDate?.let { DateFormatter.getFormattedDate(it) } ?: stringResource(id = R.string.hint_start_date),
+                                subtitle = stringResource(id = R.string.hint_start_date),
+                                shape = expressiveSegmentedShape(rowIdx++, exportRowCount),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 1, iconRes = R.drawable.ic_date_range_black_24dp)
+                                },
+                                onClick = { startDateTimePicker?.showDatePicker() },
+                                onClearClick = if (mStartDate != null) {
+                                    {
+                                        startDateTimePicker?.currentDateTime = null
+                                        mStartDate = null
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                            ExpressiveEditorPickerRow(
+                                title = mEndDate?.let { DateFormatter.getFormattedDate(it) } ?: stringResource(id = R.string.hint_end_date),
+                                subtitle = stringResource(id = R.string.hint_end_date),
+                                shape = expressiveSegmentedShape(rowIdx++, exportRowCount),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 2, iconRes = R.drawable.ic_event_24dp)
+                                },
+                                onClick = { endDateTimePicker?.showDatePicker() },
+                                onClearClick = if (mEndDate != null) {
+                                    {
+                                        endDateTimePicker?.currentDateTime = null
+                                        mEndDate = null
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                            ExpressiveEditorPickerRow(
+                                title = mExportWalletsText.ifBlank { stringResource(id = R.string.hint_wallets) },
+                                subtitle = stringResource(id = R.string.hint_wallets),
+                                errorText = mExportWalletsError,
+                                shape = expressiveSegmentedShape(rowIdx++, exportRowCount),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 3, iconRes = R.drawable.ic_icon_account_balance_wallet)
+                                },
+                                onClick = { walletPicker?.showMultiWalletPicker() }
+                            )
+                            ExpressiveEditorPickerRow(
+                                title = mExportFolderName.ifBlank { stringResource(id = R.string.hint_export_folder) },
+                                subtitle = stringResource(id = R.string.hint_export_folder),
+                                errorText = mExportFolderError,
+                                shape = expressiveSegmentedShape(rowIdx++, exportRowCount),
+                                containerColor = itemSurface,
+                                leadingContent = {
+                                    ExpressiveShapeBadge(index = 4, iconRes = R.drawable.ic_folder_open_black_24dp)
+                                },
+                                onClick = { exportFolderLauncher.launch(null) }
+                            )
+                            if (mFormat != null) {
+                                ExpressiveEditorPickerRow(
+                                    title = mExportColumnsText.ifBlank { stringResource(id = R.string.hint_export_optional_columns) },
+                                    subtitle = stringResource(id = R.string.hint_export_optional_columns),
+                                    shape = expressiveSegmentedShape(rowIdx++, exportRowCount),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 5, iconRes = R.drawable.ic_table_large_24dp)
+                                    },
+                                    onClick = { exportColumnsPicker?.showPicker() }
+                                )
+                            }
+                            if (showUniqueWallet) {
+                                ExpressiveSwitchRowCard(
+                                    title = stringResource(id = R.string.hint_export_unique_wallet),
+                                    checked = mUniqueWallet,
+                                    onCheckedChange = { mUniqueWallet = it },
+                                    shape = expressiveSegmentedShape(rowIdx, exportRowCount),
+                                    containerColor = itemSurface,
+                                    leadingContent = {
+                                        ExpressiveShapeBadge(index = 0, iconRes = R.drawable.ic_icon_account_balance_wallet)
+                                    }
+                                )
+                            }
+                        }
+
+                        if (mFormat == DataFormat.CSV) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = colorScheme.secondaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.hint_export_csv_no_transfers),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (mShowImportBackupWarning) {
+                    ExpressiveConfirmDialog(
+                        title = stringResource(id = R.string.title_warning),
+                        message = stringResource(id = R.string.message_data_import_without_backup),
+                        confirmText = stringResource(id = android.R.string.ok),
+                        onConfirm = {
+                            mShowImportBackupWarning = false
+                            importData()
+                        },
+                        onDismiss = { mShowImportBackupWarning = false }
+                    )
+                }
+
+                val dlgTitle = mDialogTitleRes
+                val dlgMessage = mDialogMessage
+                if (dlgTitle != null && dlgMessage != null) {
+                    val openTarget = mOpenExportAfterAck
+                    AlertDialog(
+                        onDismissRequest = {
+                            mDialogTitleRes = null
+                            mDialogMessage = null
+                            mOpenExportAfterAck = null
+                        },
+                        shape = RoundedCornerShape(28.dp),
+                        title = { Text(text = stringResource(id = dlgTitle)) },
+                        text = { Text(text = dlgMessage) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    mDialogTitleRes = null
+                                    mDialogMessage = null
+                                    mOpenExportAfterAck = null
+                                    if (openTarget != null) {
+                                        val target = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(openTarget.first, openTarget.second)
+                                            flags = Intent.FLAG_ACTIVITY_NO_HISTORY
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        try {
+                                            startActivity(Intent.createChooser(target, getString(R.string.action_open)))
+                                        } catch (_: ActivityNotFoundException) {
+                                        }
+                                    }
+                                },
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(text = stringResource(id = android.R.string.ok))
+                            }
+                        },
+                        dismissButton = if (openTarget != null) {
+                            {
+                                TextButton(
+                                    onClick = {
+                                        mDialogTitleRes = null
+                                        mDialogMessage = null
+                                        mOpenExportAfterAck = null
+                                    },
+                                    shapes = ButtonDefaults.shapes()
+                                ) {
+                                    Text(text = stringResource(id = android.R.string.cancel))
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                }
+
+                val choice = mChoiceDialog
+                if (choice != null) {
+                    ExpressiveSingleChoiceDialog(
+                        title = choice.title,
+                        options = choice.options,
+                        selectedKey = choice.selectedKey,
+                        onSelect = { key ->
+                            val idx = key.toIntOrNull()
+                            mChoiceDialog = null
+                            if (idx != null) {
+                                choice.onSelect(idx)
+                                updateImportMappingFields()
+                            }
+                        },
+                        onDismiss = { mChoiceDialog = null }
+                    )
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -295,269 +752,27 @@ class ImportExportActivity : SinglePanelActivity(),
         outState.putStringArrayList(SS_TOKEN, tokens)
     }
 
-    override fun onCreatePanelView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?) {
-        val view = inflater.inflate(R.layout.layout_panel_import_export, parent, true)
-        val importFormatEt: MaterialEditText = view.findViewById(R.id.import_format_edit_text)
-        val exportFormatEt: MaterialEditText = view.findViewById(R.id.export_format_edit_text)
-        val exportCsvNoTransfersTv: View = view.findViewById(R.id.export_csv_no_transfers_text_view)
-        val startDateEt: MaterialEditText = view.findViewById(R.id.start_date_edit_text)
-        val endDateEt: MaterialEditText = view.findViewById(R.id.end_date_edit_text)
-        val walletsEt: MaterialEditText = view.findViewById(R.id.wallets_edit_text)
-        val importFileEt: MaterialEditText = view.findViewById(R.id.import_file_edit_text)
-        val exportFolderEt: MaterialEditText = view.findViewById(R.id.export_folder_edit_text)
-        val exportColumnsEt: MaterialEditText = view.findViewById(R.id.export_optional_columns_edit_text)
-        val uniqueWalletCb: CheckBox = view.findViewById(R.id.export_unique_wallet_checkbox)
-        val importMappingLay: View = view.findViewById(R.id.import_mapping_layout)
-        val importWalletEt: MaterialEditText = view.findViewById(R.id.import_wallet_edit_text)
-        val dateColumnEt: MaterialEditText = view.findViewById(R.id.import_date_column_edit_text)
-        val amountColumnEt: MaterialEditText = view.findViewById(R.id.import_amount_column_edit_text)
-        val descriptionColumnEt: MaterialEditText = view.findViewById(R.id.import_description_column_edit_text)
-        val noteColumnEt: MaterialEditText = view.findViewById(R.id.import_note_column_edit_text)
-        val categoryColumnEt: MaterialEditText = view.findViewById(R.id.import_category_column_edit_text)
-        val dateFormatEt: MaterialEditText = view.findViewById(R.id.import_date_format_edit_text)
-        val decimalSeparatorEt: MaterialEditText = view.findViewById(R.id.import_decimal_separator_edit_text)
-        val spendingPositiveCb: CheckBox = view.findViewById(R.id.import_spending_positive_checkbox)
-
-        importFormatEditText = importFormatEt
-        exportFormatEditText = exportFormatEt
-        exportCsvNoTransfersTextView = exportCsvNoTransfersTv
-        startDateEditText = startDateEt
-        endDateEditText = endDateEt
-        walletsEditText = walletsEt
-        importFileEditText = importFileEt
-        exportFolderEditText = exportFolderEt
-        exportColumnsEditText = exportColumnsEt
-        uniqueWalletCheckbox = uniqueWalletCb
-        importMappingLayout = importMappingLay
-        importWalletEditText = importWalletEt
-        dateColumnEditText = dateColumnEt
-        amountColumnEditText = amountColumnEt
-        descriptionColumnEditText = descriptionColumnEt
-        noteColumnEditText = noteColumnEt
-        categoryColumnEditText = categoryColumnEt
-        dateFormatEditText = dateFormatEt
-        decimalSeparatorEditText = decimalSeparatorEt
-        spendingPositiveCheckbox = spendingPositiveCb
-
-        mode = getActivityMode()
-        importFormatEt.visibility = if (mode == MODE_IMPORT) View.VISIBLE else View.GONE
-        exportFormatEt.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-        startDateEt.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-        endDateEt.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-        walletsEt.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-        importFileEt.visibility = if (mode == MODE_IMPORT) View.VISIBLE else View.GONE
-        exportFolderEt.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-        exportColumnsEt.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-        uniqueWalletCb.visibility = if (mode == MODE_EXPORT) View.VISIBLE else View.GONE
-
-        importFormatEt.setOnClickListener {
-            val dataFormats = arrayOf(DataFormat.CSV)
-            dataFormatPicker?.showPicker(dataFormats)
-        }
-        exportFormatEt.setOnClickListener {
-            val dataFormats = arrayOf(DataFormat.CSV, DataFormat.XLS, DataFormat.PDF)
-            dataFormatPicker?.showPicker(dataFormats)
-        }
-        startDateEt.setOnClickListener {
-            startDateTimePicker?.showDatePicker()
-        }
-        startDateEt.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                startDateTimePicker?.currentDateTime = null
-                return false
+    private fun onPrimaryActionClick() {
+        if (mode == MODE_IMPORT) {
+            val formatValid = dataFormatPicker?.isSelected == true
+            val fileValid = importFile != null
+            mFormatError = if (formatValid) null else getString(R.string.error_input_missing_format)
+            mImportFileError = if (fileValid) null else getString(R.string.error_input_missing_input_file)
+            val mappingValid = !mShowImportMapping || validateImportMapping()
+            if (formatValid && fileValid && mappingValid) {
+                mShowImportBackupWarning = true
             }
-        })
-        endDateEt.setOnClickListener {
-            endDateTimePicker?.showDatePicker()
-        }
-        endDateEt.setOnCancelButtonClickListener(object : MaterialEditText.CancelButtonListener {
-            override fun onCancelButtonClick(materialEditText: MaterialEditText): Boolean {
-                endDateTimePicker?.currentDateTime = null
-                return false
-            }
-        })
-        walletsEt.setOnClickListener {
-            walletPicker?.showMultiWalletPicker()
-        }
-        importFileEt.setOnClickListener {
-            importFileLauncher.launch(arrayOf("*/*"))
-        }
-        exportFolderEt.setOnClickListener {
-            exportFolderLauncher.launch(null)
-        }
-
-        importFormatEt.setTextViewMode(true)
-        exportFormatEt.setTextViewMode(true)
-        startDateEt.setTextViewMode(true)
-        endDateEt.setTextViewMode(true)
-        walletsEt.setTextViewMode(true)
-        importFileEt.setTextViewMode(true)
-        exportFolderEt.setTextViewMode(true)
-        exportColumnsEt.setTextViewMode(true)
-        importWalletEt.setTextViewMode(true)
-        dateColumnEt.setTextViewMode(true)
-        amountColumnEt.setTextViewMode(true)
-        descriptionColumnEt.setTextViewMode(true)
-        noteColumnEt.setTextViewMode(true)
-        categoryColumnEt.setTextViewMode(true)
-        dateFormatEt.setTextViewMode(true)
-        decimalSeparatorEt.setTextViewMode(true)
-
-        importWalletEt.setOnClickListener { importWalletPicker?.showSingleWalletPicker() }
-        dateColumnEt.setOnClickListener {
-            showColumnPicker(dateColumnEt, false, importMapping.date) { column ->
-                importMapping.date = column
+        } else {
+            val formatValid = dataFormatPicker?.isSelected == true
+            val walletsValid = walletPicker?.isSelected == true
+            val folderValid = exportFolderUri != null
+            mFormatError = if (formatValid) null else getString(R.string.error_input_missing_format)
+            mExportWalletsError = if (walletsValid) null else getString(R.string.error_input_missing_multiple_wallets)
+            mExportFolderError = if (folderValid) null else getString(R.string.error_input_missing_output_folder)
+            if (formatValid && walletsValid && folderValid) {
+                exportData()
             }
         }
-        amountColumnEt.setOnClickListener {
-            showColumnPicker(amountColumnEt, false, importMapping.amount) { column ->
-                importMapping.amount = column
-            }
-        }
-        descriptionColumnEt.setOnClickListener {
-            showColumnPicker(descriptionColumnEt, true, importMapping.description) { column ->
-                importMapping.description = column
-            }
-        }
-        noteColumnEt.setOnClickListener {
-            showColumnPicker(noteColumnEt, true, importMapping.note) { column ->
-                importMapping.note = column
-            }
-        }
-        categoryColumnEt.setOnClickListener {
-            showColumnPicker(categoryColumnEt, true, importMapping.category) { column ->
-                importMapping.category = column
-            }
-        }
-        dateFormatEt.setOnClickListener {
-            showChoicePicker(
-                dateFormatEt,
-                CsvImportMapping.DATE_PATTERNS,
-                CsvImportMapping.DATE_PATTERNS.indexOf(importMapping.datePattern)
-            ) { which ->
-                importMapping.datePattern = CsvImportMapping.DATE_PATTERNS[which]
-            }
-        }
-        decimalSeparatorEt.setOnClickListener {
-            showChoicePicker(
-                decimalSeparatorEt,
-                arrayOf(getString(R.string.csv_import_decimal_dot), getString(R.string.csv_import_decimal_comma)),
-                if (importMapping.decimalComma) 1 else 0
-            ) { which ->
-                importMapping.decimalComma = (which == 1)
-            }
-        }
-
-        addRequiredValidator(importWalletEt, R.string.error_input_missing_wallet) {
-            importWalletPicker?.isSelected == true
-        }
-        addRequiredValidator(dateColumnEt, R.string.csv_import_error_missing_date_column) {
-            importMapping.date != CsvImportMapping.NONE
-        }
-        addRequiredValidator(amountColumnEt, R.string.csv_import_error_missing_amount_column) {
-            importMapping.amount != CsvImportMapping.NONE
-        }
-        addRequiredValidator(dateFormatEt, R.string.csv_import_error_missing_date_format) {
-            importMapping.datePattern != null
-        }
-
-        importFormatEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_format)
-            override fun isValid(charSequence: CharSequence): Boolean = dataFormatPicker?.isSelected == true
-            override fun autoValidate(): Boolean = false
-        })
-        exportFormatEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_format)
-            override fun isValid(charSequence: CharSequence): Boolean = dataFormatPicker?.isSelected == true
-            override fun autoValidate(): Boolean = false
-        })
-        walletsEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_multiple_wallets)
-            override fun isValid(charSequence: CharSequence): Boolean = walletPicker?.isSelected == true
-            override fun autoValidate(): Boolean = false
-        })
-        importFileEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_input_file)
-            override fun isValid(charSequence: CharSequence): Boolean = importFile != null
-            override fun autoValidate(): Boolean = false
-        })
-        exportFolderEt.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(R.string.error_input_missing_output_folder)
-            override fun isValid(charSequence: CharSequence): Boolean = exportFolderUri != null
-            override fun autoValidate(): Boolean = false
-        })
-        exportColumnsEt.setOnClickListener {
-            exportColumnsPicker?.showPicker()
-        }
-
-        val fragmentManager = supportFragmentManager
-        dataFormatPicker = ImportExportFormatPicker.createPicker(fragmentManager, TAG_DATA_FORMAT_PICKER)
-        startDateTimePicker = DateTimePicker.createPicker(fragmentManager, TAG_START_DATE_TIME_PICKER, null)
-        endDateTimePicker = DateTimePicker.createPicker(fragmentManager, TAG_END_DATE_TIME_PICKER, null)
-        walletPicker = WalletPicker.createPicker(fragmentManager, TAG_WALLET_PICKER, null as Array<Wallet>?)
-        exportColumnsPicker = ExportColumnsPicker.createPicker(fragmentManager, TAG_COLUMNS_PICKER)
-        importWalletPicker = WalletPicker.createPicker(fragmentManager, TAG_IMPORT_WALLET_PICKER, null as Wallet?)
-        progressDialog = fragmentManager.findFragmentByTag(TAG_PROGRESS_DIALOG) as? GenericProgressDialog
-    }
-
-    private fun getActivityMode(): Int {
-        val callerIntent = intent
-        return callerIntent?.getIntExtra(MODE, MODE_EXPORT) ?: MODE_EXPORT
-    }
-
-    override fun getActivityTitleRes(): Int {
-        return when (mode) {
-            MODE_EXPORT -> R.string.title_activity_export_data
-            MODE_IMPORT -> R.string.title_activity_import_data
-            else -> 0
-        }
-    }
-
-    @MenuRes
-    override fun onInflateMenu(): Int {
-        return R.menu.menu_import_export
-    }
-
-    override fun onMenuCreated(menu: Menu) {
-        when (mode) {
-            MODE_IMPORT -> {
-                menu.findItem(R.id.action_import_data)?.isVisible = true
-                menu.findItem(R.id.action_export_data)?.isVisible = false
-            }
-            MODE_EXPORT -> {
-                menu.findItem(R.id.action_import_data)?.isVisible = false
-                menu.findItem(R.id.action_export_data)?.isVisible = true
-            }
-        }
-    }
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.action_import_data -> {
-                val formatValid = importFormatEditText?.validate() == true
-                val fileValid = importFileEditText?.validate() == true
-                val mappingValid = !isImportMappingShown() || validateImportMapping()
-                if (formatValid && fileValid && mappingValid) {
-                    ThemedDialog.buildMaterialDialog(this)
-                        .setTitle(R.string.title_warning)
-                        .setMessage(R.string.message_data_import_without_backup)
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            importData()
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                }
-            }
-            R.id.action_export_data -> {
-                val formatValid = exportFormatEditText?.validate() == true
-                val walletsValid = walletsEditText?.validate() == true
-                val folderValid = exportFolderEditText?.validate() == true
-                if (formatValid && walletsValid && folderValid) {
-                    exportData()
-                }
-            }
-        }
-        return false
     }
 
     fun importData() {
@@ -565,12 +780,12 @@ class ImportExportActivity : SinglePanelActivity(),
             putExtra(ImportExportIntentService.MODE, ImportExportIntentService.MODE_IMPORT)
             putExtra(ImportExportIntentService.FORMAT, dataFormatPicker?.currentFormat)
             putExtra(ImportExportIntentService.FILE, importFile)
-            if (isImportMappingShown()) {
+            if (mShowImportMapping) {
                 val header = importHeader
                 if (header != null) {
                     importMapping.separator = header.separator
                 }
-                importMapping.spendingPositive = spendingPositiveCheckbox?.isChecked == true
+                importMapping.spendingPositive = mSpendingPositive
                 val headerCells = header?.cells
                 if (headerCells != null) {
                     @Suppress("UNCHECKED_CAST")
@@ -579,10 +794,7 @@ class ImportExportActivity : SinglePanelActivity(),
                         importMapping.encode()
                     )
                 }
-                val wallet = importWalletPicker?.currentWallet
-                if (wallet != null) {
-                    importMapping.walletId = wallet.id
-                }
+                importWalletPicker?.currentWallet?.let { importMapping.walletId = it.id }
                 putExtra(ImportExportIntentService.MAPPING, importMapping)
             }
             val token = UUID.randomUUID().toString()
@@ -600,7 +812,7 @@ class ImportExportActivity : SinglePanelActivity(),
             putExtra(ImportExportIntentService.END_DATE, endDateTimePicker?.currentDateTime)
             putExtra(ImportExportIntentService.WALLETS, walletPicker?.currentWallets)
             putExtra(ImportExportIntentService.FOLDER, getExportCacheDir())
-            putExtra(ImportExportIntentService.UNIQUE_WALLET, uniqueWalletCheckbox?.isChecked == true)
+            putExtra(ImportExportIntentService.UNIQUE_WALLET, mUniqueWallet)
             putExtra(ImportExportIntentService.OPTIONAL_COLUMNS, exportColumnsPicker?.currentServiceColumns)
             val token = UUID.randomUUID().toString()
             tokens.add(token)
@@ -625,7 +837,8 @@ class ImportExportActivity : SinglePanelActivity(),
             } ?: throw IOException("unable to open the selected file")
 
             importFile = staged
-            importFileEditText?.setText(displayName)
+            mImportFileName = displayName.orEmpty()
+            mImportFileError = null
             try {
                 importHeader = CsvImportMapping.readHeader(staged)
             } catch (e: RuntimeException) {
@@ -635,35 +848,30 @@ class ImportExportActivity : SinglePanelActivity(),
 
             if (dataFormatPicker?.isSelected != true) {
                 val dot = displayName?.lastIndexOf('.') ?: -1
-                if (dot >= 0) {
-                    val extension = displayName?.substring(dot)?.lowercase(Locale.ENGLISH)
-                    if (extension == ".csv") {
-                        dataFormatPicker?.currentFormat = DataFormat.CSV
-                    }
+                if (dot >= 0 && displayName?.substring(dot)?.lowercase(Locale.ENGLISH) == ".csv") {
+                    dataFormatPicker?.currentFormat = DataFormat.CSV
                 }
             }
         } catch (e: IOException) {
             importFile = null
-            importFileEditText?.setText(null)
+            mImportFileName = ""
             importHeader = null
             onImportHeaderRead(null)
-            ThemedDialog.buildMaterialDialog(this)
-                .setTitle(R.string.title_failed)
-                .setMessage(getString(R.string.message_data_import_failed, e.message ?: ""))
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            mDialogTitleRes = R.string.title_failed
+            mDialogMessage = getString(R.string.message_data_import_failed, e.message ?: "")
+            mOpenExportAfterAck = null
         }
     }
 
     private fun onImportHeaderRead(chosen: CsvImportMapping?) {
         val currentHeader = importHeader
         val mapped = currentHeader != null && !currentHeader.nativeHeader
-        importMappingLayout?.visibility = if (mapped) View.VISIBLE else View.GONE
+        mShowImportMapping = mapped
         if (!mapped) {
             return
         }
         val targetMapping = chosen ?: getRememberedImportMapping().also {
-            spendingPositiveCheckbox?.isChecked = it.spendingPositive
+            mSpendingPositive = it.spendingPositive
         }
         importMapping = targetMapping
         updateImportMappingFields()
@@ -676,39 +884,34 @@ class ImportExportActivity : SinglePanelActivity(),
         val signature = CsvImportMapping.signature(cells as Array<String?>)
         val remembered = CsvImportMapping.decode(PreferenceManager.getCsvImportMapping(signature))
         val columns = cells.size
-        if (remembered != null && remembered.date < columns && remembered.amount < columns
-            && remembered.description < columns && remembered.note < columns
-            && remembered.category < columns
+        if (remembered != null && remembered.date < columns && remembered.amount < columns &&
+            remembered.description < columns && remembered.note < columns && remembered.category < columns
         ) {
             return remembered
         }
         return CsvImportMapping()
     }
 
-    private fun isImportMappingShown(): Boolean {
-        return importMappingLayout?.visibility == View.VISIBLE
-    }
-
     private fun validateImportMapping(): Boolean {
-        return importWalletEditText?.validate() == true &&
-            dateColumnEditText?.validate() == true &&
-            amountColumnEditText?.validate() == true &&
-            dateFormatEditText?.validate() == true
+        val walletOk = importWalletPicker?.isSelected == true
+        val dateOk = importMapping.date != CsvImportMapping.NONE
+        val amountOk = importMapping.amount != CsvImportMapping.NONE
+        val dateFmtOk = importMapping.datePattern != null
+        mImportWalletError = if (walletOk) null else getString(R.string.error_input_missing_wallet)
+        mDateColumnError = if (dateOk) null else getString(R.string.csv_import_error_missing_date_column)
+        mAmountColumnError = if (amountOk) null else getString(R.string.csv_import_error_missing_amount_column)
+        mDateFormatError = if (dateFmtOk) null else getString(R.string.csv_import_error_missing_date_format)
+        return walletOk && dateOk && amountOk && dateFmtOk
     }
 
     private fun updateImportMappingFields() {
-        dateColumnEditText?.setText(getColumnName(importMapping.date))
-        amountColumnEditText?.setText(getColumnName(importMapping.amount))
-        descriptionColumnEditText?.setText(getColumnName(importMapping.description))
-        noteColumnEditText?.setText(getColumnName(importMapping.note))
-        categoryColumnEditText?.setText(getColumnName(importMapping.category))
-        dateFormatEditText?.setText(importMapping.datePattern)
-        val separatorRes = if (importMapping.decimalComma) {
-            R.string.csv_import_decimal_comma
-        } else {
-            R.string.csv_import_decimal_dot
-        }
-        decimalSeparatorEditText?.setText(separatorRes)
+        mDateColumnText = getColumnName(importMapping.date).orEmpty()
+        mAmountColumnText = getColumnName(importMapping.amount).orEmpty()
+        mDescriptionColumnText = getColumnName(importMapping.description).orEmpty()
+        mNoteColumnText = getColumnName(importMapping.note).orEmpty()
+        mCategoryColumnText = getColumnName(importMapping.category).orEmpty()
+        mDateFormatText = importMapping.datePattern.orEmpty()
+        mDecimalComma = importMapping.decimalComma
     }
 
     private fun getColumnName(column: Int): String? {
@@ -724,57 +927,34 @@ class ImportExportActivity : SinglePanelActivity(),
         return if (name.isEmpty()) getString(R.string.csv_import_column_unnamed, column + 1) else name
     }
 
-    private fun showColumnPicker(
-        field: MaterialEditText,
-        optional: Boolean,
-        current: Int,
-        onPicked: (Int) -> Unit
-    ) {
-        val header = importHeader ?: return
-        val cells = header.cells ?: return
+    private fun showColumnPicker(title: String, optional: Boolean, current: Int, onPicked: (Int) -> Unit) {
+        val cells = importHeader?.cells ?: return
         val offset = if (optional) 1 else 0
-        val items = arrayOfNulls<String>(cells.size + offset)
-        if (optional) {
-            items[0] = getString(R.string.csv_import_column_none)
+        val items = Array(cells.size + offset) { index ->
+            if (optional && index == 0) {
+                getString(R.string.csv_import_column_none)
+            } else {
+                getColumnName(index - offset).orEmpty()
+            }
         }
-        for (i in cells.indices) {
-            items[i + offset] = getColumnName(i)
-        }
-        @Suppress("UNCHECKED_CAST")
-        val nonNullItems = items as Array<String>
-        showChoicePicker(field, nonNullItems, current + offset) { which ->
+        showChoicePicker(title, items, current + offset) { which ->
             onPicked(which - offset)
         }
     }
 
-    private fun showChoicePicker(
-        field: MaterialEditText,
-        items: Array<String>,
-        checked: Int,
-        onPicked: (Int) -> Unit
-    ) {
-        ThemedDialog.buildMaterialDialog(this)
-            .setTitle(field.hint)
-            .setSingleChoiceItems(items, checked) { dialog, which ->
-                onPicked(which)
-                updateImportMappingFields()
-                dialog.dismiss()
-            }
-            .show()
-    }
-
-    private fun addRequiredValidator(field: MaterialEditText, errorRes: Int, isValid: () -> Boolean) {
-        field.addValidator(object : Validator {
-            override fun getErrorMessage(): String = getString(errorRes)
-            override fun isValid(charSequence: CharSequence): Boolean = isValid()
-            override fun autoValidate(): Boolean = false
-        })
+    private fun showChoicePicker(title: String, items: Array<String>, checked: Int, onPicked: (Int) -> Unit) {
+        mChoiceDialog = ChoiceDialogState(
+            title = title,
+            options = items.mapIndexed { idx, label -> idx.toString() to label },
+            selectedKey = checked.toString(),
+            onSelect = onPicked
+        )
     }
 
     private fun onExportFolderSelected(uri: Uri) {
         exportFolderUri = uri
-        val folder = DocumentFile.fromTreeUri(this, uri)
-        exportFolderEditText?.setText(folder?.name)
+        mExportFolderName = DocumentFile.fromTreeUri(this, uri)?.name.orEmpty()
+        mExportFolderError = null
     }
 
     private fun getExportCacheDir(): File {
@@ -815,13 +995,13 @@ class ImportExportActivity : SinglePanelActivity(),
     }
 
     private fun queryDisplayName(uri: Uri): String? {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        return contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
-                return cursor.getString(index)
+                cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+            } else {
+                null
             }
         }
-        return null
     }
 
     @Throws(IOException::class)
@@ -834,120 +1014,37 @@ class ImportExportActivity : SinglePanelActivity(),
         output.flush()
     }
 
-    override fun isFloatingActionButtonEnabled(): Boolean = false
-
     override fun onFormatChanged(tag: String?, format: DataFormat?) {
+        mFormat = format
         if (format != null) {
-            when (format) {
-                DataFormat.CSV -> {
-                    importFormatEditText?.setText(R.string.hint_data_format_csv)
-                    exportFormatEditText?.setText(R.string.hint_data_format_csv)
-                    if (mode == MODE_EXPORT) {
-                        exportColumnsEditText?.visibility = View.VISIBLE
-                        exportCsvNoTransfersTextView?.visibility = View.VISIBLE
-                    }
-                }
-                DataFormat.XLS -> {
-                    importFormatEditText?.setText(R.string.hint_data_format_xls)
-                    exportFormatEditText?.setText(R.string.hint_data_format_xls)
-                    if (mode == MODE_EXPORT) {
-                        exportColumnsEditText?.visibility = View.VISIBLE
-                        exportCsvNoTransfersTextView?.visibility = View.GONE
-                    }
-                }
-                DataFormat.PDF -> {
-                    importFormatEditText?.setText(R.string.hint_data_format_pdf)
-                    exportFormatEditText?.setText(R.string.hint_data_format_pdf)
-                    if (mode == MODE_EXPORT) {
-                        exportColumnsEditText?.visibility = View.VISIBLE
-                        exportCsvNoTransfersTextView?.visibility = View.GONE
-                    }
-                }
-            }
-        } else {
-            importFormatEditText?.setText(null)
-            exportFormatEditText?.setText(null)
-            exportColumnsEditText?.visibility = View.GONE
-            exportCsvNoTransfersTextView?.visibility = View.GONE
+            mFormatError = null
         }
-        onFormatOrWalletChanged()
     }
 
     override fun onDateTimeChanged(tag: String?, date: Date?) {
         when (tag) {
-            TAG_START_DATE_TIME_PICKER -> {
-                startDateEditText?.let { editText ->
-                    if (date != null) {
-                        DateFormatter.applyDate(editText, date)
-                    } else {
-                        editText.setText(null)
-                    }
-                }
-            }
-            TAG_END_DATE_TIME_PICKER -> {
-                endDateEditText?.let { editText ->
-                    if (date != null) {
-                        DateFormatter.applyDate(editText, date)
-                    } else {
-                        editText.setText(null)
-                    }
-                }
-            }
+            TAG_START_DATE_TIME_PICKER -> mStartDate = date
+            TAG_END_DATE_TIME_PICKER -> mEndDate = date
         }
     }
 
     override fun onWalletChanged(tag: String?, wallet: Wallet?) {
-        importWalletEditText?.setText(wallet?.name)
+        mImportWalletName = wallet?.name.orEmpty()
+        if (wallet != null) {
+            mImportWalletError = null
+        }
     }
 
     override fun onWalletListChanged(tag: String?, wallets: Array<Wallet>?) {
-        if (wallets != null && wallets.isNotEmpty()) {
-            val builder = StringBuilder()
-            for (i in wallets.indices) {
-                if (i != 0) {
-                    builder.append(", ")
-                }
-                builder.append(wallets[i].name)
-            }
-            walletsEditText?.setText(builder)
-        } else {
-            walletsEditText?.setText(null)
+        mExportWalletsCount = wallets?.size ?: 0
+        mExportWalletsText = wallets?.joinToString(", ") { it.name.orEmpty() }.orEmpty()
+        if (!wallets.isNullOrEmpty()) {
+            mExportWalletsError = null
         }
-        onFormatOrWalletChanged()
-    }
-
-    private fun onFormatOrWalletChanged() {
-        if (mode == MODE_EXPORT) {
-            if (walletPicker?.isSelected == true) {
-                val wallets = walletPicker?.currentWallets
-                if (wallets != null && wallets.size > 1) {
-                    val currentFormat = dataFormatPicker?.currentFormat
-                    if (currentFormat != null) {
-                        when (currentFormat) {
-                            DataFormat.CSV -> uniqueWalletCheckbox?.visibility = View.GONE
-                            DataFormat.XLS, DataFormat.PDF -> uniqueWalletCheckbox?.visibility = View.VISIBLE
-                        }
-                        return
-                    }
-                }
-            }
-        }
-        uniqueWalletCheckbox?.visibility = View.GONE
     }
 
     override fun onExportColumnsChanged(tag: String?, columns: Array<String>?) {
-        if (columns != null && columns.isNotEmpty()) {
-            val builder = StringBuilder()
-            for (i in columns.indices) {
-                if (i != 0) {
-                    builder.append(", ")
-                }
-                builder.append(columns[i])
-            }
-            exportColumnsEditText?.setText(builder)
-        } else {
-            exportColumnsEditText?.setText(null)
-        }
+        mExportColumnsText = columns?.joinToString(", ").orEmpty()
     }
 
     companion object {

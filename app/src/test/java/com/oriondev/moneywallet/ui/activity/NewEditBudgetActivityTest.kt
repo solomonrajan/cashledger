@@ -11,10 +11,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.view.View
-import android.widget.CheckBox
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.widget.Toolbar
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.oriondev.moneywallet.R
@@ -34,7 +31,6 @@ import com.oriondev.moneywallet.storage.database.SyncContentProvider
 import com.oriondev.moneywallet.storage.database.TestDatabases
 import com.oriondev.moneywallet.storage.database.TransferContentValuesBuilder
 import com.oriondev.moneywallet.storage.preference.PreferenceManager
-import com.oriondev.moneywallet.ui.view.text.MaterialEditText
 import com.oriondev.moneywallet.utils.CurrencyManager
 import com.oriondev.moneywallet.utils.DateFormatter
 import com.oriondev.moneywallet.utils.DateUtils
@@ -51,7 +47,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.shadows.ShadowDialog
 import java.util.Calendar
 import java.util.Collections
 import java.util.Date
@@ -141,12 +136,12 @@ class NewEditBudgetActivityTest {
         ActivityScenario.launchActivityForResult<NewEditBudgetActivity>(newItemIntent()).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals(activity.getString(R.string.hint_expenses), fieldText(activity, R.id.type_edit_text))
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.category_edit_text).visibility)
                 assertFalse(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.recurrence_edit_text).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
+                assertEquals(View.GONE, field(activity, R.id.recurrence_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.end_date_edit_text).visibility)
                 assertFalse(fieldText(activity, R.id.start_date_edit_text).isEmpty())
                 assertFalse(fieldText(activity, R.id.end_date_edit_text).isEmpty())
                 assertEquals(listOf(walletA), walletPickerIds(activity))
@@ -194,7 +189,7 @@ class NewEditBudgetActivityTest {
             scenario.onActivity { activity ->
                 budgetTypePicker(activity).onBudgetTypeSelected(Contract.BudgetType.INCOMES)
                 assertEquals(activity.getString(R.string.hint_incomes), fieldText(activity, R.id.type_edit_text))
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.category_edit_text).visibility)
                 walletsPicker(activity).onWalletsSelected(
                     arrayOf(
                         wallet(walletA, "Cash", "EUR"),
@@ -326,7 +321,7 @@ class NewEditBudgetActivityTest {
             scenario.onActivity { activity ->
                 budgetTypePicker(activity).onBudgetTypeSelected(Contract.BudgetType.CATEGORY)
                 assertEquals(activity.getString(R.string.hint_category), fieldText(activity, R.id.type_edit_text))
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.category_edit_text).visibility)
                 categoryPicker(activity).onCategoriesSelected(
                     arrayOf(category(food, "Food"), category(rent, "Rent"))
                 )
@@ -373,7 +368,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 500000L
                 save(activity)
                 assertFalse(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
                 assertFalse(field(activity, R.id.wallets_edit_text).validate())
                 assertTrue(field(activity, R.id.start_date_edit_text).validate())
                 assertTrue(field(activity, R.id.end_date_edit_text).validate())
@@ -396,7 +391,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 500000L
                 save(activity)
                 assertFalse(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
                 assertFalse(field(activity, R.id.category_edit_text).validate())
                 assertTrue(field(activity, R.id.wallets_edit_text).validate())
             }
@@ -415,7 +410,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 500000L
                 save(activity)
                 assertFalse(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
                 assertFalse(field(activity, R.id.start_date_edit_text).validate())
                 assertTrue(field(activity, R.id.end_date_edit_text).validate())
                 assertTrue(field(activity, R.id.wallets_edit_text).validate())
@@ -455,7 +450,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 500000L
                 save(activity)
                 assertFalse(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
                 assertFalse(field(activity, R.id.wallets_edit_text).validate())
                 assertTrue(field(activity, R.id.start_date_edit_text).validate())
                 assertTrue(field(activity, R.id.end_date_edit_text).validate())
@@ -478,7 +473,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 500000L
                 save(activity)
                 assertFalse(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
                 assertFalse(field(activity, R.id.wallets_edit_text).validate())
             }
         }
@@ -499,10 +494,10 @@ class NewEditBudgetActivityTest {
             scenario.onActivity { activity ->
                 checkBox(activity, R.id.repeat_checkbox).performClick()
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.recurrence_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.recurrence_edit_text).visibility)
                 assertFalse(fieldText(activity, R.id.recurrence_edit_text).isEmpty())
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.end_date_edit_text).visibility)
                 val monthly = monthlyOn(anchor)
                 recurrencePicker(activity).onRecurrenceSettingChanged(monthly)
                 assertEquals(
@@ -620,7 +615,7 @@ class NewEditBudgetActivityTest {
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(budget)).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals(activity.getString(R.string.hint_category), fieldText(activity, R.id.type_edit_text))
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.category_edit_text).visibility)
                 assertEquals("Rent, Food", fieldText(activity, R.id.category_edit_text))
                 assertEquals(listOf(rent, food), categoryPickerIds(activity))
                 assertEquals(listOf(walletA, walletB), sorted(walletPickerIds(activity)))
@@ -628,9 +623,9 @@ class NewEditBudgetActivityTest {
                 assertEquals(900000L, moneyPicker(activity).currentMoney)
                 assertEquals(CurrencyManager.getCurrency("EUR"), moneyPicker(activity).currentCurrency)
                 assertFalse(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.end_date_edit_text).visibility)
                 assertEquals(
                     formattedDate(activity, date(APRIL_START)),
                     fieldText(activity, R.id.start_date_edit_text)
@@ -739,7 +734,7 @@ class NewEditBudgetActivityTest {
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(budget)).use { scenario ->
             scenario.onActivity { activity ->
                 budgetTypePicker(activity).onBudgetTypeSelected(Contract.BudgetType.EXPENSES)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.category_edit_text).visibility)
                 save(activity)
                 assertTrue(activity.isFinishing)
             }
@@ -768,14 +763,14 @@ class NewEditBudgetActivityTest {
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(budget)).use { scenario ->
             scenario.onActivity { activity ->
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.recurrence_edit_text).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.recurrence_edit_text).visibility)
                 assertEquals(
                     schedule.getUserReadableString(activity),
                     fieldText(activity, R.id.recurrence_edit_text)
                 )
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.end_date_edit_text).visibility)
                 assertEquals("2019-03-15", DateUtils.getSQLDateString(checkNotNull(startDatePicker(activity).currentDateTime)))
                 assertEquals(
                     "2019-01-15",
@@ -792,7 +787,7 @@ class NewEditBudgetActivityTest {
             scenario.onActivity { activity ->
                 checkBox(activity, R.id.repeat_checkbox).performClick()
                 assertFalse(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.start_date_edit_text).visibility)
                 startDatePicker(activity).currentDateTime = date("2019-03-01")
                 checkBox(activity, R.id.repeat_checkbox).performClick()
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
@@ -1134,13 +1129,13 @@ class NewEditBudgetActivityTest {
         val before = countBudgets()
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(root)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
+                assertEquals(View.GONE, checkBox(activity, R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.end_date_edit_text).visibility)
                 moneyPicker(activity).currentMoney = 350000L
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before, countBudgets())
@@ -1154,16 +1149,16 @@ class NewEditBudgetActivityTest {
         // the save above finished the first launch, so the rotation runs on a second one
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(root)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
+                assertEquals(View.GONE, checkBox(activity, R.id.repeat_checkbox).visibility)
             }
             scenario.recreate()
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
+                assertEquals(View.GONE, checkBox(activity, R.id.repeat_checkbox).visibility)
             }
         }
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(live)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
             }
         }
@@ -1180,11 +1175,11 @@ class NewEditBudgetActivityTest {
         val before = countBudgets()
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(root)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
+                assertEquals(View.GONE, checkBox(activity, R.id.repeat_checkbox).visibility)
                 moneyPicker(activity).currentMoney = 350000L
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before, countBudgets())
@@ -1209,15 +1204,14 @@ class NewEditBudgetActivityTest {
         val before = countBudgets()
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(root)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
                 save(activity)
                 assertFalse(activity.isFinishing)
-                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-                val message = dialog.findViewById<TextView>(android.R.id.message)
+                val messageRes = activity.getLastDialogMessageRes()
                 assertEquals(
                     activity.getString(R.string.message_budget_period_superseded),
-                    message?.text?.toString()
+                    messageRes?.let { activity.getString(it) }
                 )
             }
         }
@@ -1238,7 +1232,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 250000L
                 save(activity)
                 assertFalse(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
                 assertFalse(field(activity, R.id.recurrence_edit_text).validate())
             }
         }
@@ -1255,10 +1249,10 @@ class NewEditBudgetActivityTest {
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(budget)).use { scenario ->
             scenario.onActivity { activity ->
                 assertFalse(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.recurrence_edit_text).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.end_date_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.recurrence_edit_text).visibility)
             }
         }
     }
@@ -1290,11 +1284,11 @@ class NewEditBudgetActivityTest {
         val liveUuid = uuidOf(live)
         ActivityScenario.launch<NewEditBudgetActivity>(editIntent(live)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.repeat_checkbox).visibility)
+                assertEquals(View.VISIBLE, checkBox(activity, R.id.repeat_checkbox).visibility)
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before, countBudgets())
@@ -1321,11 +1315,10 @@ class NewEditBudgetActivityTest {
             scenario.onActivity { activity ->
                 save(activity)
                 assertFalse(activity.isFinishing)
-                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-                val message = dialog.findViewById<TextView>(android.R.id.message)
+                val messageRes = activity.getLastDialogMessageRes()
                 assertEquals(
                     activity.getString(R.string.message_budget_period_superseded),
-                    message?.text?.toString()
+                    messageRes?.let { activity.getString(it) }
                 )
             }
             assertEquals(before, countBudgets())
@@ -1354,7 +1347,7 @@ class NewEditBudgetActivityTest {
                 assertFalse(checkBox(activity, R.id.repeat_checkbox).isChecked)
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before, countBudgets())
@@ -1381,7 +1374,7 @@ class NewEditBudgetActivityTest {
                 assertFalse(checkBox(activity, R.id.repeat_checkbox).isChecked)
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before, countBudgets())
@@ -1404,11 +1397,10 @@ class NewEditBudgetActivityTest {
             )
             scenario.onActivity { activity ->
                 save(activity)
-                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-                val message = dialog.findViewById<TextView>(android.R.id.message)
+                val messageRes = activity.getLastDialogMessageRes()
                 assertEquals(
                     activity.getString(R.string.error_input_missing_multiple_wallets),
-                    message?.text?.toString()
+                    messageRes?.let { activity.getString(it) }
                 )
                 assertFalse(activity.isFinishing)
             }
@@ -1440,11 +1432,10 @@ class NewEditBudgetActivityTest {
                     yen, null, null
                 )
                 save(activity)
-                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-                val message = dialog.findViewById<TextView>(android.R.id.message)
+                val messageRes = activity.getLastDialogMessageRes()
                 assertEquals(
                     activity.getString(R.string.error_input_invalid_multiple_wallets),
-                    message?.text?.toString()
+                    messageRes?.let { activity.getString(it) }
                 )
             }
         }
@@ -1469,11 +1460,10 @@ class NewEditBudgetActivityTest {
             scenario.onActivity { activity ->
                 moneyPicker(activity).currentMoney = 999999L
                 save(activity)
-                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-                val message = dialog.findViewById<TextView>(android.R.id.message)
+                val messageRes = activity.getLastDialogMessageRes()
                 assertEquals(
                     activity.getString(R.string.error_input_invalid_multiple_wallets),
-                    message?.text?.toString()
+                    messageRes?.let { activity.getString(it) }
                 )
             }
         }
@@ -1505,7 +1495,7 @@ class NewEditBudgetActivityTest {
                 moneyPicker(activity).currentMoney = 999999L
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before, countBudgets())
@@ -1536,7 +1526,7 @@ class NewEditBudgetActivityTest {
                 )
                 save(activity)
                 assertTrue(activity.isFinishing)
-                assertNull(ShadowDialog.getLatestDialog())
+                assertNull(activity.getLastDialogMessageRes())
             }
         }
         assertEquals(before + 1, countBudgets())
@@ -1592,14 +1582,14 @@ class NewEditBudgetActivityTest {
             scenario.recreate()
             scenario.onActivity { activity ->
                 assertEquals(activity.getString(R.string.hint_category), fieldText(activity, R.id.type_edit_text))
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.category_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.category_edit_text).visibility)
                 assertEquals("Food", fieldText(activity, R.id.category_edit_text))
                 assertEquals(listOf(food), categoryPickerIds(activity))
                 assertEquals(7777L, moneyPicker(activity).currentMoney)
                 assertTrue(checkBox(activity, R.id.repeat_checkbox).isChecked)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.recurrence_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.start_date_edit_text).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.end_date_edit_text).visibility)
+                assertEquals(View.VISIBLE, field(activity, R.id.recurrence_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.start_date_edit_text).visibility)
+                assertEquals(View.GONE, field(activity, R.id.end_date_edit_text).visibility)
                 assertEquals(recurrenceText[0], fieldText(activity, R.id.recurrence_edit_text))
             }
         }
@@ -2078,8 +2068,61 @@ class NewEditBudgetActivityTest {
             return checkNotNull(activity.supportFragmentManager.findFragmentByTag(TAG_RECURRENCE_PICKER) as? RecurrencePicker)
         }
 
-        private fun field(activity: NewEditBudgetActivity, viewId: Int): MaterialEditText {
-            return activity.findViewById(viewId)
+        private class BudgetFieldProxy(
+            private val activity: NewEditBudgetActivity,
+            private val viewId: Int
+        ) {
+            val visibility: Int
+                get() {
+                    val visible = when (viewId) {
+                        R.id.category_edit_text -> activity.isCategoryFieldVisible
+                        R.id.recurrence_edit_text -> activity.isRecurrenceFieldVisible
+                        R.id.start_date_edit_text, R.id.end_date_edit_text -> activity.isStartEndDateFieldVisible
+                        else -> true
+                    }
+                    return if (visible) View.VISIBLE else View.GONE
+                }
+
+            fun getTextAsString(): String = when (viewId) {
+                R.id.type_edit_text -> when (activity.budgetType) {
+                    Contract.BudgetType.INCOMES -> activity.getString(R.string.hint_incomes)
+                    Contract.BudgetType.EXPENSES -> activity.getString(R.string.hint_expenses)
+                    Contract.BudgetType.CATEGORY -> activity.getString(R.string.hint_category)
+                    null -> ""
+                }
+                R.id.category_edit_text -> activity.categoryText
+                R.id.wallets_edit_text -> activity.walletsText
+                R.id.recurrence_edit_text -> activity.recurrenceText
+                R.id.start_date_edit_text -> activity.startDate?.let { formattedDate(activity, it) }.orEmpty()
+                R.id.end_date_edit_text -> activity.endDate?.let { formattedDate(activity, it) }.orEmpty()
+                else -> ""
+            }
+
+            fun validate(): Boolean = when (viewId) {
+                R.id.type_edit_text -> activity.validateType()
+                R.id.wallets_edit_text -> activity.validateWallets()
+                R.id.recurrence_edit_text -> activity.validateRecurrence()
+                R.id.start_date_edit_text -> activity.validateStartDate()
+                R.id.end_date_edit_text -> activity.validateEndDate()
+                R.id.category_edit_text -> activity.validateCategories()
+                else -> true
+            }
+        }
+
+        private class BudgetRepeatProxy(private val activity: NewEditBudgetActivity) {
+            val isChecked: Boolean
+                get() = activity.repeats
+
+            val visibility: Int
+                get() = if (activity.isRepeatToggleVisible) View.VISIBLE else View.GONE
+
+            fun performClick() {
+                activity.setRepeatChecked(!activity.repeats)
+            }
+        }
+
+        private fun field(activity: NewEditBudgetActivity, viewId: Int): BudgetFieldProxy {
+            return BudgetFieldProxy(activity, viewId)
         }
 
         private fun fieldText(activity: NewEditBudgetActivity, viewId: Int): String {
@@ -2087,8 +2130,15 @@ class NewEditBudgetActivityTest {
         }
 
         private fun headerText(activity: NewEditBudgetActivity, viewId: Int): String {
-            val textView = activity.findViewById<TextView>(viewId)
-            return textView.text.toString()
+            return when (viewId) {
+                R.id.currency_text_view -> activity.currencyUnit?.symbol.orEmpty()
+                R.id.money_text_view -> MoneyFormatter.getInstance().getNotTintedString(
+                    activity.currencyUnit,
+                    activity.moneyValue,
+                    MoneyFormatter.CurrencyMode.ALWAYS_HIDDEN
+                )
+                else -> ""
+            }
         }
 
         private fun formattedMoney(currency: String, money: Long): String {
@@ -2108,8 +2158,8 @@ class NewEditBudgetActivityTest {
             return textView.text.toString()
         }
 
-        private fun checkBox(activity: NewEditBudgetActivity, viewId: Int): CheckBox {
-            return activity.findViewById(viewId)
+        private fun checkBox(activity: NewEditBudgetActivity, viewId: Int): BudgetRepeatProxy {
+            return BudgetRepeatProxy(activity)
         }
 
         private fun walletPickerIds(activity: NewEditBudgetActivity): List<Long> {
@@ -2142,9 +2192,7 @@ class NewEditBudgetActivityTest {
          * false for every item, so what proves the save arrived is the row read back afterwards.
          */
         private fun save(activity: NewEditBudgetActivity) {
-            val toolbar = activity.findViewById<Toolbar>(R.id.primary_toolbar)
-            val handled = toolbar.menu.performIdentifierAction(R.id.action_save_changes, 0)
-            assertFalse("the toolbar menu answered $handled", handled)
+            activity.triggerSave()
         }
 
         private fun budgetProjection(): Array<String> {

@@ -105,6 +105,7 @@ import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.model.VectorIcon
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
+import com.oriondev.moneywallet.ui.screen.components.OfficialAppLogoBadge
 import com.oriondev.moneywallet.ui.theme.AppThemeMode
 import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
 import com.oriondev.moneywallet.ui.theme.ThemePreferencesStore
@@ -299,20 +300,10 @@ private fun OnboardingTutorialScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(MaterialShapes.SoftBurst.toShape())
-                        .background(colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
-                        contentDescription = null,
-                        tint = colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                OfficialAppLogoBadge(
+                    size = 32.dp,
+                    cornerRadius = 9.dp
+                )
                 Text(
                     text = stringResource(id = R.string.app_name),
                     style = MaterialTheme.typography.titleSmallEmphasized,
@@ -531,19 +522,26 @@ private fun OnboardingSlideCard(
                             .clip(outerHaloShape)
                             .background(containerColor.copy(alpha = 0.35f))
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(108.dp)
-                            .clip(heroShape)
-                            .background(containerColor),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = slide.iconRes),
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(46.dp)
+                    if (slide.shapeIndex == 0) {
+                        OfficialAppLogoBadge(
+                            size = 104.dp,
+                            cornerRadius = 28.dp
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(108.dp)
+                                .clip(heroShape)
+                                .background(containerColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = slide.iconRes),
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(46.dp)
+                            )
+                        }
                     }
                 }
 
