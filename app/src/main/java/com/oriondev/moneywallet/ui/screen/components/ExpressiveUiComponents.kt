@@ -284,7 +284,7 @@ fun ExpressiveFloatingActionButton(
             defaultElevation = 3.dp,
             pressedElevation = 6.dp
         ),
-        modifier = modifier
+        modifier = modifier.size(56.dp)
     ) {
         Icon(
             painter = painterResource(id = iconRes),

@@ -19,6 +19,20 @@
   -->
 
 <changelog>
+    <version versionName="3.1.0-alpha" versionDate="Jan 01, 2027">
+        <change>✨ [b]Material 3 Expressive Redesign[/b]: Migrated primary, analytics, secondary, settings, database, utility, about, launcher, lock, calculator, currency, icon, category, wallet, budget, debt, saving, event, model, recurrence, place, and person screens to pure Jetpack Compose.</change>
+        <change>🏠 [b]Overview Dashboard &amp; Insights Hub[/b]: Added the redesigned Overview dashboard with Net Worth hero card, world currency motifs, silver security stripe, animated expressive shapes, draggable quick actions, frequency categories, segmented recent activity, and responsive Add Transaction / Add Transfer actions.</change>
+        <change>🧭 [b]Bottom Navigation Bar[/b]: Added a Material 3 bottom navigation bar for faster switching between top-level destinations.</change>
+        <change>🔤 [b]Variable Google Sans Flex[/b]: Adopted variable Google Sans Flex font axes across display, headline, emphasized, and body typography alongside Google Sans Code for monetary figures.</change>
+        <change>🎨 [b]Expressive Dynamic Color[/b]: Defaulted to wallpaper-based Android 12+ Dynamic Color with Fruit Salad, Expressive, and Tonal Spot palette styles plus a Google neutral white and Google Blue fallback.</change>
+        <change>🧾 [b]Transaction &amp; Category Editors[/b]: Rebuilt New/Edit Transaction, Split Parts Editor, Category Picker, and New/Edit Category in Compose with a hero amount card, live search, segmented cards, and automatic calculator opening for transfers.</change>
+        <change>🗂️ [b]Navigation Drawer &amp; Search[/b]: Upgraded the navigation drawer to Compose M3 with dynamic colors, expressive motion, compact header, and an M3 Search app bar.</change>
+        <change>🚀 [b]Onboarding &amp; Changelog Redesign[/b]: Upgraded the initial setup flow and changelog dialog to Material 3 Expressive with per-version segmented lists.</change>
+        <change>➕ [b]Unified Floating Action Buttons[/b]: Standardized floating action button shape, size, elevation, and color tokens across secondary screens.</change>
+        <change>⚡ [b]Performance &amp; Scroll Smoothness[/b]: Eliminated home transaction list scroll stutter and recomposition lag across paging, theming, and long wallet names.</change>
+        <change>🛠️ [b]Stability &amp; Compatibility[/b]: Fixed Compose host FragmentContainerView launch crashes, guarded ValueAnimator.areAnimatorsEnabled for API 26+, aligned dark-mode icon contrast, and improved CI/CD build reliability.</change>
+    </version>
+
     <version versionName="3.0.1" versionDate="Nov 19, 2026">
         <change>🔀 [b]Category Split[/b]: Added support for splitting transactions across multiple categories with custom amounts.</change>
         <change>🎛️ [b]Split Editor[/b]: Introduced interactive split parts editor with dynamic category selection and real-time remaining balance calculations.</change>

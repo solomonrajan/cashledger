@@ -20,56 +20,77 @@
 package com.oriondev.moneywallet.ui.fragment.dialog
 
 import android.app.Dialog
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
-import androidx.loader.app.LoaderManager
-import androidx.loader.content.Loader
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.background.ChangeLogLoader
 import com.oriondev.moneywallet.model.ChangeLog
-import com.oriondev.moneywallet.ui.adapter.recycler.ChangeLogAdapter
-import com.oriondev.moneywallet.ui.view.theme.ThemedDialog
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveChangeLogContent
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Created by andrea on 06/04/18.
  */
-class ChangeLogDialog : DialogFragment(), LoaderManager.LoaderCallbacks<List<ChangeLog>> {
-
-    private var mAdapter: ChangeLogAdapter? = null
+class ChangeLogDialog : DialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val currentActivity = activity ?: return super.onCreateDialog(savedInstanceState)
-        val adapter = ChangeLogAdapter()
-        mAdapter = adapter
-        val recyclerView = layoutInflater.inflate(R.layout.dialog_recycler_view, null) as RecyclerView
-        recyclerView.layoutManager = LinearLayoutManager(currentActivity)
-        recyclerView.adapter = adapter
-        val builder = ThemedDialog.buildMaterialDialog(currentActivity)
-            .setTitle(R.string.dialog_change_log_title)
-            .setPositiveButton(android.R.string.ok, null)
-            .setView(recyclerView)
-        LoaderManager.getInstance(this).restartLoader(LOADER_ID, null, this)
-        return builder.create()
+        val dialog = super.onCreateDialog(savedInstanceState)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        return dialog
     }
 
-    override fun onCreateLoader(id: Int, args: Bundle?): Loader<List<ChangeLog>> {
-        return ChangeLogLoader(requireContext())
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
-    override fun onLoadFinished(loader: Loader<List<ChangeLog>>, data: List<ChangeLog>?) {
-        mAdapter?.setChangeLogs(data)
-    }
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                val appContext = requireContext().applicationContext
+                var changeLogs by remember { mutableStateOf<List<ChangeLog>?>(null) }
 
-    override fun onLoaderReset(loader: Loader<List<ChangeLog>>) {
-        mAdapter?.setChangeLogs(null)
+                LaunchedEffect(Unit) {
+                    changeLogs = withContext(Dispatchers.IO) {
+                        ChangeLogLoader(appContext).loadInBackground()
+                    }
+                }
+
+                CashLedgerTheme {
+                    ExpressiveChangeLogContent(
+                        items = changeLogs,
+                        onDismiss = { dismissAllowingStateLoss() }
+                    )
+                }
+            }
+        }
     }
 
     companion object {
-        private const val LOADER_ID = 3647
-
         @JvmStatic
         fun showSafely(fragmentManager: FragmentManager, tag: String?) {
             val dialog = fragmentManager.findFragmentByTag(tag) as? ChangeLogDialog

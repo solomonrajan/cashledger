@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018.
+ * Copyright (c) 2026 solomonrajan.
  *
  * This file is part of MoneyWallet.
  *
@@ -22,142 +23,153 @@ package com.oriondev.moneywallet.ui.activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.Animatable
 import android.os.Bundle
-import android.view.View
-import android.widget.ImageView
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.core.view.ViewGroupCompat
-import androidx.core.view.WindowCompat
-import androidx.fragment.app.Fragment
-
-import com.github.paolorotolo.appintro.AppIntro2
-import com.github.paolorotolo.appintro.AppIntroFragment
-import com.github.paolorotolo.appintro.model.SliderPage
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oriondev.moneywallet.R
 import com.oriondev.moneywallet.model.Category
 import com.oriondev.moneywallet.model.ColorIcon
 import com.oriondev.moneywallet.model.Icon
 import com.oriondev.moneywallet.model.VectorIcon
-import org.json.JSONObject
-import org.json.JSONException
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
+import com.oriondev.moneywallet.ui.theme.AppThemeMode
+import com.oriondev.moneywallet.ui.theme.CashLedgerTheme
+import com.oriondev.moneywallet.ui.theme.ThemePreferencesStore
+import com.oriondev.moneywallet.ui.theme.segmentedListCanvasColor
+import com.oriondev.moneywallet.ui.theme.segmentedListItemColor
 import com.oriondev.moneywallet.utils.IconLoader
-import com.oriondev.moneywallet.utils.SystemBars
 import com.oriondev.moneywallet.utils.Utils
+import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
 
-class TutorialActivity : AppIntro2() {
+/**
+ * Initial onboarding flow implemented in pure Jetpack Compose using Cash Ledger's
+ * Material Design 3 Expressive design language.
+ */
+class TutorialActivity : AppCompatActivity() {
+
+    private val newWalletLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            insertDefaultCategories()
+            setResult(RESULT_OK)
+            finish()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        WindowCompat.enableEdgeToEdge(window)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.TRANSPARENT
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-        addSlide(R.drawable.ic_intro_slide_1, R.string.activity_intro_title_slide_1, R.string.activity_intro_description_slide_1, Color.parseColor("#4285F4"))
-        addSlide(R.drawable.ic_intro_slide_2, R.string.activity_intro_title_slide_2, R.string.activity_intro_description_slide_2, Color.parseColor("#EA4335"))
-        addSlide(R.drawable.ic_intro_slide_3, R.string.activity_intro_title_slide_3, R.string.activity_intro_description_slide_3, Color.parseColor("#FBBC05"))
-        addSlide(R.drawable.ic_intro_slide_4, R.string.activity_intro_title_slide_4, R.string.activity_intro_description_slide_4, Color.parseColor("#34A853"))
-        addSlide(R.drawable.ic_intro_slide_5, R.string.activity_intro_title_slide_5, R.string.activity_intro_description_slide_5, Color.parseColor("#4285F4"))
-        setColorTransitionsEnabled(true)
-        applySystemBarInsets()
-    }
-
-    // This intro screen does not go through ThemedActivity, it extends the AppIntro base class, so it
-    // asks for edge to edge itself. Only the bar holding Skip, Next and Done is held clear of the
-    // navigation bar; the slides keep their full bleed colors, which is what the color transition
-    // between them is for. The status bar is hidden here, so nothing is owed at the top.
-    private fun applySystemBarInsets() {
-        val content = findViewById<View>(android.R.id.content)
-        if (content != null) {
-            // Below Android 11 the first child to consume an inset stops its siblings from seeing
-            // it, and something in the intro's own layout does. Without this the bar below never
-            // hears about the navigation bar at all, which is what it looked like on Android 7.
-            ViewGroupCompat.installCompatInsetsDispatch(content)
-        }
-        val bottomBar = findViewById<View>(com.github.paolorotolo.appintro.R.id.bottom) ?: return
-        SystemBars.pad(bottomBar, false, true, true)
-    }
-
-    private fun addSlide(@DrawableRes drawable: Int, @StringRes title: Int, @StringRes description: Int, backgroundColor: Int) {
-        val sliderPage = SliderPage()
-        sliderPage.imageDrawable = drawable
-        sliderPage.title = getString(title)
-        sliderPage.description = getString(description)
-        sliderPage.bgColor = backgroundColor
-        addSlide(AppIntroFragment.newInstance(sliderPage))
-    }
-
-    override fun onSkipPressed(currentFragment: Fragment?) {
-        super.onSkipPressed(currentFragment)
-        pager.setCurrentItem(slides.size - 1, true)
-    }
-
-    override fun onDonePressed(currentFragment: Fragment?) {
-        super.onDonePressed(currentFragment)
-        startActivityForResult(Intent(this, NewEditWalletActivity::class.java), REQUEST_NEW_WALLET)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        val content = findViewById<View>(android.R.id.content)
-        content?.post {
-            if (slides != null && slides.isNotEmpty() && pager != null) {
-                val current = slides[pager.currentItem] as? Fragment
-                if (current?.view != null) {
-                    val imageView = current.view?.findViewById<ImageView>(com.github.paolorotolo.appintro.R.id.image)
-                    if (imageView?.drawable is Animatable) {
-                        (imageView.drawable as Animatable).start()
+        setContent {
+            val settings by ThemePreferencesStore.state.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (settings.mode) {
+                AppThemeMode.SYSTEM_DEFAULT -> systemDark
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+            CashLedgerTheme {
+                OnboardingTutorialScreen(
+                    isDark = isDark,
+                    onGetStarted = {
+                        newWalletLauncher.launch(Intent(this@TutorialActivity, NewEditWalletActivity::class.java))
                     }
-                }
+                )
             }
-        }
-    }
-
-    override fun onSlideChanged(oldFragment: Fragment?, newFragment: Fragment?) {
-        super.onSlideChanged(oldFragment, newFragment)
-        if (newFragment?.view != null) {
-            val imageView = newFragment.view?.findViewById<ImageView>(com.github.paolorotolo.appintro.R.id.image)
-            if (imageView?.drawable is Animatable) {
-                (imageView.drawable as Animatable).start()
-            }
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQUEST_NEW_WALLET) {
-            if (resultCode == RESULT_OK) {
-                insertDefaultCategories()
-                setResult(RESULT_OK)
-                finish()
-            }
-        } else {
-            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
     private fun insertDefaultCategories() {
-        val contentResolver = contentResolver
+        val resolver = contentResolver
         val uri = DataContentProvider.CONTENT_CATEGORIES
         for (category in generateDefaultCategories(this)) {
-            val contentValues = ContentValues()
-            contentValues.put(Contract.Category.NAME, category.name)
-            contentValues.put(Contract.Category.ICON, category.icon.toString())
-            contentValues.put(Contract.Category.TYPE, category.type?.value ?: Contract.CategoryType.EXPENSE.value)
-            contentValues.put(Contract.Category.SHOW_REPORT, true)
-            contentValues.put(Contract.Category.TAG, category.tag)
-            contentResolver.insert(uri, contentValues)
+            val contentValues = ContentValues().apply {
+                put(Contract.Category.NAME, category.name)
+                put(Contract.Category.ICON, category.icon.toString())
+                put(Contract.Category.TYPE, category.type?.value ?: Contract.CategoryType.EXPENSE.value)
+                put(Contract.Category.SHOW_REPORT, true)
+                put(Contract.Category.TAG, category.tag)
+            }
+            resolver.insert(uri, contentValues)
         }
     }
 
     companion object {
-        private const val REQUEST_NEW_WALLET = 374
-
         private fun generateDefaultCategories(context: Context): List<Category> {
             val categoryList = ArrayList<Category>()
             categoryList.add(getDefaultCategory(context, R.string.default_category_tip, Contract.CategoryType.INCOME, "default::tip", Utils.getRandomMDColor(), "ic_coin_24dp"))
@@ -175,19 +187,429 @@ class TutorialActivity : AppIntro2() {
             return categoryList
         }
 
-        private fun getDefaultCategory(context: Context, nameRes: Int, type: Contract.CategoryType, tag: String, color: Int, iconName: String): Category {
-            var icon: Icon? = null
-            try {
-                val json = JSONObject()
-                json.put("resource", iconName)
-                json.put("color", Utils.getHexColor(color))
-                icon = VectorIcon(json)
-            } catch (e: JSONException) {
+        private fun getDefaultCategory(
+            context: Context,
+            nameRes: Int,
+            type: Contract.CategoryType,
+            tag: String,
+            color: Int,
+            iconName: String
+        ): Category {
+            val icon: Icon = try {
+                val json = JSONObject().apply {
+                    put("resource", iconName)
+                    put("color", Utils.getHexColor(color))
+                }
+                VectorIcon(json)
+            } catch (_: JSONException) {
                 val name = context.getString(nameRes)
                 val label = IconLoader.getColorIconString(name)
-                icon = ColorIcon(Utils.getHexColor(color), label)
+                ColorIcon(Utils.getHexColor(color), label)
             }
             return Category(-1L, context.getString(nameRes), icon, type, tag)
+        }
+    }
+}
+
+private enum class SlideToneRole {
+    PRIMARY,
+    SECONDARY,
+    TERTIARY
+}
+
+@Immutable
+private data class OnboardingSlide(
+    @DrawableRes val iconRes: Int,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
+    val toneRole: SlideToneRole,
+    val shapeIndex: Int
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OnboardingTutorialScreen(
+    isDark: Boolean,
+    onGetStarted: () -> Unit
+) {
+    val slides = remember {
+        listOf(
+            OnboardingSlide(
+                iconRes = R.drawable.ic_icon_account_balance_wallet,
+                titleRes = R.string.activity_intro_title_slide_1,
+                descriptionRes = R.string.activity_intro_description_slide_1,
+                toneRole = SlideToneRole.PRIMARY,
+                shapeIndex = 0
+            ),
+            OnboardingSlide(
+                iconRes = R.drawable.ic_icon_trending_up,
+                titleRes = R.string.activity_intro_title_slide_2,
+                descriptionRes = R.string.activity_intro_description_slide_2,
+                toneRole = SlideToneRole.SECONDARY,
+                shapeIndex = 1
+            ),
+            OnboardingSlide(
+                iconRes = R.drawable.ic_code_array_24dp,
+                titleRes = R.string.activity_intro_title_slide_3,
+                descriptionRes = R.string.activity_intro_description_slide_3,
+                toneRole = SlideToneRole.TERTIARY,
+                shapeIndex = 2
+            ),
+            OnboardingSlide(
+                iconRes = R.drawable.ic_vpn_key_black_24dp,
+                titleRes = R.string.activity_intro_title_slide_4,
+                descriptionRes = R.string.activity_intro_description_slide_4,
+                toneRole = SlideToneRole.PRIMARY,
+                shapeIndex = 3
+            ),
+            OnboardingSlide(
+                iconRes = R.drawable.ic_check_black_24dp,
+                titleRes = R.string.activity_intro_title_slide_5,
+                descriptionRes = R.string.activity_intro_description_slide_5,
+                toneRole = SlideToneRole.SECONDARY,
+                shapeIndex = 4
+            )
+        )
+    }
+
+    val colorScheme = MaterialTheme.colorScheme
+    val canvasColor = segmentedListCanvasColor(colorScheme, isDark)
+    val cardColor = segmentedListItemColor(colorScheme, isDark)
+    val pagerState = rememberPagerState(pageCount = { slides.size })
+    val coroutineScope = rememberCoroutineScope()
+    val isLastPage = pagerState.currentPage == slides.lastIndex
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasColor)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .testTag("onboarding_root")
+    ) {
+        // Top brand + Skip bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(MaterialShapes.SoftBurst.toShape())
+                        .background(colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_icon_account_balance_wallet),
+                        contentDescription = null,
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = stringResource(id = R.string.app_name),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = colorScheme.onSurface
+                )
+            }
+
+            AnimatedVisibility(
+                visible = !isLastPage,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                TextButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(slides.lastIndex)
+                        }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.testTag("onboarding_skip")
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.action_skip),
+                        style = MaterialTheme.typography.labelLargeEmphasized
+                    )
+                }
+            }
+        }
+
+        // Slide pager
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp)
+        ) { page ->
+            val slide = slides[page]
+            val isCurrent = pagerState.currentPage == page
+            OnboardingSlideCard(
+                slide = slide,
+                stepNumber = page + 1,
+                totalSteps = slides.size,
+                isActive = isCurrent,
+                cardColor = cardColor
+            )
+        }
+
+        // Page indicators
+        OnboardingPageIndicator(
+            pageCount = slides.size,
+            currentPage = pagerState.currentPage,
+            onSelectPage = { targetPage ->
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(targetPage)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 18.dp)
+        )
+
+        // Bottom Back / Next / Get Started controls
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (pagerState.currentPage > 0) {
+                FilledTonalIconButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                        }
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .size(ButtonDefaults.MediumContainerHeight)
+                        .testTag("onboarding_back")
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_arrow_back_black_24dp),
+                        contentDescription = stringResource(id = R.string.action_back),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    if (isLastPage) {
+                        onGetStarted()
+                    } else {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                        }
+                    }
+                },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ButtonDefaults.MediumContainerHeight)
+                    .testTag("onboarding_primary_action")
+            ) {
+                AnimatedContent(
+                    targetState = isLastPage,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "OnboardingPrimaryLabel"
+                ) { done ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                id = if (done) R.string.action_get_started else R.string.action_next
+                            ),
+                            style = MaterialTheme.typography.titleSmallEmphasized
+                        )
+                        if (!done) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_chevron_right_black_24dp),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OnboardingSlideCard(
+    slide: OnboardingSlide,
+    stepNumber: Int,
+    totalSteps: Int,
+    isActive: Boolean,
+    cardColor: Color
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val (containerColor, contentColor) = when (slide.toneRole) {
+        SlideToneRole.PRIMARY -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
+        SlideToneRole.SECONDARY -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+        SlideToneRole.TERTIARY -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
+    }
+    val heroShape = when (slide.shapeIndex) {
+        0 -> MaterialShapes.SoftBurst.toShape()
+        1 -> MaterialShapes.Cookie9Sided.toShape()
+        2 -> MaterialShapes.Sunny.toShape()
+        3 -> MaterialShapes.Clover4Leaf.toShape()
+        else -> MaterialShapes.Flower.toShape()
+    }
+    val outerHaloShape = when (slide.shapeIndex) {
+        0 -> MaterialShapes.Cookie9Sided.toShape()
+        1 -> MaterialShapes.SoftBurst.toShape()
+        2 -> MaterialShapes.Puffy.toShape()
+        3 -> MaterialShapes.Flower.toShape()
+        else -> MaterialShapes.Sunny.toShape()
+    }
+
+    val badgeScale by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0.88f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "OnboardingBadgeScale"
+    )
+    val haloRotation by animateFloatAsState(
+        targetValue = if (isActive) 12f else -8f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "OnboardingHaloRotation"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = cardColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp, vertical = 36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(164.dp)
+                        .scale(badgeScale),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(160.dp)
+                            .rotate(haloRotation)
+                            .clip(outerHaloShape)
+                            .background(containerColor.copy(alpha = 0.35f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(108.dp)
+                            .clip(heroShape)
+                            .background(containerColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = slide.iconRes),
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(46.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.onboarding_step_format, stepNumber, totalSteps),
+                        style = MaterialTheme.typography.labelSmallEmphasized,
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+
+                Text(
+                    text = stringResource(id = slide.titleRes),
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                    color = colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    text = stringResource(id = slide.descriptionRes),
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
+                    color = colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OnboardingPageIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(pageCount) { index ->
+            val selected = index == currentPage
+            val width by animateDpAsState(
+                targetValue = if (selected) 28.dp else 8.dp,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "OnboardingDotWidth"
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (selected) colorScheme.primary else colorScheme.outlineVariant,
+                label = "OnboardingDotColor"
+            )
+            Box(
+                modifier = Modifier
+                    .height(8.dp)
+                    .width(width)
+                    .clip(CircleShape)
+                    .background(dotColor)
+                    .clickable(role = Role.Tab) { onSelectPage(index) }
+            )
         }
     }
 }

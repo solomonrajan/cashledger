@@ -25,9 +25,11 @@ import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.oriondev.moneywallet.R
+import com.oriondev.moneywallet.background.ChangeLogLoader
 import com.oriondev.moneywallet.storage.database.Contract
 import com.oriondev.moneywallet.storage.database.DataContentProvider
 import com.oriondev.moneywallet.storage.database.TestDatabases
+import com.oriondev.moneywallet.ui.screen.components.groupChangeLogsByVersion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -171,5 +173,29 @@ class ComposeScreenRegressionTest {
                 assertTrue(activity.isFinishing)
             }
         }
+    }
+
+    @Test
+    fun tutorialActivityLaunchesAndRecreatesWithoutCrashing() {
+        ActivityScenario.launch(TutorialActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertNotNull(activity.window.decorView)
+            }
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                assertNotNull(activity.window.decorView)
+            }
+        }
+    }
+
+    @Test
+    fun changeLogLoaderIncludesLatestAndGroupsIntoSegmentedSections() {
+        val entries = ChangeLogLoader(appContext).loadInBackground()
+        val sections = groupChangeLogsByVersion(entries)
+        assertTrue("Expected at least one changelog version section", sections.isNotEmpty())
+        val latest = sections.first()
+        assertEquals("3.1.0-alpha", latest.versionName)
+        assertTrue("Expected latest version to contain changelog entries", latest.changes.isNotEmpty())
+        assertTrue("Expected version 3.0.1 section to remain present", sections.any { it.versionName == "3.0.1" })
     }
 }

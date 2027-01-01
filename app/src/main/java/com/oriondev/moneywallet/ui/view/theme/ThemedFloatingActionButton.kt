@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
@@ -71,22 +72,20 @@ class ThemedFloatingActionButton : FloatingActionButton, ThemeEngine.ThemeConsum
     }
 
     override fun onApplyTheme(theme: ITheme) {
-        val cornerPx = resources.displayMetrics.density * EXPRESSIVE_FAB_RADIUS_DP
+        val density = resources.displayMetrics.density
+        val cornerPx = density * EXPRESSIVE_FAB_RADIUS_DP
         shapeAppearanceModel = ShapeAppearanceModel.builder()
             .setAllCorners(CornerFamily.ROUNDED, cornerPx)
             .build()
-        val isDark = theme.isDark
+        customSize = (density * EXPRESSIVE_FAB_SIZE_DP).toInt()
+        setMaxImageSize((density * EXPRESSIVE_FAB_ICON_SIZE_DP).toInt())
+        useCompatPadding = false
+        compatElevation = density * EXPRESSIVE_FAB_ELEVATION_DP
+        compatPressedTranslationZ = density * EXPRESSIVE_FAB_PRESSED_TRANSLATION_Z_DP
         val containerColor = theme.colorPrimaryContainer
-        val pressedColor = Util.shiftColor(containerColor, if (isDark) 0.92f else 1.06f)
-        val stateList = ColorStateList(
-            arrayOf(
-                intArrayOf(-android.R.attr.state_pressed),
-                intArrayOf(android.R.attr.state_pressed)
-            ),
-            intArrayOf(containerColor, pressedColor)
-        )
-        setRippleColor(theme.colorRipple)
-        backgroundTintList = stateList
+        val contentColor = theme.colorOnPrimaryContainer
+        backgroundTintList = ColorStateList.valueOf(containerColor)
+        setRippleColor(ColorUtils.setAlphaComponent(contentColor, RIPPLE_ALPHA))
         setIconColor(theme)
     }
 
@@ -103,5 +102,10 @@ class ThemedFloatingActionButton : FloatingActionButton, ThemeEngine.ThemeConsum
 
     companion object {
         private const val EXPRESSIVE_FAB_RADIUS_DP = 18f
+        private const val EXPRESSIVE_FAB_SIZE_DP = 56f
+        private const val EXPRESSIVE_FAB_ICON_SIZE_DP = 24f
+        private const val EXPRESSIVE_FAB_ELEVATION_DP = 3f
+        private const val EXPRESSIVE_FAB_PRESSED_TRANSLATION_Z_DP = 3f
+        private const val RIPPLE_ALPHA = 0x1F
     }
 }

@@ -86,7 +86,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.text.HtmlCompat
 import androidx.fragment.app.Fragment
 import com.oriondev.moneywallet.BuildConfig
 import com.oriondev.moneywallet.R
@@ -94,6 +93,7 @@ import com.oriondev.moneywallet.background.ChangeLogLoader
 import com.oriondev.moneywallet.background.LicenseLoader
 import com.oriondev.moneywallet.model.ChangeLog
 import com.oriondev.moneywallet.model.License
+import com.oriondev.moneywallet.ui.screen.components.ExpressiveChangeLogDialog
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveListRowCard
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveLoadingState
 import com.oriondev.moneywallet.ui.screen.components.ExpressiveSectionHeader
@@ -199,7 +199,7 @@ internal fun AboutScreenRoute(
 
     when (dialogState) {
         AboutDialogState.NONE -> Unit
-        AboutDialogState.CHANGELOG -> AboutChangeLogDialog(
+        AboutDialogState.CHANGELOG -> ExpressiveChangeLogDialog(
             items = changeLogs,
             onDismiss = { dialogState = AboutDialogState.NONE }
         )
@@ -461,74 +461,6 @@ private fun AboutScreenContent(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AboutChangeLogDialog(
-    items: List<ChangeLog>?,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        title = {
-            Text(
-                text = stringResource(id = R.string.dialog_change_log_title),
-                style = MaterialTheme.typography.titleLargeEmphasized
-            )
-        },
-        text = {
-            if (items == null) {
-                Box(modifier = Modifier.fillMaxWidth().height(180.dp)) {
-                    ExpressiveLoadingState()
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(items) { entry ->
-                        if (entry.type == ChangeLog.TYPE_HEADER) {
-                            Column(modifier = Modifier.padding(top = 6.dp)) {
-                                Text(
-                                    text = entry.versionName.orEmpty(),
-                                    style = MaterialTheme.typography.titleSmallEmphasized,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                if (!entry.versionDate.isNullOrBlank()) {
-                                    Text(
-                                        text = entry.versionDate.orEmpty(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        } else {
-                            val cleanText = HtmlCompat.fromHtml(
-                                entry.changeText.orEmpty(),
-                                HtmlCompat.FROM_HTML_MODE_COMPACT
-                            ).toString().trim()
-                            if (cleanText.isNotEmpty()) {
-                                Text(
-                                    text = "• $cleanText",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text(text = stringResource(id = android.R.string.ok))
-            }
-        }
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
