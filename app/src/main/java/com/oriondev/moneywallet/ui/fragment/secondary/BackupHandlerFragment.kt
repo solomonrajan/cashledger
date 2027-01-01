@@ -33,6 +33,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,7 +107,8 @@ class BackupHandlerFragment :
 
     private var mShowCover by mutableStateOf(true)
     private var mFiles by mutableStateOf<List<IFile>>(emptyList())
-    private var mIsLoading by mutableStateOf(true)
+    private var mIsLoading by mutableStateOf(false)
+    private var mHasLoadedOnce by mutableStateOf(false)
     private var mIsRefreshing by mutableStateOf(false)
     private var mHasError by mutableStateOf(false)
     private var mCanNavigateUp by mutableStateOf(false)
@@ -299,6 +301,7 @@ class BackupHandlerFragment :
                                         actionLabel = stringResource(id = android.R.string.ok),
                                         onActionClick = ::loadCurrentFolder
                                     )
+                                    !mHasLoadedOnce && mFiles.isEmpty() -> Box(modifier = Modifier.fillMaxSize())
                                     totalRows == 0 -> ExpressiveEmptyState(
                                         message = stringResource(id = R.string.message_no_file_found),
                                         iconRes = R.drawable.ic_folder_open_black_24dp
@@ -632,6 +635,7 @@ class BackupHandlerFragment :
                         intent.getParcelableArrayListExtra(BackupHandlerIntentService.FOLDER_CONTENT)
                     }
                     mFiles = files.orEmpty()
+                    mHasLoadedOnce = true
                     mIsLoading = false
                     mIsRefreshing = false
                     mHasError = false
@@ -656,6 +660,7 @@ class BackupHandlerFragment :
                     }
                     if (exception is BackendException && exception.isRecoverable) {
                         mFiles = emptyList()
+                        mHasLoadedOnce = true
                         mIsLoading = false
                         mIsRefreshing = false
                         mHasError = true
